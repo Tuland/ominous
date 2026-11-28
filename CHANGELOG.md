@@ -13,10 +13,10 @@ All notable changes to Ominous are listed here. The format follows
 - A sprite color with alpha (`#rrggbbaa`) is drawn over the card, which shows through it.
 
 ### Changed
-- The `marine` is redrawn: a 40x40 bust of a helmeted soldier in olive gear. Tense is a standoff
-  with darting eyes, a sweat drop and one close-up on his stare; angry ignites (his eyes catch
-  fire, flames and sparks rise around him) and then alternates a short laugh with a longer
-  furious burn.
+- The `marine` is redrawn: a 40x40 bust of a helmeted soldier in a camouflage shirt. Tense is a
+  standoff with darting eyes, a sweat drop and one close-up on his stare; angry ignites (his eyes
+  catch fire, flames and sparks rise around him) and then alternates a burst of maniacal laughter
+  with a longer furious yell.
 - The `shiba` is redrawn: a 40x40 bust of a red shiba. Tense has darting eyes, a sweat drop and
   one close-up; angry starts as night falls and its eyes light up, then it barks and snarls in a
   lightning storm, each strike lighting it. The storm never flashes more than twice a second.
@@ -25,7 +25,6 @@ All notable changes to Ominous are listed here. The format follows
   then he yells and scowls while smoke rises off him and an anger mark trembles over his head.
   Its angry caption is now "Again? The whole team is waiting.", and its tie no longer takes the
   theme's accent and urgent colors.
-- The `marine`'s skin is a little warmer.
 - Sprites can be up to 40x40 cells (was 32x32). Each cell is now 5 screen pixels at the default
   scale (was 7), so user themes are drawn smaller until they are redrawn.
 - The sprite is centred on the card's text, from the title to the caption, and the card grows

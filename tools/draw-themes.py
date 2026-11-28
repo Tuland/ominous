@@ -30,22 +30,20 @@ MAX_FRAMES = 64  # per phase (Logic.MAX_FRAMES)
 
 # ---------------------------------------------------------------- marine
 # The marine is drawn from text grids (tools/art/marine/<phase>.txt), exported from approved
-# drafts; this script owns its palette, captions and timing. The grid letters below are the
-# exporter's: tones of the bust and the close-up (dark to light), the four fire tones (deep red,
-# orange, yellow, pale yellow core) and the sweat drop.
-# skin and brown tones (hue 45 or below, lightness 0.12 or above, saturation below 0.45) at
-# saturation x1.3, sheet 013 of drafts/shiba (shiba-storm)
+# drafts; this script owns its palette, captions and timing. From drafts/marine/work11/export.js
+# (marine-rebase): 42 colors in all, one ASCII letter each, every one fixed (no theme role), as
+# the frames hold them: no skin boost here, the base pixelated from ai-sheet-11 carries its own
+# warm skin, darkened helmet, grey eye whites, ivory teeth and tongue pinks; among the 42 are the
+# four fire tones (deep red, orange, yellow, pale yellow core) and the sweat drop's four blues.
 MARINE_PALETTE: dict[str, str] = {
-        ".": "transparent",
-        "a": "#080605", "b": "#090706", "c": "#1c1411", "d": "#1b1511", "e": "#1f1714", "f": "#321d17",
-        "g": "#3c2820", "h": "#3f2c24", "i": "#4f392d", "j": "#8e1f12", "k": "#4f3a2f", "l": "#4b4d2f",
-        "m": "#5d4739", "n": "#624439", "o": "#704a3d", "p": "#705044", "q": "#63574b", "r": "#5c5f39",
-        "s": "#7e5647", "t": "#66693f", "u": "#825a4d", "v": "#696c42", "w": "#766256", "x": "#986251",
-        "y": "#7f6d66", "z": "#757848", "A": "#db4f16", "B": "#996453", "C": "#84726b", "D": "#7b7e4e",
-        "E": "#a77262", "F": "#868954", "G": "#ac735f", "H": "#918079", "I": "#90945b", "J": "#b87d6b",
-        "K": "#979a5f", "L": "#bf8471", "M": "#9d9896", "N": "#9ea268", "O": "#a2a56d", "P": "#ca8f7d",
-        "Q": "#b8a598", "R": "#f59e22", "S": "#afb281", "T": "#daa294", "U": "#8ec6e8", "V": "#deb4a4",
-        "W": "#c4e6f6", "X": "#fde084", "Y": "#eef9ff",
+        ".": "transparent", "!": "#db4f16", "#": "#8e1f12", "$": "#a56e5c", "%": "#1b1511", "&": "#716c55",
+        "'": "#f59e22", "(": "#b87d6b", ")": "#91604e", "*": "#7d5040", "+": "#797468", ",": "#595345",
+        "-": "#615f52", "/": "#0a0604", "0": "#857f71", "1": "#674031", "2": "#cb8f7e", "3": "#23130d",
+        "4": "#4e3326", "5": "#3c251b", "6": "#db9f90", "7": "#484238", "8": "#ab9a7c", "9": "#fde084",
+        ":": "#998b70", ";": "#eaafa2", "<": "#bdac8c", "=": "#d89395", ">": "#653030", "?": "#8ec6e8",
+        "@": "#ab6868", "A": "#c0b2a6", "B": "#5b9bd0", "C": "#b5a69b", "D": "#eef9ff", "E": "#b49175",
+        "F": "#d7c4b5", "G": "#b4aaa8", "H": "#b1abaa", "I": "#c4e6f6", "J": "#d8b7b0", "K": "#b4aba7",
+        "L": "#decfc4",
 }
 
 

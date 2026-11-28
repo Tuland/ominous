@@ -90,9 +90,12 @@ not, without touching the characters already done.
   from a picture.
 - `tense.sweat`: the tension badge is the sweat drop, the same shape on every character: fixed
   light blues `#8ec6e8` (body), `#c4e6f6` (light), `#eef9ff` (highlight), with `#5b9bd0` for the
-  shade cells; drawn by hand, never downsampled; on the face, on the temple above the eye line;
-  about 1/8 of the face's width; one top-left highlight, a one-cell tip that is never the
-  lightest, the mass low; it slides one row in the loop.
+  shade cells; drawn by hand, never downsampled; on the face, on the temple above the eye line
+  (a helmeted character, with too little forehead under the brim, may place it beside the eye,
+  on the temple below the brim: the marine); about 1/8 of the face's width; one top-left
+  highlight, a one-cell tip that is never the lightest, the mass low; it slides one row in the loop.
+  On the bust it is 3x5 cells; the close-up uses a 5x8 drop drawn for it, the same on every
+  character (a two-cell tip, two highlight cells, the mass low).
 - `tense.closeup`: tense's intro holds one close-up on the face between bust frames (bust, held
   close-up, bust), then the bust loops (`loopFrom` after the close-up), the gaze matching across
   each cut.
@@ -124,8 +127,9 @@ that built it, or `none`: before a new part, look at which skill section the oth
 
 ## Pixel pitfalls already met
 
-- A solid white bar in a mouth does not read as teeth. Teeth are single white pixels with dark
-  gaps between them, or two 1-pixel fangs.
+- A solid white bar in a mouth does not read as teeth. A person's teeth are the upper row only,
+  ivory rather than white, with the tone falling off toward the corners (checks.md, MOUTH-01 and
+  MOUTH-02); an animal may show two 1-pixel fangs.
 - Fangs suit animals, not people: an angry human scowls (mouth corners pulled down) or yells (a
   dark open mouth with a red tongue).
 - Lips drawn in the outline color right under the nose read as a moustache. Use the mouth color.
@@ -142,6 +146,12 @@ that built it, or `none`: before a new part, look at which skill section the oth
   tones, with sparks whose life divides the loop length so the loop closes without a seam.
 - Mirroring part of a face to move the eyes shifts skin cells and leaves stray pixels. Take the
   changed cells from a second reference with the eyes turned instead, and only those.
+
+The full list is [checks.md](checks.md): every defect met on every character so far, by part
+(eyes, mouth, neck, skin, effects, palette...), each with how to catch it and the fixes tried,
+kept or dropped. Read the parts you are about to draw before the first sheet. When a sheet
+shows a defect that is not there, add an entry in the same change. Its fixes are hints; the
+standards above bind.
 
 ## Redrawing a character
 

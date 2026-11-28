@@ -533,6 +533,21 @@ describe("shipped themes", () => {
     assert.ok(c["angry.flashes"] <= 2, "boss/character.json angry.flashes")
   })
 
+  // the marine's redraw (marine-rebase): its sheet values, the timings and captions kept from the
+  // shipped one, and a palette of fixed hex colors only (no theme role)
+  test("marine character sheet: the rebased marine's values", () => {
+    const c = JSON.parse(readFileSync(new URL("../tools/art/marine/character.json", import.meta.url), "utf8"))
+    const want = { version: "2.0.0", status: "redrawn", "ref.source": "ai-sheet-11, ai-sheet-12", "palette.size": 42, "tense.sweat": "drop", "angry.shake": "on-loop" }
+    for (const [k, v] of Object.entries(want)) assert.equal(c[k], v, `marine/character.json ${k}`)
+    assert.deepEqual(c.codixel["tense.sweat"], ["hand-drawn"], "marine/character.json codixel tense.sweat")
+    assert.deepEqual(c["colors.roles"], [], "marine/character.json colors.roles")
+    const raw = load("marine.json"), ph = L.normalizeTheme(raw).phases
+    assert.deepEqual([ph.tense.frames.length, ph.tense.frameMs, ph.tense.loopFrom], [12, 900, 8], "marine tense timing")
+    assert.deepEqual([ph.angry.frames.length, ph.angry.frameMs, ph.angry.loopFrom, ph.angry.shake], [34, 120, 10, true], "marine angry timing")
+    assert.deepEqual(["relaxed", "tense", "angry"].map((p) => ph[p].caption), ["All clear.", "Incoming.", "YOU ARE LATE."])
+    for (const [k, v] of Object.entries(raw.palette)) assert.ok(v === "transparent" || /^#[0-9a-f]{6}$/i.test(v), `marine palette ${k}: ${v} is not a fixed color`)
+  })
+
   test("no sprite flashes more than twice a second, on a light or a dark card", () => {
     for (const f of files) {
       const t = L.normalizeTheme(load(f))

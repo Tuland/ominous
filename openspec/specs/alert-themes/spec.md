@@ -222,7 +222,7 @@ meeting title, time, countdown or buttons.
 The plugin SHALL ship four themes:
 - `classic`: professional; no sprite and no captions; colors from the Omarchy palette roles;
   progress bar enabled.
-- `marine`: playful; an original pixel face in the spirit of 90s FPS status bars.
+- `marine`: playful; an original helmeted soldier, drawn as a realistic pixel bust.
 - `shiba`: playful; an original pixel shiba with doge-style captions.
 - `boss`: playful; an original pixel office manager in a suit, with office-jargon captions.
 
@@ -237,6 +237,10 @@ or trademark.
 #### Scenario: The boss keeps its colors under any Omarchy theme
 - **WHEN** the shipped `boss` theme is shown under two Omarchy themes with different accent and urgent colors
 - **THEN** its palette names no theme role, its opaque cells have the same colors under both, and its semi-transparent cells blend over each card as semi-transparent cells do
+
+#### Scenario: The marine keeps its colors under any Omarchy theme
+- **WHEN** the shipped `marine` theme is shown under two Omarchy themes with different accent and urgent colors
+- **THEN** its palette names no theme role and its opaque cells have the same colors under both
 
 ### Requirement: Status reports mode and themes
 `omarchy-shell ominous status` SHALL include the active mode and the configured theme for each

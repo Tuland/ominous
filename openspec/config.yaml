@@ -21,8 +21,9 @@ rules:
       and a security review of the change's own diff, read against its proposal, specs and
       design and against the "Security" section of docs/development.md (untrusted input,
       sinks, APIs not allowed). Run it in a context separate from the one that wrote the
-      change (`/code-review` and `/security-review` in Claude Code, a reviewer agent
-      elsewhere): the author reads what they meant, a separate reviewer reads what is there.
+      change (for example `/code-review` and `/security-review` in Claude Code, or a reviewer
+      agent): the author reads what they meant, a separate reviewer reads what is there. One
+      code review and one security review per diff; their re-check rounds are part of them.
       Fix what it finds inside the change; a finding that needs a decision goes to the user.
       The change is done only when the Review group is ticked, and it is committed after it.
 

@@ -8,7 +8,7 @@ with `M` or the switch on the card; choose each mode's theme from a terminal.
 | Theme | Mode by default | Look |
 |---|---|---|
 | `classic` | professional | No art. The phase color on the countdown and a thin progress bar along the bottom edge. |
-| `marine` | playful | A helmeted soldier in olive gear, drawn as a 40x40 bust: calm → a standoff, eyes darting, a sweat drop and one close-up on his stare → his eyes catch fire, flames and sparks rise around him, and he alternates a short burst of laughter with a longer furious burn. "All clear." / "Incoming." / "YOU ARE LATE." |
+| `marine` | playful | A soldier in a worn helmet and camouflage, drawn as a 40x40 bust: calm → a standoff, eyes darting, a sweat drop and one close-up on his stare → his eyes catch fire, flames and sparks rise around him, and he alternates a short burst of maniacal laughter with a longer furious yell. "All clear." / "Incoming." / "YOU ARE LATE." |
 | `shiba` | | A red shiba, drawn as a 40x40 bust: content → worried, eyes darting, a sweat drop and one close-up → night falls, its eyes light up, and it barks and snarls in a lightning storm, each strike lighting it. Doge-style captions. |
 | `boss` | | An older office manager in a suit, drawn as a 40x40 bust: smug → holding his temper, eyes darting, a sweat drop and one close-up → red climbs his face like mercury, smoke rises off him, and he yells, then scowls, while an anger mark trembles over his head. "Let's circle back." / "Can you see my screen?" / "Again? The whole team is waiting." |
 
@@ -33,7 +33,7 @@ or mascot, and effects such as fire are drawn in code, not taken from a picture.
 The source of every reference image behind shipped art.
 
 - `marine`: two images the author generated for this plugin, not published: a sheet of one
-  soldier in four moods (the bust, the calm, tense, furious and laughing faces) and the same
+  soldier in four moods (calm, tense, yelling and maniacally laughing) and the same
   sheet with the eyes turned (the darting eyes of the standoff). The fire is drawn in code.
 - `shiba`: two images the author generated for this plugin, not published: a sheet of one dog
   in four moods (content, worried, snarling, barking) and the same sheet with the eyes turned
