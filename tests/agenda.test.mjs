@@ -260,12 +260,14 @@ describe("a stopped agenda read", () => {
 
 describe("agenda command", () => {
   // Runs the service's command (or `cmd`, a variant of it) from a bash that first runs `before`,
-  // with a PATH holding only the given tools.
+  // with a PATH holding only the given tools: a name, linked to the one on the test's own PATH,
+  // or a [name, path] pair.
   const run = (tools, omacalBody, before = ":", cmd = L.AGENDA_COMMAND) => {
     const dir = mkdtempSync(join(tmpdir(), "ominous-agenda-"))
     try {
       for (const t of tools) {
         if (t === "omacal") { writeFileSync(join(dir, "omacal"), "#!/bin/bash\n" + omacalBody + "\n"); chmodSync(join(dir, "omacal"), 0o755) }
+        else if (Array.isArray(t)) symlinkSync(t[1], join(dir, t[0]))
         else symlinkSync(execFileSync("bash", ["-c", "command -v " + t], { encoding: "utf8" }).trim(), join(dir, t))
       }
       // The outer bash is found through the test's own PATH; the command finds the rest in `dir`.
@@ -276,6 +278,13 @@ describe("agenda command", () => {
     } finally { rmSync(dir, { recursive: true, force: true }) }
   }
   const all = ["omacal", "head", "timeout", "bash"]
+  // A GNU coreutils `timeout`, or null: the platform's, else `gnutimeout` (Ubuntu's GNU build,
+  // on the CI runner image, whose `timeout` is uutils). Only GNU signals the whole process group
+  // and kills itself with it; uutils `timeout -k` kills only its direct child. Omarchy ships GNU.
+  const gnuTimeout = ["timeout", "gnutimeout"].map((name) => {
+    const r = spawnSync("bash", ["-c", 'p=$(command -v "$0") && "$p" --version | head -1 | grep -q "GNU coreutils" && echo "$p"', name], { encoding: "utf8" })
+    return r.stdout.trim()
+  }).find((p) => p !== "") || null
 
   test("is timeout around bash, with OmaCal bounded and head bounding the read, and the service runs it", () => {
     assert.equal(JSON.stringify(L.AGENDA_COMMAND), JSON.stringify(["timeout", "-k", "5", "30", "bash", "-c",
@@ -326,13 +335,15 @@ describe("agenda command", () => {
     assert.ok(r.ms < 5000, "took " + r.ms + " ms")
   })
 
-  test("an OmaCal that ignores SIGTERM is killed after the grace period", () => {
-    // A 1 s deadline and a 1 s grace: without the TERM trap, bash dies at once, `timeout` exits
-    // 124 after 1 s and OmaCal lives on.
+  // Skipped only locally without a GNU `timeout`; on CI (CI set) a missing one fails the test.
+  test("an OmaCal that ignores SIGTERM is killed after the grace period", { skip: gnuTimeout || process.env.CI ? false : "no GNU coreutils timeout here" }, () => {
+    assert.ok(gnuTimeout, "no GNU coreutils timeout (timeout or gnutimeout) on the CI runner")
+    // A 1 s deadline and a 1 s grace, with a GNU `timeout` linked as `timeout`: without the TERM
+    // trap, bash dies at once, `timeout` exits 124 after 1 s and OmaCal lives on.
     const cmd = [...L.AGENDA_COMMAND]
     cmd[2] = "1"
     cmd[3] = "1"
-    const r = run([...all, "sleep"], "trap '' TERM; sleep 8", ":", cmd)
+    const r = run(["omacal", "head", ["timeout", gnuTimeout], "bash", "sleep"], "trap '' TERM; sleep 8", ":", cmd)
     assert.equal(r.signal, "SIGKILL")
     assert.ok(r.ms >= 1900 && r.ms < 5000, "took " + r.ms + " ms")
   })

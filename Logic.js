@@ -116,16 +116,16 @@ var AGENDA_DATA_LIMIT_KIB = 524288
 // effect.
 var AGENDA_TIMEOUT_SECONDS = 30
 var AGENDA_KILL_AFTER_SECONDS = 5
-// What the service runs for the agenda: fixed strings with no outside data in them. `timeout`
-// is outermost, so the deadline covers the whole read: it signals the process group of the
-// `bash` below, OmaCal and `head` and any descendant that keeps the pipe open, which would
-// otherwise hold the read past OmaCal's own exit. Inside, `set -e` stops the read when `ulimit`
-// fails, so OmaCal never runs unbounded; the memory limit covers OmaCal and `head`. The TERM
-// trap keeps `bash`, the process `timeout` waits on, alive until the pipeline is gone, so a part
-// that ignores SIGTERM still gets the SIGKILL 5 s later (which ends `timeout` too); children get
-// the default TERM action, as a trap with a command is not inherited. `head`
-// bounds the bytes that reach the shell, and OmaCal gets SIGPIPE. See "Security" in
-// docs/development.md.
+// What the service runs for the agenda: fixed strings with no outside data in them. `timeout` is
+// outermost, so the deadline covers the whole read: GNU `timeout` (Omarchy's; uutils `timeout -k`
+// kills only its direct child) signals the process group of the `bash` below, OmaCal and `head`
+// and any descendant that keeps the pipe open, which would otherwise hold the read past OmaCal's
+// own exit. Inside, `set -e` stops the read when `ulimit` fails, so OmaCal never runs unbounded;
+// the memory limit covers OmaCal and `head`. The TERM trap keeps `bash`, the process `timeout`
+// waits on, alive until the pipeline is gone, so a part that ignores SIGTERM still gets GNU
+// `timeout`'s SIGKILL 5 s later (which ends `timeout` too); children get the default TERM action,
+// as a trap with a command is not inherited. `head` bounds the bytes that reach the shell, and
+// OmaCal gets SIGPIPE. See "Security" in docs/development.md.
 var AGENDA_COMMAND = ["timeout", "-k", String(AGENDA_KILL_AFTER_SECONDS), String(AGENDA_TIMEOUT_SECONDS),
                       "bash", "-c", "set -e -o pipefail; ulimit -d " + AGENDA_DATA_LIMIT_KIB +
                       "; trap 'wait; exit 143' TERM; omacal agenda --days 2 --json | head -c " + (AGENDA_MAX_BYTES + 1)]
