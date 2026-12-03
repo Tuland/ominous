@@ -119,6 +119,27 @@ describe("Python", () => {
   }
 })
 
+describe("theme colors", () => {
+  // Qt 6.12 (Omarchy 4.5 and later) adds a QtQuick `Color` type that can shadow the shell's
+  // `Color` singleton when it is written bare; the marketplace's compatibility check flags it
+  // (`qt612-unqualified-color`). Every reference goes through `Commons.Color`. Stricter than that
+  // check, which knows only some members: any `Color.` not after `.`, a word character or `$`.
+  const qml = ["Alert.qml", "Service.qml", ...list("components", ".qml")]
+  // Code only: no block comments, no quoted strings, no `//` comments (strings first, so a `//`
+  // inside a URL is not taken for a comment). Template literals stay, so a `${Color.x}` inside
+  // one is still seen. ponytail: a `/*` inside a quoted string, or a `//` or `/*` inside a
+  // template literal, can hide code after it; a left-to-right tokenizer would close that, if it
+  // ever happens in this code (no QML file has a template literal in code today).
+  const code = (text) => text.replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g, '""')
+    .replace(/\/\/.*$/gm, "")
+  for (const file of qml)
+    test(file + " reaches theme colors as Commons.Color", () => {
+      const bare = code(read(file)).match(/(?<![.\w$])Color\.\w+/)
+      assert.equal(bare, null, file + " has a bare " + (bare && bare[0]) + "; write Commons.Color (import qs.Commons as Commons)")
+    })
+})
+
 describe("APIs that run or load from a string", () => {
   // Argued in docs/development.md, "Security", which lists the same names.
   const forbidden = ["eval(", "createQmlObject", "openUrlExternally", "Loader", "Image", "AnimatedImage", "XMLHttpRequest", "ToolTip",

@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 
 /**
  * One of the card's two buttons.
@@ -12,9 +13,9 @@ Rectangle {
 
   property string label: ""
   property bool current: false
-  property color accent: Color.accent
-  property color cardColor: Color.notifications.background
-  property color textColor: Color.notifications.text
+  property color accent: Commons.Color.accent
+  property color cardColor: Commons.Color.notifications.background
+  property color textColor: Commons.Color.notifications.text
   property color mutedColor: Util.alpha(btn.textColor, 0.6)
   signal activated()
 

@@ -38,6 +38,27 @@ All notable changes to Ominous are listed here. The format follows
   the focused monitor and stays there when the monitor returns. A card is also no longer lost
   when the focused monitor cannot be matched as it opens.
 
+## [0.3.5] - 2026-12-03
+
+### Fixed
+- Compatibility with Qt 6.12 (Omarchy 4.5 and later): the card reaches the theme's colors as
+  `Commons.Color`, so Qt's own `Color` type cannot shadow them. The card looks the same.
+
+## [0.3.4] - 2026-12-03
+
+### Changed
+- No change for users: the same plugin as 0.3.3. This version marks the commit whose CI check
+  passes, the one submitted to the marketplace.
+
+## [0.3.3] - 2026-12-03
+
+### Security
+- OmaCal's agenda read is bounded in memory and time: OmaCal runs with at most 512 MiB of
+  private writable memory and is stopped after 30 seconds (killed 5 seconds later if needed), so
+  a hostile calendar feed cannot make it grow without end, and a hung OmaCal no longer stops
+  later refreshes (`status` shows "omacal timed out" in `lastError`; the meetings read before
+  keep alerting).
+
 ## [0.3.2] - 2026-11-22
 
 ### Added
@@ -169,7 +190,10 @@ All notable changes to Ominous are listed here. The format follows
 - Configuration in `~/.config/omarchy/ominous.json`: `calendars`, `leadSeconds`, `dim`.
 - `omarchy-shell ominous test` and `status`.
 
-[Unreleased]: https://github.com/Tuland/ominous/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/Tuland/ominous/compare/v0.3.5...HEAD
+[0.3.5]: https://github.com/Tuland/ominous/compare/v0.3.4...v0.3.5
+[0.3.4]: https://github.com/Tuland/ominous/compare/v0.3.3...v0.3.4
+[0.3.3]: https://github.com/Tuland/ominous/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/Tuland/ominous/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/Tuland/ominous/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Tuland/ominous/compare/v0.2.0...v0.3.0

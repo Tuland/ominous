@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 /**
@@ -14,9 +15,9 @@ Row {
   id: control
 
   property bool checked: false
-  property color textColor: Color.notifications.text
+  property color textColor: Commons.Color.notifications.text
   property color mutedColor: Util.alpha(control.textColor, 0.6)
-  property color accent: Color.accent
+  property color accent: Commons.Color.accent
   signal toggled()
 
   spacing: Style.space(8)

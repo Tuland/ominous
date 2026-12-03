@@ -106,8 +106,29 @@ var GROUP_SECONDS = 60
 // The most of OmaCal's output one agenda refresh accepts. The command reads one byte more, so a
 // cut output is always over the limit and the shell never holds more than that.
 var AGENDA_MAX_BYTES = 1048576
-// What the service runs for the agenda: `head` stops the read, and OmaCal gets SIGPIPE.
-var AGENDA_COMMAND = ["bash", "-c", "set -o pipefail; omacal agenda --days 2 --json | head -c " + (AGENDA_MAX_BYTES + 1)]
+// OmaCal builds the agenda from subscribed calendars whose publishers are untrusted, so a
+// hostile feed could make it grow without end or never finish. Its private writable memory
+// (heap and private anonymous mappings, not shared ones; `ulimit -d`, in KiB) and its wall clock
+// are bounded.
+var AGENDA_DATA_LIMIT_KIB = 524288
+// Seconds before the read gets SIGTERM, and seconds after that before SIGKILL: 35 s at most,
+// under the 60 s poll, so a hung OmaCal does not block the next read while the signals can take
+// effect.
+var AGENDA_TIMEOUT_SECONDS = 30
+var AGENDA_KILL_AFTER_SECONDS = 5
+// What the service runs for the agenda: fixed strings with no outside data in them. `timeout` is
+// outermost, so the deadline covers the whole read: GNU `timeout` (Omarchy's; uutils `timeout -k`
+// kills only its direct child) signals the process group of the `bash` below, OmaCal and `head`
+// and any descendant that keeps the pipe open, which would otherwise hold the read past OmaCal's
+// own exit. Inside, `set -e` stops the read when `ulimit` fails, so OmaCal never runs unbounded;
+// the memory limit covers OmaCal and `head`. The TERM trap keeps `bash`, the process `timeout`
+// waits on, alive until the pipeline is gone, so a part that ignores SIGTERM still gets GNU
+// `timeout`'s SIGKILL 5 s later (which ends `timeout` too); children get the default TERM action,
+// as a trap with a command is not inherited. `head` bounds the bytes that reach the shell, and
+// OmaCal gets SIGPIPE. See "Security" in docs/development.md.
+var AGENDA_COMMAND = ["timeout", "-k", String(AGENDA_KILL_AFTER_SECONDS), String(AGENDA_TIMEOUT_SECONDS),
+                      "bash", "-c", "set -e -o pipefail; ulimit -d " + AGENDA_DATA_LIMIT_KIB +
+                      "; trap 'wait; exit 143' TERM; omacal agenda --days 2 --json | head -c " + (AGENDA_MAX_BYTES + 1)]
 // How long a card that follows a removed, declined or moved meeting stays before closing.
 var CLOSING_SECONDS = 15
 // The longest any wait for new alerts lasts: a hold (the `hold` command) or a closing card's
@@ -286,8 +307,12 @@ function cleanText(value, max) {
  * @returns {string} The URL, or "" when it is not a plain https URL of at most 2048 characters
  *     with a host, or when it holds white space, a backslash, a control character or `$`: the
  *     browser is started through systemd, which expands `${VAR}` in its arguments, so a `$`
- *     could change the host the browser opens. A host with a `%` escape is refused too, since
- *     the browser would decode it into another host than the one shown, and so is `--private`
+ *     could change the host the browser opens. systemd's `%` specifiers (`%h`, `%u`...) are not
+ *     expanded there: `systemd-run` sends the command over D-Bus as an argument list, which
+ *     takes no specifiers (checked through the real launcher chain, see "Security" in
+ *     docs/development.md), so `%` stays allowed outside the host, where percent-encoding is
+ *     common in meeting links. A host with a `%` escape is refused, since the browser would
+ *     decode it into another host than the one shown, and so is `--private`
  *     anywhere: omarchy-launch-browser rewrites it inside every argument
  *     (`"${@/--private/$private_flag}"`), so `meet--private.example` would open
  *     `meet--incognito.example`.
@@ -895,7 +920,9 @@ function utf8Over(text, max) {
  * What an agenda refresh yields, from the command's output and exit code. The size is checked
  * first: a cut output usually makes the command exit with 141 (SIGPIPE), but not everywhere. A
  * UTF-8 sequence cut by the limit is read as U+FFFD, three bytes, so a cut output always counts
- * as over the limit. On any error the previous events stay in use.
+ * as over the limit. Exit 124 is `timeout` stopping the read at the deadline; the kill 5 s later
+ * (9: Quickshell reports a process killed by a signal with its number) and an OOM kill keep the
+ * generic message. On any error the previous events stay in use.
  *
  * @param {AgendaEvent[]} previous The events in use before this refresh.
  * @param {string} text What the command printed.
@@ -905,6 +932,7 @@ function utf8Over(text, max) {
 function readAgenda(previous, text, exitCode) {
   text = String(text || "")
   if (utf8Over(text, AGENDA_MAX_BYTES)) return { events: previous, error: "agenda too large" }
+  if (exitCode === 124) return { events: previous, error: "omacal timed out" }
   if (exitCode !== 0) return { events: previous, error: "omacal exited with " + exitCode }
   try {
     var parsed = JSON.parse(text)

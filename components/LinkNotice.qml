@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 /**
@@ -17,7 +18,7 @@ Item {
   property bool showWhile: false
   property bool active: false
   property Item bounds: null
-  property color textColor: Color.notifications.text
+  property color textColor: Commons.Color.notifications.text
   property color mutedColor: Util.alpha(notice.textColor, 0.6)
   // Set by a click on the "?", cleared by the next one and whenever the card closes.
   property bool pinned: false

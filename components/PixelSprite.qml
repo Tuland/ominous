@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import qs.Commons
+import qs.Commons as Commons
 
 /**
  * Draws one frame of pixel art on one Canvas. Every cell is a whole-pixel square with no
@@ -24,7 +24,7 @@ Canvas {
   // so role colors follow the theme as it changes and the frame repaints.
   readonly property var resolved: {
     const m = {}
-    for (const k in px.colors) m[k] = Color.flatColor(px.colors[k], "transparent")
+    for (const k in px.colors) m[k] = Commons.Color.flatColor(px.colors[k], "transparent")
     return m
   }
 
