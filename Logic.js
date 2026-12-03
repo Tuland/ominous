@@ -306,8 +306,12 @@ function cleanText(value, max) {
  * @returns {string} The URL, or "" when it is not a plain https URL of at most 2048 characters
  *     with a host, or when it holds white space, a backslash, a control character or `$`: the
  *     browser is started through systemd, which expands `${VAR}` in its arguments, so a `$`
- *     could change the host the browser opens. A host with a `%` escape is refused too, since
- *     the browser would decode it into another host than the one shown, and so is `--private`
+ *     could change the host the browser opens. systemd's `%` specifiers (`%h`, `%u`...) are not
+ *     expanded there: `systemd-run` sends the command over D-Bus as an argument list, which
+ *     takes no specifiers (checked through the real launcher chain, see "Security" in
+ *     docs/development.md), so `%` stays allowed outside the host, where percent-encoding is
+ *     common in meeting links. A host with a `%` escape is refused, since the browser would
+ *     decode it into another host than the one shown, and so is `--private`
  *     anywhere: omarchy-launch-browser rewrites it inside every argument
  *     (`"${@/--private/$private_flag}"`), so `meet--private.example` would open
  *     `meet--incognito.example`.

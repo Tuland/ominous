@@ -155,6 +155,14 @@ layer was read for what it could make of a link:
 - `systemd-run` expands `${VAR}` in the arguments, so a `$` could change the host the browser
   opens; `uwsm-app` starts the browser through a second `systemd-run`, with the same expansion.
   `Logic.safeUrl` refuses any link with a `$`.
+- `systemd-run` does not expand systemd's `%` specifiers (`%h`, `%u`, `%t`...) in those
+  arguments: it sends the command to systemd over D-Bus (`StartTransientUnit`) as an argument
+  list, and specifiers belong to unit-file parsing. Checked on systemd 262 through the real chain:
+  `systemd-run --user --wait --quiet --collect uwsm-app -- bash -c 'printf "%s\n" "$1" > "$2"' _
+  'https://%h@meet.google.com/a?x=%20y' <file>` writes the link unchanged. So `%` stays allowed
+  in the path, query and user part, where percent-encoding is common in meeting links;
+  `Logic.safeUrl` refuses it only in the host, which the browser would decode into another host
+  than the one shown.
 - The launcher's bash substitution replaces the first `--private` inside every argument, the
   link included, with the browser's private flag (`meet--private.example` would open
   `meet--incognito.example`). `Logic.safeUrl` refuses any link with `--private`.
