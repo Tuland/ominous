@@ -16,7 +16,8 @@ never edit it): entry QML files at the top, one pure logic file, reusable pieces
   `~/.local/state/ominous/state.json` (written only by the overlay), the `theme` choice in
   `themes.json` beside it (written only by the service); `ominous.json` is never written (`config` only prints it).
 - `Alert.qml` — the overlay: `open(payloadJson)` / `close()`, a `PanelWindow` on
-  `WlrLayer.Overlay`, theme tokens from `qs.Commons` (`Color`, `Style`, `Util`, `Border`).
+  `WlrLayer.Overlay`, theme tokens from `qs.Commons` (`Style`, `Util`, `Border`; colors always as
+  `Commons.Color`, through `import qs.Commons as Commons`: Qt 6.12 shadows a bare `Color`).
 - `Logic.js` — every decision, as pure functions with no QML types, so node can run them; an
   index at its top lists them by section. Anything with a decision in it goes here, with a unit
   test; the QML files stay glue.

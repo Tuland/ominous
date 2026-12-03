@@ -4,6 +4,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "components"
 import "Logic.js" as Logic
@@ -68,8 +69,8 @@ Item {
   readonly property var target: Logic.joinTarget(root.url, root.joinHosts)
   readonly property real progressFraction: Logic.progress(root.startMs, root.endMs, root.nowMs, root.leadSeconds)
 
-  readonly property color cardColor: Color.notifications.background
-  readonly property color textColor: Color.notifications.text
+  readonly property color cardColor: Commons.Color.notifications.background
+  readonly property color textColor: Commons.Color.notifications.text
   readonly property color mutedColor: Util.alpha(root.textColor, 0.6)
   readonly property int hero: Style.font.displayLarge
   readonly property int cell: Math.max(3, Math.round(Style.space(7)))
@@ -85,11 +86,11 @@ Item {
    * @param name "relaxed", "tense" or "angry".
    */
   function phaseColor(name: string): color {
-    var fallback = name === "relaxed" ? Color.accent
-                 : name === "tense" ? Qt.tint(Color.accent, Util.alpha(Color.urgent, 0.5))
-                 : Color.urgent
+    var fallback = name === "relaxed" ? Commons.Color.accent
+                 : name === "tense" ? Qt.tint(Commons.Color.accent, Util.alpha(Commons.Color.urgent, 0.5))
+                 : Commons.Color.urgent
     var token = root.theme.phases[name].color
-    return token !== "" ? Color.flatColor(token, fallback) : fallback
+    return token !== "" ? Commons.Color.flatColor(token, fallback) : fallback
   }
 
   // Follows the phase; the Behavior is off while closed so a new alert opens in
@@ -218,7 +219,7 @@ Item {
 
     Rectangle {
       anchors.fill: parent
-      color: root.dim === null ? Color.menu.scrim : Util.alpha(Color.background, root.dim)
+      color: root.dim === null ? Commons.Color.menu.scrim : Util.alpha(Commons.Color.background, root.dim)
     }
 
     MouseArea {
@@ -237,7 +238,7 @@ Item {
       y: Math.round((panel.height - card.height) / 2)
       radius: Style.cornerRadius
       color: root.cardColor
-      borderSpec: Border.surfaceSpec("notifications", "border", Color.notifications.border, Math.max(2, Style.space(3)))
+      borderSpec: Border.surfaceSpec("notifications", "border", Commons.Color.notifications.border, Math.max(2, Style.space(3)))
       padding: Style.space(28)
 
       MouseArea { anchors.fill: parent; onClicked: {} }

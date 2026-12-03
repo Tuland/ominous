@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import qs.Commons
+import qs.Commons as Commons
 
 /**
  * Draws one frame of pixel art. Every cell is a whole-pixel square with no smoothing, so the
@@ -40,7 +40,7 @@ Item {
       color: {
         var row = px.grid[Math.floor(pixel.index / px.cols)]
         var token = row ? px.colors[row.charAt(pixel.index % px.cols)] : undefined
-        return token ? Color.flatColor(token, "transparent") : "transparent"
+        return token ? Commons.Color.flatColor(token, "transparent") : "transparent"
       }
     }
   }

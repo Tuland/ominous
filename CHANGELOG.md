@@ -6,6 +6,10 @@ All notable changes to Ominous are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Compatibility with Qt 6.12 (Omarchy 4.5 and later): the card reaches the theme's colors as
+  `Commons.Color`, so Qt's own `Color` type cannot shadow them. The card looks the same.
+
 ## [0.3.4] - 2026-12-03
 
 ### Changed

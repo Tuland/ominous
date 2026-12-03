@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 
 /**
  * A thin bar: a faint track and a fill of `fraction` in `fillColor`. With `animated` the fill
@@ -13,8 +14,8 @@ Rectangle {
   id: line
 
   property real fraction: 0
-  property color fillColor: Color.accent
-  property color trackColor: Util.alpha(Color.foreground, 0.12)
+  property color fillColor: Commons.Color.accent
+  property color trackColor: Util.alpha(Commons.Color.foreground, 0.12)
   property bool animated: true
 
   height: Math.max(2, Style.space(3))
