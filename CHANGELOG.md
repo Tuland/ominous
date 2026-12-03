@@ -6,6 +6,13 @@ All notable changes to Ominous are listed here. The format follows
 
 ## [Unreleased]
 
+### Security
+- OmaCal's agenda read is bounded in memory and time: OmaCal runs with at most 512 MiB of
+  private writable memory and is stopped after 30 seconds (killed 5 seconds later if needed), so
+  a hostile calendar feed cannot make it grow without end, and a hung OmaCal no longer stops
+  later refreshes (`status` shows "omacal timed out" in `lastError`; the meetings read before
+  keep alerting).
+
 ## [0.3.2] - 2026-11-22
 
 ### Added

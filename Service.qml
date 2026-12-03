@@ -270,7 +270,7 @@ Item {
 
   Process {
     id: agenda
-    // At most 1 MiB and one byte of OmaCal's output ever reaches the shell (Logic.AGENDA_COMMAND).
+    // OmaCal runs bounded in memory and time, and at most 1 MiB and one byte of its output reaches the shell (Logic.AGENDA_COMMAND).
     command: Logic.AGENDA_COMMAND
     stdout: StdioCollector { id: agendaOut; waitForEnd: true }
     onExited: function(exitCode) {

@@ -241,32 +241,52 @@ describe("agenda read", () => {
   })
 })
 
+describe("a stopped agenda read", () => {
+  const prev = [{ eventId: 1 }]
+  test("124 (the deadline) keeps the previous events as timed out", () => {
+    assert.equal(JSON.stringify(L.readAgenda(prev, "", 124)), '{"events":[{"eventId":1}],"error":"omacal timed out"}')
+  })
+  test("more than 1 MiB is too large, even at the deadline", () => {
+    assert.equal(L.readAgenda(prev, "x".repeat(1048577), 124).error, "agenda too large")
+  })
+  test("137 and 134 keep the generic message", () => {
+    assert.equal(JSON.stringify(L.readAgenda(prev, "", 137)), '{"events":[{"eventId":1}],"error":"omacal exited with 137"}')
+    assert.equal(L.readAgenda(prev, "", 134).error, "omacal exited with 134")
+  })
+  test("0 with valid JSON is read as usual", () => {
+    assert.equal(JSON.stringify(L.readAgenda(prev, '{"data":[]}', 0)), '{"events":[],"error":""}')
+  })
+})
+
 describe("agenda command", () => {
-  // Runs the service's command with a PATH holding only the given tools.
-  const run = (tools, omacalBody) => {
+  // Runs the service's command (or `cmd`, a variant of it) from a bash that first runs `before`,
+  // with a PATH holding only the given tools.
+  const run = (tools, omacalBody, before = ":", cmd = L.AGENDA_COMMAND) => {
     const dir = mkdtempSync(join(tmpdir(), "ominous-agenda-"))
     try {
       for (const t of tools) {
         if (t === "omacal") { writeFileSync(join(dir, "omacal"), "#!/bin/bash\n" + omacalBody + "\n"); chmodSync(join(dir, "omacal"), 0o755) }
         else symlinkSync(execFileSync("bash", ["-c", "command -v " + t], { encoding: "utf8" }).trim(), join(dir, t))
       }
-      // bash itself is found through the test's own PATH; the command finds the rest in `dir`.
+      // The outer bash is found through the test's own PATH; the command finds the rest in `dir`.
       const bash = execFileSync("bash", ["-c", "command -v bash"], { encoding: "utf8" }).trim()
-      const r = spawnSync(bash, L.AGENDA_COMMAND.slice(1), { env: { PATH: dir }, maxBuffer: 8 << 20 })
-      return { bytes: r.stdout.length, code: r.status }
+      const started = Date.now()
+      const r = spawnSync(bash, ["-c", before + '; exec "$@"', "bash", ...cmd], { env: { PATH: dir }, maxBuffer: 8 << 20 })
+      return { bytes: r.stdout.length, code: r.status, signal: r.signal, out: r.stdout.length < 4096 ? r.stdout.toString() : "", ms: Date.now() - started }
     } finally { rmSync(dir, { recursive: true, force: true }) }
   }
+  const all = ["omacal", "head", "timeout", "bash"]
 
-  test("is bash, with head bounding the read, and the service runs it", () => {
-    assert.equal(L.AGENDA_COMMAND[0], "bash")
-    assert.match(L.AGENDA_COMMAND[2], /\| head -c 1048577$/)
+  test("is timeout around bash, with OmaCal bounded and head bounding the read, and the service runs it", () => {
+    assert.equal(JSON.stringify(L.AGENDA_COMMAND), JSON.stringify(["timeout", "-k", "5", "30", "bash", "-c",
+      "set -e -o pipefail; ulimit -d 524288; trap 'wait; exit 143' TERM; omacal agenda --days 2 --json | head -c 1048577"]))
     const service = readFileSync(new URL("../Service.qml", import.meta.url), "utf8")
     assert.match(service, /^\s*command: Logic\.AGENDA_COMMAND$/m)
     assert.doesNotMatch(service, /"omacal"/)
   })
 
   test("2 MiB from OmaCal: the shell gets 1 MiB + 1 byte, read as too large whatever the exit", () => {
-    const r = run(["omacal", "head", "cat"], "head -c 2097152 /dev/zero")
+    const r = run([...all, "cat"], "head -c 2097152 /dev/zero")
     assert.equal(r.bytes, 1048577)
     // Usually 141 (OmaCal killed by SIGPIPE); where SIGPIPE is handled otherwise, as on the CI
     // runner, it can be 0. The size decides either way.
@@ -274,13 +294,47 @@ describe("agenda command", () => {
   })
 
   test("exactly 1 MiB: all of it, exit 0", () => {
-    const r = run(["omacal", "head"], "head -c 1048576 /dev/zero")
-    assert.deepEqual(r, { bytes: 1048576, code: 0 })
+    const r = run(all, "head -c 1048576 /dev/zero")
+    assert.deepEqual([r.bytes, r.code], [1048576, 0])
   })
 
-  test("no omacal, or no head: exit 127", () => {
-    assert.equal(run(["head"], "").code, 127)
-    assert.equal(run(["omacal"], "echo '{}'").code, 127)
+  // Without `timeout` the 127 is this harness's bash failing to exec it; the service would not
+  // start the read at all (design.md, decision 4).
+  test("no omacal, no head or no timeout: exit 127", () => {
+    assert.equal(run(["head", "timeout", "bash"], "").code, 127)
+    assert.equal(run(["omacal", "timeout", "bash"], "echo '{}'").code, 127)
+    assert.equal(run(["omacal", "head", "bash"], "echo '{}'").code, 127)
+  })
+
+  test("OmaCal runs with the data limit set, soft and hard", () => {
+    const r = run(all, "echo \"$(ulimit -d) $(ulimit -Hd)\"")
+    assert.deepEqual([r.out, r.code], ["524288 524288\n", 0])
+  })
+
+  test("fails closed: when the limit cannot be set, OmaCal never runs", () => {
+    const r = run(all, "echo RAN", "ulimit -d 65536")
+    assert.notEqual(r.code, 0)
+    assert.equal(r.out, "")
+  })
+
+  test("the deadline covers a descendant that keeps the pipe after OmaCal exits", () => {
+    // The service's command with a 1 s deadline: OmaCal leaves a child holding stdout and exits.
+    const cmd = [...L.AGENDA_COMMAND]
+    cmd[3] = "1"
+    const r = run([...all, "sleep"], "sleep 10 & echo '{}'", ":", cmd)
+    assert.equal(r.code, 124)
+    assert.ok(r.ms < 5000, "took " + r.ms + " ms")
+  })
+
+  test("an OmaCal that ignores SIGTERM is killed after the grace period", () => {
+    // A 1 s deadline and a 1 s grace: without the TERM trap, bash dies at once, `timeout` exits
+    // 124 after 1 s and OmaCal lives on.
+    const cmd = [...L.AGENDA_COMMAND]
+    cmd[2] = "1"
+    cmd[3] = "1"
+    const r = run([...all, "sleep"], "trap '' TERM; sleep 8", ":", cmd)
+    assert.equal(r.signal, "SIGKILL")
+    assert.ok(r.ms >= 1900 && r.ms < 5000, "took " + r.ms + " ms")
   })
 })
 
