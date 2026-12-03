@@ -6,6 +6,12 @@ All notable changes to Ominous are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-03
+
+### Changed
+- No change for users: the same plugin as 0.3.3. This version marks the commit whose CI check
+  passes, the one submitted to the marketplace.
+
 ## [0.3.3] - 2026-12-03
 
 ### Security
@@ -146,7 +152,8 @@ All notable changes to Ominous are listed here. The format follows
 - Configuration in `~/.config/omarchy/ominous.json`: `calendars`, `leadSeconds`, `dim`.
 - `omarchy-shell ominous test` and `status`.
 
-[Unreleased]: https://github.com/Tuland/ominous/compare/v0.3.3...HEAD
+[Unreleased]: https://github.com/Tuland/ominous/compare/v0.3.4...HEAD
+[0.3.4]: https://github.com/Tuland/ominous/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/Tuland/ominous/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/Tuland/ominous/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/Tuland/ominous/compare/v0.3.0...v0.3.1
