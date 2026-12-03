@@ -6,6 +6,8 @@ All notable changes to Ominous are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.3.5] - 2026-12-03
+
 ### Fixed
 - Compatibility with Qt 6.12 (Omarchy 4.5 and later): the card reaches the theme's colors as
   `Commons.Color`, so Qt's own `Color` type cannot shadow them. The card looks the same.
@@ -156,7 +158,8 @@ All notable changes to Ominous are listed here. The format follows
 - Configuration in `~/.config/omarchy/ominous.json`: `calendars`, `leadSeconds`, `dim`.
 - `omarchy-shell ominous test` and `status`.
 
-[Unreleased]: https://github.com/Tuland/ominous/compare/v0.3.4...HEAD
+[Unreleased]: https://github.com/Tuland/ominous/compare/v0.3.5...HEAD
+[0.3.5]: https://github.com/Tuland/ominous/compare/v0.3.4...v0.3.5
 [0.3.4]: https://github.com/Tuland/ominous/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/Tuland/ominous/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/Tuland/ominous/compare/v0.3.1...v0.3.2
