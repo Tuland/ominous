@@ -140,22 +140,132 @@ describe("theme colors", () => {
     })
 })
 
+/**
+ * The pattern for one API not allowed: the name after a word boundary, and after it too unless
+ * the name ends in "(".
+ *
+ * @param {string} api A name from the list, such as "eval(" or "Loader".
+ * @returns {RegExp}
+ */
+function apiPattern(api) {
+  const name = api.replace(/[.(]/g, "\\$&")
+  return new RegExp("\\b" + (api.endsWith("(") ? name.slice(0, -2) + "\\s*\\(" : name + "\\b"))
+}
+
+/**
+ * The source with comments, and optionally string contents, replaced by spaces; newlines and
+ * offsets are kept, so braces and parentheses can be counted on the result.
+ *
+ * @param {string} text The QML or JavaScript source.
+ * @param {boolean} strings Whether to blank the contents of string literals too.
+ * @returns {string}
+ */
+function blank(text, strings) {
+  let out = ""
+  for (let i = 0; i < text.length; ) {
+    const two = text.slice(i, i + 2)
+    let end = i + 1
+    if (two === "//") end = text.indexOf("\n", i) < 0 ? text.length : text.indexOf("\n", i)
+    else if (two === "/*") end = text.indexOf("*/", i) < 0 ? text.length : text.indexOf("*/", i) + 2
+    else if (text[i] === '"' || text[i] === "'" || text[i] === "`") {
+      end = i + 1
+      while (end < text.length && text[end] !== text[i]) end += text[end] === "\\" ? 2 : 1
+      end = Math.min(end + 1, text.length)
+      if (!strings) { out += text.slice(i, end); i = end; continue }
+      out += text[i] + text.slice(i + 1, end - 1).replace(/[^\n]/g, " ") + text[end - 1]; i = end; continue
+    } else { out += text[i]; i++; continue }
+    out += text.slice(i, end).replace(/[^\n]/g, " "); i = end
+  }
+  return out
+}
+
+/**
+ * The `Text` items of a QML source, each with its 1-based line, its whole body and the part of
+ * the body that belongs to the item itself (not to items nested in it). Braces in strings and
+ * comments do not count; an item whose braces never close is returned with `open: true`.
+ *
+ * @param {string} text The QML source.
+ * @returns {{line: number, body: string, own: string, open: boolean}[]}
+ */
+function textBlocks(text) {
+  const code = blank(text, true)
+  const blocks = []
+  for (const m of code.matchAll(/\bText\s*\{/g)) {
+    const start = m.index + m[0].length - 1
+    let depth = 0, own = "", k = start
+    for (; k < code.length; k++) {
+      if (code[k] === "{") depth++
+      else if (code[k] === "}") { depth--; if (depth === 0) break }
+      else if (depth === 1) own += code[k]
+    }
+    blocks.push({ line: code.slice(0, m.index).split("\n").length, body: code.slice(start, k + 1), own, open: depth !== 0 })
+  }
+  return blocks
+}
+
+/**
+ * The 1-based lines of the `Text` items that show calendar text without their own `clip: true`,
+ * and of any `Text` item that never closes.
+ *
+ * @param {string} text The QML source.
+ * @returns {number[]}
+ */
+function unclippedCalendarText(text) {
+  return textBlocks(text)
+    .filter((b) => b.open || (/\broot\.(title|location|calendar)\b/.test(b.body) && !/^\s*clip:\s*true\b/m.test(b.own)))
+    .map((b) => b.line)
+}
+
+/**
+ * The 1-based lines of the log calls (`root.log(`, `console.log(`) that name `eventId` anywhere
+ * outside a `Logic.quoted(...)`. A call may span lines.
+ *
+ * @param {string} text The QML or JavaScript source.
+ * @returns {number[]}
+ */
+function bareEventIdLogs(text) {
+  const code = blank(text, false)
+  const masked = blank(text, true)
+  const found = []
+  for (const m of masked.matchAll(/\b(root\.log|console\.log)\s*\(/g)) {
+    let depth = 0, k = m.index + m[0].length - 1
+    for (; k < masked.length; k++) {
+      if (masked[k] === "(") depth++
+      else if (masked[k] === ")" && --depth === 0) break
+    }
+    let call = code.slice(m.index, k + 1)
+    let prev
+    do { prev = call; call = call.replace(/\bLogic\.quoted\s*\([^()]*(\([^()]*\)[^()]*)*\)/g, "") } while (call !== prev)
+    if (/\beventId\b/.test(call)) found.push(code.slice(0, m.index).split("\n").length)
+  }
+  return found
+}
+
 describe("APIs that run or load from a string", () => {
   // Argued in docs/development.md, "Security", which lists the same names.
   const forbidden = ["eval(", "createQmlObject", "openUrlExternally", "Loader", "Image", "AnimatedImage", "XMLHttpRequest", "ToolTip",
-                     "Qt.createComponent", "Qt.include", "FontLoader", "BorderImage", "AnimatedSprite", "MediaPlayer", "Video", "SoundEffect"]
+                     "Qt.createComponent", "Qt.include", "FontLoader", "BorderImage", "AnimatedSprite", "MediaPlayer", "Video", "SoundEffect",
+                     "Function("]
   const files = ["Logic.js", ...list(".", ".qml"), ...list("components", ".qml")].map((f) => f.replace(/^\.\//, ""))
-  // Only code counts: a comment may name an API to say it is not used.
-  const code = (text) => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "")
 
   for (const file of files)
     test(file + " uses none of them", () => {
-      const text = code(read(file))
+      const text = blank(read(file), false)   // only code counts: a comment may name an API to say it is not used
       for (const api of forbidden) {
-        const re = new RegExp(api.endsWith("(") ? api.replace("(", "\\(") : "\\b" + api + "\\b")
-        assert.doesNotMatch(text, re, file + " uses " + api + "; argue it in docs/development.md, \"Security\", first")
+        assert.doesNotMatch(text, apiPattern(api), file + " uses " + api + "; argue it in docs/development.md, \"Security\", first")
       }
     })
+
+  test("a name matches only as a whole word, with its case", () => {
+    assert.match('new Function("x")', apiPattern("Function("))
+    assert.doesNotMatch("isFunction(", apiPattern("Function("))
+    assert.doesNotMatch("function(k)", apiPattern("Function("))
+    assert.match("Qt.include(", apiPattern("Qt.include"))
+    assert.doesNotMatch("myeval(", apiPattern("eval("))
+    assert.match("new Function (\"x\")", apiPattern("Function("))
+    assert.match("new Function\n(\"x\")", apiPattern("Function("))
+    assert.match(blank("new Function // build\n(\"x\")", false), apiPattern("Function("))
+  })
 
   test("docs/development.md lists exactly these APIs", () => {
     const md = read("docs/development.md")
@@ -176,6 +286,40 @@ describe("the journal", () => {
           assert.doesNotMatch(l, /\.(title|location|calendar)\b/, file + ":" + (i + 1) + " logs calendar text")
       })
     })
+
+  for (const file of ["Service.qml", "Alert.qml", ...list("components", ".qml")])
+    test(file + " quotes every event id it logs (Logic.quoted)", () => {
+      assert.deepEqual(bareEventIdLogs(read(file)), [], file + " logs an event id without Logic.quoted")
+    })
+
+  test("the check finds an event id logged bare", () => {
+    assert.deepEqual(bareEventIdLogs('root.log("alert for event " + ev.eventId)'), [1])
+    assert.deepEqual(bareEventIdLogs('root.log("alert for event "\n  + ev.eventId)'), [1])
+    assert.deepEqual(bareEventIdLogs('root.log(Logic.quoted(ev.eventId) + ev.eventId)'), [1])
+    assert.deepEqual(bareEventIdLogs('console.log("x " + eventId)'), [1])
+    assert.deepEqual(bareEventIdLogs('root.log("alert for event " + Logic.quoted(ev.eventId))'), [])
+  })
+})
+
+describe("calendar text on the card", () => {
+  // docs/development.md, "Security", "Long text from a calendar": elision bounds the lines,
+  // clip keeps combining marks stacked on a letter from drawing outside its item.
+  test("every Text of Alert.qml showing a title, place or calendar name clips", () => {
+    assert.deepEqual(unclippedCalendarText(read("Alert.qml")), [])
+  })
+
+  test("the check finds a block that does not clip", () => {
+    const bad = "Item {\n  Text {\n    text: root.title\n    elide: Text.ElideRight\n  }\n}\n"
+    assert.deepEqual(unclippedCalendarText(bad), [2])
+    const child = "Text {\n  text: root.title\n  Rectangle {\n    clip: true\n  }\n}\n"
+    assert.deepEqual(unclippedCalendarText(child), [1])
+    const brace = 'Text {\n  text: root.title + " {"\n  clip: true\n}\n'
+    assert.deepEqual(unclippedCalendarText(brace), [])
+    const braceBad = 'Text {\n  text: root.title + " {"\n}\nItem {\n  clip: true\n}\n'
+    assert.deepEqual(unclippedCalendarText(braceBad), [1])
+    assert.deepEqual(unclippedCalendarText("Text {\n  text: root.title\n"), [1])
+    assert.deepEqual(unclippedCalendarText("Text\n{\n  text: root.location\n}\n"), [1])
+  })
 })
 
 describe("the card's input guard", () => {

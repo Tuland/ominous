@@ -13,6 +13,8 @@ context: |
   Behavior, config, commands and packaging changes get spec deltas; tooling, tests, CI and
   agent skills set skip_specs: true. User-visible changes go under Unreleased in CHANGELOG.md.
   Everything in English. No personal or employer data in code, docs, tests or examples.
+  A diff needs no change only when it is wholly one of the kinds CLAUDE.md lists after
+  "Every change goes through OpenSpec"; a mixed diff opens a change.
 
 rules:
   tasks:

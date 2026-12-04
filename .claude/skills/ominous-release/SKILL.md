@@ -16,12 +16,23 @@ changes the live system.
 
 ## 1. Starting point
 
-Stop and report if any of these fails:
+A release is cut only on local `main`. Go through these in order and stop and report if one
+fails:
 
-- `git status --short` is empty.
-- `openspec list` shows no active change (an open change is unfinished work).
-- `git fetch origin && git status -sb` shows `main` in step with `origin/main`.
-- `mise exec -- tests/run.sh --unit` passes (a non-interactive shell does not run mise's hook).
+1. `git fetch origin`.
+2. `git status -sb` shows `main`, in step with `origin/main`.
+3. If the release comes from a working branch (such as `releases/X.Y.Z`), merge it into local
+   `main`, asking the user before each git command that changes a branch. From here `main` is
+   ahead of `origin/main`, as expected. Never release from the working branch itself.
+4. `git status --short` is empty.
+5. `openspec list` shows no active change (an open change is unfinished work).
+6. `mise exec -- tests/run.sh --unit` passes (a non-interactive shell does not run mise's hook).
+7. No [Verify] request is open for an earlier commit: list the user's open issues on
+   `omacom/omarchy-plugin-marketplace` whose title names Ominous
+   (`gh issue list --repo omacom/omarchy-plugin-marketplace --author @me --state open --json
+   number,title,body`), and read the commit SHA from each body (the commit field of the form).
+   An open request for another commit stops the release until it is approved or closed. If `gh`
+   cannot answer or a body cannot be read, ask the user.
 
 ## 2. Propose the version
 
@@ -67,21 +78,41 @@ diff each; this one sees the release.
    changes' Review tasks say who read what). When a separate reviewer already read the whole
    range, or every change of the release, and only small fixes verified by the checks came
    after, skip it: tell the user what was covered, and have a reviewer read only what none saw.
-2. **Security audit**, as `docs/development.md` describes under "Security", over the whole code
-   and not the diff, by a separate reviewer agent given the map and the threat model:
-   `/security-review` covers only the pending changes, so it is not this audit. Follow the data
-   into the commands the plugin starts, too (`omarchy-launch-browser` runs the browser through
-   `systemd-run`, which expands `${VAR}`): follow each untrusted source in the map to each of its uses, check the tests
-   that hold each rule, and update the map where the code changed. Never skip it because the
-   changes since the tag "do not touch" input handling: the point is old code in a new context.
+2. **Security audit**, at the level of this decision, taken in order.
+
+   The **record** is the newest tag `vX.Y.Z` that is an ancestor of `HEAD` and has a line
+   starting with `Audit: full at ` (`git tag --merged HEAD --sort=-v:refname --format='%(refname:short)%n%(contents)' 'v*'`).
+   The **base** is the commit that line names, not the tag. A line whose sha does not resolve to
+   one ancestor of `HEAD`, or whose tag differs from that sha in more than `CHANGELOG.md`, the
+   `version` line of `manifest.json` and `preview.png`, counts as no record. The **environment** is measured now
+   with the commands under "The record" in step 4, and compared field by field with the
+   record's `Environment:` line.
+   1. **Full**, when the release is a minor or major, or there is no record, or the
+      environment differs from the record's, or the record lacks a field measured now.
+   2. Otherwise **narrowed**, when the shipped files (the QML files, `components/`, `Logic.js`,
+      `themes/`, `manifest.json` except its `version` line) differ from the base beyond
+      comments, or anything under `tests/`, `.githooks/` or `.github/` differs: the audit reads
+      `git diff <base>..HEAD` and every map row whose source, use or test that diff touches,
+      with the points settled by measurement given in the brief as facts.
+   3. Otherwise **skipped**: tell the user the base and the files compared. Any doubt on
+      "comments only" counts as narrowed.
+
+   Never decide the level on elapsed time: what matters is the code and the context it runs in,
+   and both are checked directly. The full audit is as `docs/development.md` describes under
+   "Security", over the whole code and not the diff, by a separate reviewer agent given the map
+   and the threat model: `/security-review` covers only the pending changes, so it is not this
+   audit. Follow the data into the commands the plugin starts, too (`omarchy-launch-browser`
+   runs the browser through `systemd-run`, which expands `${VAR}`): follow each untrusted source
+   in the map to each of its uses, check the tests that hold each rule, and update the map where
+   the code changed. Note the commit the audit read: the tag records it.
 
 Report both to the user: the findings by severity, then a short table (source, use, verdict) for
 the audit. A finding that is not fixed stops the release: open an OpenSpec change for it and
 start again afterwards.
 
 The marketplace's own scanner (`scripts/security-baseline.mjs`) cannot run here: it reads the
-repository through the GitHub API at a pushed commit and has no local-folder mode. It runs in
-step 5, right after the push, so keep this audit at least as strict as what it checks.
+repository through the GitHub API at a pushed commit and has no local-folder mode. It runs at
+gate 2 of step 4, right after the push, so keep this audit at least as strict as what it checks.
 
 ## 3. Cut it
 
@@ -97,33 +128,89 @@ step 5, right after the push, so keep this audit at least as strict as what it c
    look changed, also run `tests/theme-check.sh <scratchpad dir>` (it switches the Omarchy
    theme for a minute: ask first) and regenerate the picture with `tools/make-preview.sh`,
    showing it to the user before committing.
-4. Commit only the files named, with the message `Release X.Y.Z`.
-5. `git tag -a vX.Y.Z -m "Ominous X.Y.Z"` on that commit.
+4. Commit only the files named, with the message `Release X.Y.Z`. No tag yet: the tag waits
+   for the gates of step 4.
 
-## 4. Hand over to the user
+## 4. Gates, then the tag
 
-Tell the user to run `git push origin main` and `git push origin vX.Y.Z`. Once they say it is
-pushed: watch the `tests` workflow with `gh run list` and `gh run watch` until it is green, then
-show the user the changelog section and, with their consent, create the GitHub release:
-`gh release create vX.Y.Z --title "Ominous X.Y.Z" --notes-file <the section>`.
+1. Before any push: `git diff <audited commit>..HEAD` (read it whole, not only `--stat`)
+   touches only `CHANGELOG.md`, the `version` line of `manifest.json` and `preview.png` from
+   `tools/make-preview.sh`. Anything else goes back to step 2.5. Call the Release commit's full
+   SHA `<R>`.
+2. Tell the user to run `git push origin main`. That is the only push of the release branch:
+   never push a working branch onto `main` by a refspec (`<branch>:main`), which ships whatever
+   that branch holds.
+3. **Gate 1**: once they say it is pushed, check that `origin/main` is `<R>`, then watch the
+   `tests` workflow on it (`gh run list --commit <R>`, `gh run watch`) until it is green.
+4. **Gate 2**: clone `omacom/omarchy-plugin-marketplace` into the scratchpad, or `git pull` an
+   existing clone. Reread the workflow the marketplace runs for this kind of issue
+   (`.github/workflows/validate-plugin-update.yml` for a listed plugin; the submission's
+   workflow for a new listing): the scripts and their arguments may change. Then have the user
+   run them on `<R>`, as that workflow does (`scripts/validate-plugin-update.mjs`, or
+   `scripts/validate-submission.mjs` only for a new listing, and `scripts/security-baseline.mjs`):
+   they need the user's gh token. Both must exit 0 with no failure and no compatibility
+   warning.
+5. Tag `<R>` with the record: write the message to a file in the scratchpad, then
+   `git tag -a vX.Y.Z <R> -F <file>`.
+6. Tell the user to run `git push origin vX.Y.Z`.
+7. Show the user the changelog section and, with their consent, create the GitHub release:
+   `gh release create vX.Y.Z --title "Ominous X.Y.Z" --notes-file <the section>`.
+
+A failed gate means a fix through an OpenSpec change, a new commit, and the sequence again from
+step 2.5 (the audit level is decided again on the new code). The version is not tagged until
+then. In step 3 on that second pass, the `## [X.Y.Z]` section and the manifest version are
+already there: add the fix to that section, do not rename `Unreleased` again.
+
+### The record
+
+```
+Ominous X.Y.Z
+
+Audit: full at <short sha>
+Environment: omarchy <v>, qt6-base <v>, qt6-declarative <v>, quickshell <v>, systemd <v>, uwsm <v>, bash <v>, <owner of timeout> <v>, browser <package> <v>, omacal sha256 <12 hex>, marketplace <short sha>
+```
+
+or `Audit: narrowed from vX.Y.Z at <short sha>` / `Audit: skipped, comments only since vX.Y.Z
+at <short sha>`, with no `Environment:` line. `<short sha>` is the commit the audit read.
+
+- `pacman -Q omarchy qt6-base qt6-declarative quickshell systemd uwsm bash`;
+- the owner of `timeout`: `pacman -Qo "$(command -v timeout)"` (GNU coreutils or uutils);
+- the browser `omarchy-launch-browser` starts: run `omarchy-cmd-default-browser`, which prints
+  the id of the default browser's desktop entry (such as `brave-browser.desktop`); take the
+  first `applications/<id>` that exists in `${XDG_DATA_HOME:-~/.local/share}`, then in each
+  directory of `${XDG_DATA_DIRS:-/usr/local/share:/usr/share}` in order (the search
+  `omarchy-launch-browser` does), the first word of its `Exec=` line, and record `pacman -Qo` of
+  that command;
+- OmaCal: the first 12 hex digits of `sha256sum "$(command -v omacal)"` (it prints no version
+  and no package owns it);
+- the marketplace: `git -C <clone> rev-parse --short HEAD` after a `git pull` of the clone (its scripts
+  and `SUBMISSION.md` are its rules).
+
+These are the packages behind every command and type the security map follows; a new one in
+the map adds its field here, and an older record without it then means a full audit. Read the
+records back with `git tag -l --format='%(refname:short) %(contents)'`.
 
 ## 5. Marketplace
 
-The facts come from the marketplace's own `SUBMISSION.md` (clone `omacom/omarchy-plugin-marketplace`
-into the scratchpad); read it again, since the process may change.
+The facts come from the marketplace's own `SUBMISSION.md` (in the clone of gate 2); read it
+again, since the process may change.
 
 - **Submission still in review** (labels such as `needs-fixes`): the maintainer's approval is
-  bound to the exact commit its bots validated, so a new commit needs a new validation. After
-  the push, run `scripts/validate-submission.mjs --repo=<repo URL>` and
-  `scripts/security-baseline.mjs` from that clone on the new HEAD (both read the pushed commit).
-  A finding means a new change and a new commit. Show the user a reply for the issue: what
-  changed, the commit and the test for each point the maintainer raised, and a pointer to the
-  changelog. Post it on their word, then ask them to edit the issue (any edit) so the bots
-  validate again.
+  bound to the exact commit its bots validated, so a new commit needs a new validation, which
+  gate 2 ran with the submission's workflow. Show the user a reply for the issue: what changed, the commit and the test
+  for each point the maintainer raised, and a pointer to the changelog. Post it on their word,
+  then ask them to edit the issue (any edit) so the bots validate again.
 - **Plugin listed**: the user opens the marketplace's "Plugin verification" form, chooses
   "Verify and publish a newer upstream commit" and gives the release commit's SHA. Until it is
   approved, the site shows the new version as unverified. Prepare the SHA and a one-paragraph
   summary for them.
+
+Afterwards:
+
+- Reply to a maintainer's review within seven days: the marketplace closes requests left
+  without a reply.
+- A request a maintainer closed is not reopened by its author: open a fresh [Verify] issue for
+  the commit and link it from the old one.
 
 ## When a release is worth it
 

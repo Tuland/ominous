@@ -100,7 +100,7 @@ var PHASES = ["relaxed", "tense", "angry"]
 // suspend, a shell restart or an OmaCal sync that lands a little late.
 var GRACE_SECONDS = 120
 // Invitations the user has not confirmed that start within this of an alert share its card,
-// so a flood of them gives at most one card a minute, however their starts are spread.
+// so a flood of them gives at most one card per minute of start times (not of wall clock).
 var GROUP_SECONDS = 60
 
 // The most of OmaCal's output one agenda refresh accepts. The command reads one byte more, so a
@@ -842,8 +842,8 @@ function isDueNow(ev, nowMs, cfg) {
 /**
  * The next event to alert for, marked in `fired` so it alerts once even though it stays in
  * its window. Every alertable event the user has not confirmed that starts within
- * GROUP_SECONDS after it is marked too: one card per group, so a flood of invitations cannot
- * take the keyboard every five seconds, however their starts are spread. A confirmed event
+ * GROUP_SECONDS after it is marked too: one card per group, so a flood of invitations gives at
+ * most one card per minute of start times (not of wall clock). A confirmed event
  * always gets its own card.
  *
  * @param {AgendaEvent[]} events The agenda.
