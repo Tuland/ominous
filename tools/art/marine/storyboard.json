@@ -1,0 +1,170 @@
+{
+  "relaxed": {
+    "scenes": [
+      {
+        "id": "relaxed.still",
+        "frames": "0",
+        "shot": "bust",
+        "shows": "A half-smile, a calm face under the helmet. Nothing moves.",
+        "role": "Says a meeting is coming, with no stress yet.",
+        "beats": [
+          {
+            "frames": "0",
+            "what": "the only frame",
+            "same": []
+          }
+        ]
+      }
+    ]
+  },
+  "tense": {
+    "scenes": [
+      {
+        "id": "tense.intro.bust-open",
+        "frames": "0-2",
+        "shot": "bust",
+        "shows": "A worried soldier with a sweat drop beside the eye; the eyes dart once.",
+        "role": "Shows the change of mood on the same view as relaxed: the same character getting nervous.",
+        "beats": [
+          {
+            "frames": "0-1",
+            "what": "gaze A, the drop at its first place",
+            "same": [
+              1,
+              10,
+              11
+            ]
+          },
+          {
+            "frames": "2",
+            "what": "gaze B: the eyes turn; the drop moves with the gaze",
+            "same": [
+              8,
+              9
+            ]
+          }
+        ]
+      },
+      {
+        "id": "tense.intro.closeup",
+        "frames": "3-7",
+        "shot": "closeup",
+        "shows": "A cut to the face filling the square: eyes under the brim, a big drop beside the eye; the gaze changes and the drop slides down.",
+        "role": "The key scene of tense: the held close-up that makes the viewer feel the pressure.",
+        "beats": [
+          {
+            "frames": "3-4",
+            "what": "gaze B, the same as the bust just before (a match cut); the drop at its top place",
+            "same": [
+              4
+            ]
+          },
+          {
+            "frames": "5-6",
+            "what": "gaze A; the drop one step lower",
+            "same": [
+              6
+            ]
+          },
+          {
+            "frames": "7",
+            "what": "gaze B again; the drop lower still (only the drop's columns differ from frame 3)",
+            "same": []
+          }
+        ]
+      },
+      {
+        "id": "tense.loop.bust",
+        "frames": "8-11",
+        "shot": "bust",
+        "shows": "Back to the bust: gaze B for two frames (a match cut out of the close-up), then gaze A for two; the drop moves with the gaze.",
+        "role": "Waiting under pressure: the eyes keep darting until the meeting starts.",
+        "beats": [
+          {
+            "frames": "8-9",
+            "what": "gaze B, as frame 2",
+            "same": [
+              2,
+              9
+            ]
+          },
+          {
+            "frames": "10-11",
+            "what": "gaze A, as frame 0",
+            "same": [
+              0,
+              1,
+              11
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "angry": {
+    "scenes": [
+      {
+        "id": "angry.intro.ignition",
+        "frames": "0-9",
+        "shot": "bust",
+        "shows": "The burn face, teeth bared, held still while the soldier catches fire.",
+        "role": "The transformation: the meeting started, the character ignites.",
+        "beats": [
+          {
+            "frames": "0-5",
+            "what": "the eyes light up as embers; no fire around the body yet",
+            "same": []
+          },
+          {
+            "frames": "6-9",
+            "what": "the fire aura grows around the silhouette up to the top row",
+            "same": []
+          }
+        ]
+      },
+      {
+        "id": "angry.loop.laugh",
+        "frames": "10-17",
+        "shot": "bust",
+        "shows": "A mad laugh, the head bobbing between two positions, two frames each, twice; fire and sparks all around. The jolt lands on frame 10.",
+        "role": "The burst: the hit of being late.",
+        "beats": [
+          {
+            "frames": "10-11",
+            "what": "laugh, first head position",
+            "same": []
+          },
+          {
+            "frames": "12-13",
+            "what": "laugh, second head position",
+            "same": []
+          },
+          {
+            "frames": "14-15",
+            "what": "laugh, first head position",
+            "same": []
+          },
+          {
+            "frames": "16-17",
+            "what": "laugh, second head position",
+            "same": []
+          }
+        ]
+      },
+      {
+        "id": "angry.loop.burn",
+        "frames": "18-33",
+        "shot": "bust",
+        "shows": "The burn face, held, in flickering fire with sparks.",
+        "role": "The long, steady fury after the burst.",
+        "beats": [
+          {
+            "frames": "18-33",
+            "what": "the fire flickers, the face holds",
+            "same": []
+          }
+        ]
+      }
+    ]
+  }
+}

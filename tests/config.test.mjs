@@ -23,6 +23,14 @@ describe("config", () => {
       assert.equal(L.normalizeConfig({ tenseSeconds: bad }).tenseSeconds, 15, JSON.stringify(bad))
   })
 
+  test("fullTenseIntro: default false, only a boolean", () => {
+    assert.equal(L.normalizeConfig(null).fullTenseIntro, false)
+    assert.equal(L.normalizeConfig({ fullTenseIntro: true }).fullTenseIntro, true)
+    assert.equal(L.normalizeConfig({ fullTenseIntro: false }).fullTenseIntro, false)
+    for (const bad of ["yes", 1, "true", null, []])
+      assert.equal(L.normalizeConfig({ fullTenseIntro: bad }).fullTenseIntro, false, JSON.stringify(bad))
+  })
+
   test("mode", () => {
     assert.equal(L.normalizeConfig(null).mode, "professional")
     assert.equal(L.normalizeConfig({ mode: "playful" }).mode, "playful")
@@ -350,6 +358,8 @@ describe("values the config ignores", () => {
     assert.deepEqual(ignoredOf({ dim: 2 }), ["dim: 2"])
     assert.deepEqual(ignoredOf({ mode: "loud" }), ['mode: "loud"'])
     assert.deepEqual(ignoredOf({ onlyWithLink: "true" }), ['onlyWithLink: "true"'])
+    assert.deepEqual(ignoredOf({ fullTenseIntro: "yes" }), ['fullTenseIntro: "yes"'])
+    assert.deepEqual(ignoredOf({ fullTenseIntro: 1 }), ["fullTenseIntro: 1"])
     assert.deepEqual(ignoredOf({ calendars: "work" }), ['calendars: "work"'])
     assert.deepEqual(ignoredOf({ themes: "shiba" }), ['themes: "shiba"'])
     assert.deepEqual(ignoredOf({ themes: { playful: "../x", professional: "classic" } }), ['themes.playful: "../x"'])

@@ -83,6 +83,11 @@
       "default": 15,
       "description": "Seconds before the start when the card turns tense (0-3600); 0 = never."
     },
+    "fullTenseIntro": {
+      "type": "boolean",
+      "default": false,
+      "description": "true = turn tense earlier, while the card is open, so the tense intro plays whole."
+    },
     "dim": {
       "type": [
         "number",

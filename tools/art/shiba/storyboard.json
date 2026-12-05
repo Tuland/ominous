@@ -1,0 +1,188 @@
+{
+  "relaxed": {
+    "scenes": [
+      {
+        "id": "relaxed.still",
+        "frames": "0",
+        "shot": "bust",
+        "shows": "A happy squint, a calm dog. Nothing moves.",
+        "role": "Says a meeting is coming, with no stress yet.",
+        "beats": [
+          {
+            "frames": "0",
+            "what": "the only frame",
+            "same": []
+          }
+        ]
+      }
+    ]
+  },
+  "tense": {
+    "scenes": [
+      {
+        "id": "tense.intro.bust-open",
+        "frames": "0-2",
+        "shot": "bust",
+        "shows": "A worried dog with a sweat drop; the eyes dart once.",
+        "role": "Shows the change of mood on the same view as relaxed: the same character getting nervous.",
+        "beats": [
+          {
+            "frames": "0-1",
+            "what": "gaze A, the drop at its first place",
+            "same": [
+              1,
+              10,
+              11
+            ]
+          },
+          {
+            "frames": "2",
+            "what": "gaze B: the eyes turn; the drop moves with the gaze",
+            "same": [
+              8,
+              9
+            ]
+          }
+        ]
+      },
+      {
+        "id": "tense.intro.closeup",
+        "frames": "3-7",
+        "shot": "closeup",
+        "shows": "A cut to the dog's face filling the square, a big drop above the eye line; the gaze changes and the drop slides down.",
+        "role": "The key scene of tense: the held close-up that makes the viewer feel the pressure.",
+        "beats": [
+          {
+            "frames": "3-4",
+            "what": "gaze B, the same as the bust just before (a match cut); the drop at its top place",
+            "same": [
+              4
+            ]
+          },
+          {
+            "frames": "5-6",
+            "what": "gaze A; the drop one step lower",
+            "same": [
+              6
+            ]
+          },
+          {
+            "frames": "7",
+            "what": "gaze B again; the drop lower still (only the drop's columns differ from frame 3)",
+            "same": []
+          }
+        ]
+      },
+      {
+        "id": "tense.loop.bust",
+        "frames": "8-11",
+        "shot": "bust",
+        "shows": "Back to the bust: gaze B for two frames (a match cut out of the close-up), then gaze A for two; the drop moves with the gaze.",
+        "role": "Waiting under pressure: the eyes keep darting until the meeting starts.",
+        "beats": [
+          {
+            "frames": "8-9",
+            "what": "gaze B, as frame 2",
+            "same": [
+              2,
+              9
+            ]
+          },
+          {
+            "frames": "10-11",
+            "what": "gaze A, as frame 0",
+            "same": [
+              0,
+              1,
+              11
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "angry": {
+    "scenes": [
+      {
+        "id": "angry.intro.nightfall",
+        "frames": "0-9",
+        "shot": "bust",
+        "shows": "The snarling dog in daylight; night falls, a mist bank thickens around it, the eyes light up half then full.",
+        "role": "The transformation: the storm arrives.",
+        "beats": [
+          {
+            "frames": "0",
+            "what": "the snarl in daylight",
+            "same": []
+          },
+          {
+            "frames": "1-7",
+            "what": "night falls and the mist grows",
+            "same": []
+          },
+          {
+            "frames": "8",
+            "what": "full night and full mist, the eyes fully lit",
+            "same": [
+              32
+            ]
+          },
+          {
+            "frames": "9",
+            "what": "the last intro frame: full night and full mist, the eyes fully lit",
+            "same": [
+              33
+            ]
+          }
+        ]
+      },
+      {
+        "id": "angry.loop.bark-burst",
+        "frames": "10-17",
+        "shot": "bust",
+        "shows": "Bark then snarl, twice, with lightning: a near strike behind the head with a flat flash on frame 10 and its afterglow on 11, a strike down the side on 14. The jolt lands on frame 10.",
+        "role": "The burst.",
+        "beats": [
+          {
+            "frames": "10-13",
+            "what": "the first bark and snarl; the near strike's flash, then its afterglow",
+            "same": []
+          },
+          {
+            "frames": "14-17",
+            "what": "the second bark and snarl; the side strike",
+            "same": []
+          }
+        ]
+      },
+      {
+        "id": "angry.loop.snarl",
+        "frames": "18-33",
+        "shot": "bust",
+        "shows": "The snarl, held, in night light with drifting mist and far strikes; it ends on the intro's last two frames, so the loop meets the burst again.",
+        "role": "The long, steady fury.",
+        "beats": [
+          {
+            "frames": "18-31",
+            "what": "the snarl holds; the mist drifts, far strikes",
+            "same": []
+          },
+          {
+            "frames": "32",
+            "what": "as frame 8",
+            "same": [
+              8
+            ]
+          },
+          {
+            "frames": "33",
+            "what": "as frame 9",
+            "same": [
+              9
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

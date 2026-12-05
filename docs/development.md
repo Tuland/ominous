@@ -269,7 +269,11 @@ frames separated by one empty line). The script reads the grids from `tools/art/
 (`read_grids`) and keeps each palette, captions, timings and `shake`. A palette color may carry
 alpha (`#rrggbbaa`, the shiba's storm mist, the boss's smoke). Each
 character is also summed up in `tools/art/<theme>/character.json`, with the keys and labels of
-`tools/art/characters.schema.json` (checked by `tests/themes.test.mjs`).
+`tools/art/characters.schema.json` (checked by `tests/themes.test.mjs`), and its animation in
+`tools/art/<theme>/storyboard.json`: the phases cut into scenes and beats with stable ids
+(`tense.intro.closeup`), what each shows, and which frames are identical. Its format and the
+animation standards (frame times, intro lengths, the close-up) are in
+`tools/art/storyboard.schema.json`; the same test checks each storyboard against its theme file.
 A grid that breaks the contract (an unknown letter, a short row, trailing spaces, a size over
 40x40 or 64 frames) stops the script with its file and line. The
 [ominous-theme skill](../.claude/skills/ominous-theme/SKILL.md) has the rules and the steps.

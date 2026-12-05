@@ -6,7 +6,9 @@ The card appears `leadSeconds` before a meeting (one minute by default), in the 
 focused monitor over a dimmed screen, and goes through three phases, each with its own color:
 
 - **relaxed** when it appears;
-- **tense** in the last `tenseSeconds` before the start (15 by default);
+- **tense** in the last `tenseSeconds` before the start (15 by default; `fullTenseIntro` can
+  start it a little earlier so the character's tense intro plays whole, see
+  [Configuration](configuration.md#tense-timing));
 - **angry** once the meeting has started: red, and it stays until you dismiss it or the meeting
   ends.
 

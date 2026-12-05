@@ -8,7 +8,7 @@
 //   Config and saved state ... checkConfig, normalizeConfig, stripJsonc, parseConfig, inlineJson, formatConfig, configSchema, resolveMode, parseThemeOverrides, resolveThemes
 //   Agenda ................... isAlertable, isConfirmed, eventKey, nextDue, isDueNow, claimDue, pruneFired, statusSnapshot, utf8Over, readAgenda
 //   The open card ............ validEventId, shownFor, changedFields, closingFollow, calendarFollow, followShown, closingUntil, holdsAlerts, holdCommand, holdLeft
-//   Timing on the card ....... phase, progress, countdown, countdownSample, unusedDescent, isOver, shouldClose, clockLabel, noticeText
+//   Timing on the card ....... phase, tenseIntroMs, tenseThresholdMs, tenseWindowMs, tenseStartFrame, latchedTenseThresholdMs, isNewCard, progress, countdown, countdownSample, unusedDescent, isOver, shouldClose, clockLabel, noticeText
 //   Card input ............... isGuarded, initialSelection, nextSelection, activation, pickScreen
 //   Themes ................... normalizeSprite, normalizeTheme, pickTheme, frameAt, nextFrame, joltOnEnter, joltOnStep, sameArt, spriteTop
 //   Theme commands ........... themeCatalog, formatThemeList, themeCommand
@@ -64,6 +64,9 @@ var CONFIG_FIELDS = [
   { key: "tenseSeconds", default: 15,
     description: "Seconds before the start when the card turns tense (0-3600); 0 = never.",
     schema: { type: "number", minimum: 0, maximum: 3600 } },
+  { key: "fullTenseIntro", default: false,
+    description: "true = turn tense earlier, while the card is open, so the tense intro plays whole.",
+    schema: { type: "boolean" } },
   { key: "dim", default: null,
     description: "Opacity of the veil behind the card, 0-1; null = the theme's own.",
     schema: { type: ["number", "null"], minimum: 0, maximum: 1 } },
@@ -102,6 +105,10 @@ var GRACE_SECONDS = 120
 // Invitations the user has not confirmed that start within this of an alert share its card,
 // so a flood of them gives at most one card per minute of start times (not of wall clock).
 var GROUP_SECONDS = 60
+// fullTenseIntro never moves tense for an intro longer than this.
+var MAX_STRETCH_INTRO_MS = 15000
+// With fullTenseIntro, a relaxed phase shorter than this is skipped: the card opens in tense.
+var MIN_RELAXED_MS = 1000
 
 // The most of OmaCal's output one agenda refresh accepts. The command reads one byte more, so a
 // cut output is always over the limit and the shell never holds more than that.
@@ -165,6 +172,8 @@ var THEME_USAGE = 'usage: theme "<name> [professional|playful]" or theme "reset 
  * @property {number} leadSeconds  How long before the start the card appears.
  * @property {?number} dim  Veil opacity 0..1, or null for the theme's.
  * @property {number} tenseSeconds  How long before the start the card turns tense.
+ * @property {boolean} fullTenseIntro  Turn tense earlier, inside the open card, so the tense
+ *     intro plays whole.
  * @property {string} mode  "professional" or "playful".
  * @property {{professional: string, playful: string}} themes  Theme name per mode.
  * @property {boolean} onlyWithLink  Alert only for meetings with an https join link.
@@ -213,6 +222,7 @@ var THEME_USAGE = 'usage: theme "<name> [professional|playful]" or theme "reset 
  * @property {?number} dim
  * @property {number} leadSeconds
  * @property {number} tenseSeconds
+ * @property {boolean} fullTenseIntro
  * @property {string} mode
  * @property {{professional: Theme, playful: Theme}} themes
  * @property {string[]} joinHosts  The recognized join hosts.
@@ -480,7 +490,7 @@ function checkConfig(raw) {
   /** @type {Config} */
   var cfg = {
     calendars: DEFAULTS.calendars.slice(), leadSeconds: DEFAULTS.leadSeconds, dim: DEFAULTS.dim,
-    tenseSeconds: DEFAULTS.tenseSeconds, mode: DEFAULTS.mode,
+    tenseSeconds: DEFAULTS.tenseSeconds, fullTenseIntro: DEFAULTS.fullTenseIntro, mode: DEFAULTS.mode,
     themes: { professional: DEFAULTS.themes.professional, playful: DEFAULTS.themes.playful },
     onlyWithLink: DEFAULTS.onlyWithLink, joinHosts: DEFAULTS.joinHosts.slice()
   }
@@ -515,6 +525,8 @@ function checkConfig(raw) {
   var tense = numberOrNaN(raw.tenseSeconds)
   if (isFinite(tense) && tense >= 0 && tense <= 3600) cfg.tenseSeconds = Math.round(tense)
   else if (has("tenseSeconds")) ignore("tenseSeconds", raw.tenseSeconds)
+  if (typeof raw.fullTenseIntro === "boolean") cfg.fullTenseIntro = raw.fullTenseIntro
+  else if (has("fullTenseIntro")) ignore("fullTenseIntro", raw.fullTenseIntro)
   if (MODES.indexOf(raw.mode) >= 0) cfg.mode = raw.mode
   else if (has("mode")) ignore("mode", raw.mode)
   if (has("themes")) {
@@ -1145,6 +1157,96 @@ function phase(startMs, nowMs, tenseSeconds) {
 }
 
 /**
+ * How long a tense phase's intro lasts: the frames before `loopFrom`, times the frame interval.
+ *
+ * @param {?PhaseLook} spec The tense phase of a normalized theme, or null.
+ * @returns {number} Milliseconds; 0 without frames or with `loopFrom` 0.
+ */
+function tenseIntroMs(spec) {
+  if (!spec || !spec.frames || spec.frames.length === 0 || !(spec.loopFrom > 0)) return 0
+  return spec.loopFrom * spec.frameMs
+}
+
+/**
+ * The effective tense threshold. Without `fullTenseIntro` it is `tenseSeconds`. With it, tense
+ * starts early enough for the whole intro, never before the card opened, and a relaxed phase
+ * that would be left under MIN_RELAXED_MS is skipped (the card opens in tense). An intro over
+ * MAX_STRETCH_INTRO_MS is never stretched for, nor is a card that opens at or after the start;
+ * `tenseSeconds` 0 keeps tense off.
+ *
+ * @param {number} tenseSeconds The configured threshold.
+ * @param {boolean} fullTenseIntro Whether tense may start earlier for its intro.
+ * @param {number} introMs The tense intro (tenseIntroMs).
+ * @param {number} windowMs From the card's opening to the start.
+ * @returns {number} Milliseconds before the start.
+ */
+function tenseThresholdMs(tenseSeconds, fullTenseIntro, introMs, windowMs) {
+  var configured = tenseSeconds * 1000
+  if (tenseSeconds === 0) return 0
+  if (fullTenseIntro !== true || !(introMs > 0) || introMs > MAX_STRETCH_INTRO_MS) return configured
+  // A card that opens at or after the start has no time to stretch into.
+  if (!(windowMs > 0)) return configured
+  var threshold = Math.min(windowMs, Math.max(configured, introMs))
+  return windowMs - threshold < MIN_RELAXED_MS ? windowMs : threshold
+}
+
+/**
+ * The time tense has for its intro: from the threshold to the start, or from the sprite's last
+ * restart if that came later. A restart older than the boundary (a clock entry) gives the
+ * scheduled window, whatever tick noticed it; an arrival, a mode switch or new art inside tense
+ * gives the real time left.
+ *
+ * @param {number} startMs Meeting start, epoch milliseconds.
+ * @param {number} thresholdMs The effective tense threshold.
+ * @param {number} restartMs When the sprite last restarted for a reason other than the phase.
+ * @returns {number} Milliseconds; NaN when restartMs is not a number.
+ */
+function tenseWindowMs(startMs, thresholdMs, restartMs) {
+  return startMs - Math.max(startMs - thresholdMs, restartMs)
+}
+
+/**
+ * The frame tense starts on: the first when the intro fits the window, else `loopFrom`, so the
+ * intro plays whole or not at all.
+ *
+ * @param {?PhaseLook} spec The tense phase of a normalized theme, or null.
+ * @param {number} windowMs The time tense has (tenseWindowMs).
+ * @returns {number}
+ */
+function tenseStartFrame(spec, windowMs) {
+  var intro = tenseIntroMs(spec)
+  return intro === 0 || windowMs >= intro ? 0 : /** @type {PhaseLook} */ (spec).loopFrom
+}
+
+/**
+ * The threshold after a mode switch: the new theme's only while the card is relaxed, only
+ * earlier than the current one, and only when the new intro fits the time left; never later.
+ *
+ * @param {string} phase The card's phase at the switch.
+ * @param {number} currentMs The threshold in use.
+ * @param {number} candidateMs tenseThresholdMs with the new theme and the time left.
+ * @param {number} introMs The new theme's tense intro.
+ * @param {number} timeLeftMs From the switch to the start.
+ * @returns {number}
+ */
+function latchedTenseThresholdMs(phase, currentMs, candidateMs, introMs, timeLeftMs) {
+  return phase === "relaxed" && candidateMs > currentMs && introMs <= timeLeftMs ? candidateMs : currentMs
+}
+
+/**
+ * Whether a payload makes a new card, which latches its tense threshold, restarts its sprite and
+ * may jolt: any payload on a closed card, and one without a notice (an alert, a test, a preview)
+ * even over an open card. A notice only updates the card on screen (Service follows its meeting).
+ *
+ * @param {boolean} wasOpen Whether the card was already open.
+ * @param {?Object} notice The payload's notice (normalizePayload), or null.
+ * @returns {boolean}
+ */
+function isNewCard(wasOpen, notice) {
+  return wasOpen !== true || !notice
+}
+
+/**
  * The progress line's fill: before the start the share of the lead time already elapsed,
  * after it the share of the meeting already gone. No end time or no lead = full.
  *
@@ -1648,8 +1750,8 @@ function eventPayload(ev) {
  * @returns {Object}
  */
 function look(cfg, mode, themes) {
-  return { dim: cfg.dim, leadSeconds: cfg.leadSeconds, tenseSeconds: cfg.tenseSeconds, mode: mode, themes: themes,
-           joinHosts: cfg.joinHosts }
+  return { dim: cfg.dim, leadSeconds: cfg.leadSeconds, tenseSeconds: cfg.tenseSeconds,
+           fullTenseIntro: cfg.fullTenseIntro, mode: mode, themes: themes, joinHosts: cfg.joinHosts }
 }
 
 /**
@@ -1696,6 +1798,7 @@ function normalizePayload(p) {
     dim: typeof p.dim === "number" && p.dim >= 0 && p.dim <= 1 ? p.dim : null,
     leadSeconds: isFinite(lead) && lead >= 0 && lead <= 3600 ? lead : DEFAULTS.leadSeconds,
     tenseSeconds: isFinite(tense) && tense >= 0 && tense <= 3600 ? tense : DEFAULTS.tenseSeconds,
+    fullTenseIntro: p.fullTenseIntro === true,
     mode: p.mode === "playful" ? "playful" : "professional",
     joinHosts: Array.isArray(p.joinHosts) ? hostList(p.joinHosts) : DEFAULTS.joinHosts.slice(),
     notice: normalizeNotice(p.notice),

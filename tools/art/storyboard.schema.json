@@ -1,0 +1,170 @@
+{
+  "_about": "The storyboard: how a playful character's animation unfolds, phase by phase, so a reader who cannot watch it can reason about its timing. A storyboard file (tools/art/<theme>/storyboard.json) follows the format below; tests/themes.test.mjs checks the format on every storyboard against its theme file, and the standards on the shipped characters. Seconds are never written: they follow from the frames and the theme's frameMs. Home-made, like characters.schema.json: no JSON Schema validator in the toolchain.",
+  "format": {
+    "file": "An object with one key per phase (relaxed, tense, angry); each phase holds `scenes`, a list.",
+    "phases": [
+      "relaxed",
+      "tense",
+      "angry"
+    ],
+    "scene": {
+      "description": "A run of consecutive frames with one idea.",
+      "required": [
+        "id",
+        "frames",
+        "shot",
+        "shows",
+        "role",
+        "beats"
+      ],
+      "id": "^(relaxed\\.still|(tense|angry)\\.(intro|loop)\\.[a-z]+(-[a-z]+)*)$",
+      "idNote": "<phase>.<intro|loop>.<name>; relaxed.still for the still phase. The id's phase is the phase the scene is in.",
+      "frames": "A frame range \"a-b\" (inclusive) or one frame \"a\", counted from the phase's frame 0.",
+      "shot": [
+        "bust",
+        "closeup"
+      ],
+      "shotNote": "bust: head and shoulders, the normal view. closeup: the face filling the square.",
+      "shows": "One line: what the viewer sees.",
+      "role": "One line: why the scene is there, what it tells."
+    },
+    "beat": {
+      "description": "A smaller step inside a scene.",
+      "required": [
+        "frames",
+        "what",
+        "same"
+      ],
+      "frames": "A frame range or one frame, as for a scene.",
+      "what": "One line: what changes.",
+      "same": "Every other frame of the same phase identical to the beat's first frame, cell by cell, in ascending order; [] for none."
+    },
+    "rules": [
+      "The scenes of a phase cover every frame of the phase once, in order, with no gap and no overlap.",
+      "The beats of a scene cover every frame of the scene once, in order.",
+      "An intro scene ends before the phase's loopFrom, a loop scene starts at or after it; a phase with loopFrom 0 has loop scenes only, and relaxed has relaxed.still only.",
+      "`same` is exact: it lists every other frame of the phase identical to the beat's first frame, and no other. Every set of identical frames has a beat that starts on one of them, so no identity goes undeclared.",
+      "A scene id appears once per storyboard."
+    ]
+  },
+  "standards": {
+    "relaxed.frames": {
+      "standard": true,
+      "description": "Relaxed is one still frame.",
+      "source": "ominous-theme skill, \"Animation grows with urgency\"",
+      "measure": "relaxed.frames",
+      "check": {
+        "equals": 1
+      }
+    },
+    "tense.shots": {
+      "standard": true,
+      "description": "Tense's intro is bust then one held close-up; its loop is bust only.",
+      "source": "ominous-theme skill, tense.closeup; characters.schema.json tense.closeup = held",
+      "measure": "tense.shots",
+      "check": {
+        "shots": {
+          "intro": [
+            "bust",
+            "closeup"
+          ],
+          "loop": [
+            "bust"
+          ]
+        }
+      }
+    },
+    "tense.frameMs": {
+      "standard": true,
+      "description": "Tense has slow frames.",
+      "source": "approved 2026-12-05 (phase-timing); the skill's frameMs ~900",
+      "measure": "tense.frameMs",
+      "check": {
+        "min": 800,
+        "max": 1000
+      }
+    },
+    "tense.introMs": {
+      "standard": true,
+      "description": "A shipped character's tense intro fits in 8 s, so tenseSeconds 8 always shows it whole.",
+      "source": "approved 2026-12-05 (phase-timing)",
+      "measure": "tense.introMs",
+      "check": {
+        "max": 8000
+      }
+    },
+    "tense.introMs.stretch": {
+      "standard": true,
+      "description": "The longest tense intro fullTenseIntro moves tense for (Logic.js MAX_STRETCH_INTRO_MS).",
+      "source": "phase-timing, alert-phases spec \"Tense intro stretched on request\"",
+      "measure": "tense.introMs",
+      "check": {
+        "max": 15000
+      }
+    },
+    "tense.closeupFrames": {
+      "standard": true,
+      "description": "The close-up is held: at least 4 frames (3.6 s at 900 ms).",
+      "source": "approved 2026-12-05 (phase-timing)",
+      "measure": "tense.closeupFrames",
+      "check": {
+        "min": 4
+      }
+    },
+    "angry.frameMs": {
+      "standard": true,
+      "description": "Angry has fast frames.",
+      "source": "ominous-theme skill, \"Animation grows with urgency\"",
+      "measure": "angry.frameMs",
+      "check": {
+        "min": 120,
+        "max": 250
+      }
+    },
+    "angry.introMs": {
+      "standard": true,
+      "description": "Angry's transformation is short: at most 1.5 s before the loop and its jolt.",
+      "source": "approved 2026-12-05 (phase-timing)",
+      "measure": "angry.introMs",
+      "check": {
+        "max": 1500
+      }
+    },
+    "angry.shake": {
+      "standard": true,
+      "description": "Angry jolts.",
+      "source": "ominous-theme skill, angry.shake",
+      "measure": "angry.shake",
+      "check": {
+        "equals": true
+      }
+    },
+    "closeup.cells": {
+      "standard": true,
+      "description": "A close-up really is one: each of its frames differs from the phase's first bust frame in at least 1000 of the 1600 cells.",
+      "source": "approved 2026-12-05 (phase-timing)",
+      "measure": "closeup.cells",
+      "check": {
+        "min": 1000
+      }
+    }
+  },
+  "measures": {
+    "relaxed.frames": "The number of relaxed frames in the theme file.",
+    "tense.shots": "Per part of tense (intro, loop), the shots of its scenes in order, a run of equal shots counted once.",
+    "tense.frameMs": "Tense's frameMs in the theme file.",
+    "tense.introMs": "Tense's loopFrom times its frameMs.",
+    "tense.closeupFrames": "The frames of tense's closeup scenes.",
+    "angry.frameMs": "Angry's frameMs in the theme file.",
+    "angry.introMs": "Angry's loopFrom times its frameMs.",
+    "angry.shake": "Angry's shake in the theme file.",
+    "closeup.cells": "Over every frame of every closeup scene, the fewest cells that differ from the first frame of its phase's first bust scene."
+  },
+  "checks": [
+    "equals",
+    "min",
+    "max",
+    "oneOf",
+    "shots"
+  ]
+}

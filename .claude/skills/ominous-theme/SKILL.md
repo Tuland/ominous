@@ -61,9 +61,9 @@ ships it). Where codixel and this skill disagree, this skill wins:
   realistic shading of its reference (a cartoon pass was rejected); that does not decide the
   others.
 - **Animation grows with urgency:** relaxed is one still frame; tense has a few slow frames
-  (`frameMs` ~900: eyes dart, a sweat drop slides, one held close-up when the phase begins);
-  angry has fast frames (`frameMs` 120-250)
-  and `"shake": true`. `loopFrom` makes the frames before it an intro that plays once, then the
+  (eyes dart, a sweat drop slides, one held close-up when the phase begins); angry has fast
+  frames and `"shake": true`. The numbers (frame times, intro lengths, close-up length) live in
+  the standards of `tools/art/storyboard.schema.json`, not here (see Storyboard below). `loopFrom` makes the frames before it an intro that plays once, then the
   rest loops (the marine ignites, then burns); in angry with `shake`, the jolt lands at the loop
   start instead of the phase start.
 - **Captions:** one ironic line per phase, 80 characters at most, in the character's voice.
@@ -124,6 +124,18 @@ it waits for a redraw); 1.0.0 is the first redraw that meets the standards, a mi
 change to an approved look, a major one a new redraw. `codixel` maps each part (pixelation,
 palette, sweat drop, gaze, close-up, aura, eyes, particles, sign, strikes, light) to the codixel tools
 that built it, or `none`: before a new part, look at which skill section the others needed.
+
+## Storyboard
+
+How the animation unfolds lives beside the sheet, in `tools/art/<theme>/storyboard.json`: each
+phase cut into scenes (`tense.intro.closeup`, `angry.loop.burn`...), each scene into beats, with
+the shot (`bust` or `closeup`), what it shows, what it tells, and which frames are identical. No
+seconds are written: they follow from the frames and the theme's `frameMs`. Talk about timing
+with these scene ids instead of describing the animation again. The format and the animation
+standards with their numbers are in `tools/art/storyboard.schema.json`; `tests/themes.test.mjs`
+checks every storyboard against its theme file (no gap, no overlap, every identical frame
+declared) and the standards on the shipped characters. A character whose frames change updates
+its storyboard in the same change.
 
 ## Pixel pitfalls already met
 

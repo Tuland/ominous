@@ -108,6 +108,97 @@ describe("the card's monitor", () => {
   })
 })
 
+describe("tense intro: whole or not at all", () => {
+  const s = now + 100_000
+  // The shipped tense phase: 12 frames of 900 ms, the loop from frame 8, so a 7.2 s intro.
+  const shipped = { frames: Array(12).fill(["x"]), frameMs: 900, loopFrom: 8 }
+  const intro = 7200
+
+  test("intro length", () => {
+    assert.equal(L.tenseIntroMs(shipped), intro)
+    assert.equal(L.tenseIntroMs({ ...shipped, loopFrom: 0 }), 0)                              // no intro
+    assert.equal(L.tenseIntroMs({ ...shipped, frames: [] }), 0)                               // no sprite
+    assert.equal(L.tenseIntroMs(null), 0)
+  })
+
+  test("start frame on a clock entry, judged on the schedule", () => {
+    const at = (thresholdMs) => L.tenseStartFrame(shipped, L.tenseWindowMs(s, thresholdMs, s - 60_000))
+    assert.equal(at(15_000), 0)                                                               // intro fits
+    assert.equal(at(3_000), 8)                                                                // does not fit: the loop
+    assert.equal(at(7_200), 0)                                                                // exact fit, whatever tick noticed it
+    assert.equal(at(7_199), 8)
+  })
+
+  test("start frame after a restart inside tense: the real time left", () => {
+    assert.equal(L.tenseStartFrame(shipped, L.tenseWindowMs(s, 15_000, s - 4_000)), 8)       // card opens 4 s before
+    assert.equal(L.tenseStartFrame(shipped, L.tenseWindowMs(s, 15_000, s - 7_200)), 0)       // new art with room left
+    assert.equal(L.tenseWindowMs(s, 15_000, s - 60_000), 15_000)                             // restart older than the boundary
+    assert.equal(L.tenseStartFrame(shipped, L.tenseWindowMs(s, 15_000, NaN)), 8)             // no restart time: never a cut intro
+  })
+
+  test("themes without an intro start at the first frame", () => {
+    assert.equal(L.tenseStartFrame({ ...shipped, loopFrom: 0 }, 1_000), 0)
+    assert.equal(L.tenseStartFrame({ frames: [], frameMs: 900, loopFrom: 0 }, 1_000), 0)
+    assert.equal(L.tenseStartFrame(null, 1_000), 0)
+  })
+})
+
+describe("tense threshold with fullTenseIntro", () => {
+  const t = (tense, on, introMs, windowMs) => L.tenseThresholdMs(tense, on, introMs, windowMs)
+
+  test("the key off, no intro, or an intro over 15 s keep tenseSeconds", () => {
+    assert.equal(t(3, false, 7_200, 60_000), 3_000)                                           // default
+    assert.equal(t(3, true, 0, 60_000), 3_000)                                                // no intro
+    assert.equal(t(3, true, 60_000, 120_000), 3_000)                                          // long intro not stretched for
+    assert.equal(t(3, true, 15_000, 60_000), 15_000)                                          // exactly 15 s stretches
+  })
+
+  test("tense off stays off", () => {
+    assert.equal(t(0, true, 7_200, 60_000), 0)
+    assert.equal(t(0, false, 7_200, 60_000), 0)
+  })
+
+  test("stretched to the intro, never before the card", () => {
+    assert.equal(t(3, true, 7_200, 60_000), 7_200)                                            // stretched
+    assert.equal(t(1, true, 7_200, 60_000), 7_200)                                            // the most it moves: 6.2 s
+    assert.equal(t(15, true, 7_200, 60_000), 15_000)                                          // already covered
+    assert.equal(t(3, true, 7_200, 5_000), 5_000)                                             // card opens 5 s out: tense at once
+    assert.equal(L.tenseStartFrame({ frames: Array(12).fill(["x"]), frameMs: 900, loopFrom: 8 },
+                                   L.tenseWindowMs(now + 5_000, 5_000, now)), 8)              // ... in the loop
+  })
+
+  test("a card that opens at or after the start is not stretched", () => {
+    assert.equal(t(15, true, 7_200, -20_000), 15_000)                                         // preview angry: start 20 s ago
+    assert.equal(t(15, true, 7_200, 0), 15_000)
+    assert.equal(t(3, true, 7_200, 1), 1)                                                     // 1 ms out: tense at once
+  })
+
+  test("a payload without a notice is a new card, even over an open one", () => {
+    assert.equal(L.isNewCard(false, null), true)
+    assert.equal(L.isNewCard(true, null), true)                                               // test or preview over a card
+    assert.equal(L.isNewCard(true, { kind: "changed", fields: ["title"] }), false)           // Service follows its meeting
+    assert.equal(L.isNewCard(false, { kind: "moved", closeInSeconds: 10 }), true)
+  })
+
+  test("a relaxed scrap under 1 s is skipped, exactly 1 s is kept", () => {
+    assert.equal(t(1, true, 7_200, 8_000), 8_000)                                             // 0.8 s of relaxed: opens tense
+    assert.equal(t(3, true, 7_200, 8_200), 7_200)                                             // exactly 1 s of relaxed
+    assert.equal(t(3, true, 7_200, 8_199), 8_199)
+    assert.equal(L.tenseStartFrame({ frames: Array(12).fill(["x"]), frameMs: 900, loopFrom: 8 },
+                                   L.tenseWindowMs(now + 8_000, 8_000, now)), 0)              // opens in tense with the whole intro
+  })
+
+  test("a mode switch only moves it earlier, while relaxed, when the intro fits", () => {
+    const latch = L.latchedTenseThresholdMs
+    assert.equal(latch("relaxed", 3_000, 7_200, 7_200, 20_000), 7_200)                       // switch while relaxed
+    assert.equal(latch("relaxed", 3_000, 5_000, 7_200, 5_000), 3_000)                        // intro longer than the time left
+    assert.equal(latch("relaxed", 7_200, 3_000, 0, 20_000), 7_200)                           // smaller candidate: never later
+    assert.equal(latch("tense", 7_200, 3_000, 0, 5_000), 7_200)                              // switch to no sprite in tense
+    assert.equal(latch("tense", 3_000, 7_200, 7_200, 20_000), 3_000)
+    assert.equal(latch("angry", 3_000, 7_200, 7_200, 20_000), 3_000)
+  })
+})
+
 describe("sprite frames", () => {
   test("frameAt wraps and tolerates nothing to show", () => {
     const f = ["a", "b", "c"]

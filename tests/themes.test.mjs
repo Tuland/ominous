@@ -561,3 +561,168 @@ describe("shipped themes", () => {
     }
   })
 })
+
+/**
+ * The frames of a range: "a-b" (inclusive) or "a".
+ *
+ * @param {string} range The range.
+ * @returns {?number[]} null when it is not a range.
+ */
+function framesOf(range) {
+  const m = /^(\d+)(?:-(\d+))?$/.exec(String(range))
+  if (!m) return null
+  const a = Number(m[1]), b = m[2] === undefined ? a : Number(m[2])
+  return b < a ? null : Array.from({ length: b - a + 1 }, (_, i) => a + i)
+}
+
+/**
+ * Checks a storyboard against the format of tools/art/storyboard.schema.json and its theme.
+ *
+ * @param {object} board The parsed storyboard.json.
+ * @param {object} theme The normalized theme (L.normalizeTheme).
+ * @param {object} format The schema's `format`.
+ * @returns {string[]} One line per problem; empty when the storyboard follows the format.
+ */
+function storyboardErrors(board, theme, format) {
+  const errors = [], ids = new Set()
+  const keys = Object.keys(board || {})
+  if (keys.slice().sort().join() !== format.phases.slice().sort().join()) errors.push(`phases: ${keys.join(", ")}`)
+  for (const phase of format.phases) {
+    const spec = theme.phases[phase], scenes = board?.[phase]?.scenes
+    if (!Array.isArray(scenes)) { errors.push(`${phase}: no scenes`); continue }
+    const cells = spec.frames.map((f) => f.join(""))
+    let next = 0
+    for (const s of scenes) {
+      const at = `${phase} ${s.id}`
+      for (const k of format.scene.required) if (s[k] === undefined) errors.push(`${at}: no ${k}`)
+      if (!new RegExp(format.scene.id).test(s.id) || s.id.split(".")[0] !== phase) errors.push(`${at}: bad id`)
+      if (ids.has(s.id)) errors.push(`${at}: id twice`)
+      ids.add(s.id)
+      if (!format.scene.shot.includes(s.shot)) errors.push(`${at}: shot ${s.shot}`)
+      const frames = framesOf(s.frames)
+      if (!frames) { errors.push(`${at}: frames ${s.frames}`); continue }
+      if (frames[0] !== next) errors.push(`${at}: starts at ${frames[0]}, expected ${next} (a gap or an overlap)`)
+      next = frames[frames.length - 1] + 1
+      const part = s.id.split(".")[1]
+      if (part === "intro" && !(frames[frames.length - 1] < spec.loopFrom)) errors.push(`${at}: intro scene past loopFrom ${spec.loopFrom}`)
+      if (part === "loop" && frames[0] < spec.loopFrom) errors.push(`${at}: loop scene before loopFrom ${spec.loopFrom}`)
+      let beatNext = frames[0]
+      for (const b of s.beats || []) {
+        const bf = framesOf(b.frames), bat = `${at} beat ${b.frames}`
+        for (const k of format.beat.required) if (b[k] === undefined) errors.push(`${bat}: no ${k}`)
+        if (!bf) { errors.push(`${bat}: bad frames`); continue }
+        if (bf[0] !== beatNext) errors.push(`${bat}: starts at ${bf[0]}, expected ${beatNext}`)
+        beatNext = bf[bf.length - 1] + 1
+        const same = cells.map((c, i) => i).filter((i) => i !== bf[0] && cells[i] === cells[bf[0]])
+        if (JSON.stringify(b.same) !== JSON.stringify(same)) errors.push(`${bat}: same ${JSON.stringify(b.same)}, the frames say ${JSON.stringify(same)}`)
+      }
+      if (beatNext !== next) errors.push(`${at}: beats end at ${beatNext - 1}, the scene at ${next - 1}`)
+    }
+    if (next !== cells.length) errors.push(`${phase}: scenes end at ${next - 1}, the phase has ${cells.length} frames`)
+    // Every set of identical frames is declared on a beat that starts on one of them.
+    const starts = new Set(scenes.flatMap((s) => (s.beats || []).map((b) => framesOf(b.frames)?.[0])))
+    for (const c of new Set(cells)) {
+      const set = cells.map((x, i) => (x === c ? i : -1)).filter((i) => i >= 0)
+      if (set.length > 1 && !set.some((i) => starts.has(i))) errors.push(`${phase}: identical frames ${set.join("=")} not declared`)
+    }
+  }
+  return errors
+}
+
+/**
+ * The measures of the storyboard schema, read from a storyboard and its theme.
+ *
+ * @param {object} board The parsed storyboard.json.
+ * @param {object} theme The normalized theme.
+ * @returns {Object<string, *>}
+ */
+function storyboardMeasures(board, theme) {
+  const ph = theme.phases, scenes = (p) => board[p].scenes
+  const runs = (list) => list.filter((x, i) => i === 0 || x !== list[i - 1])
+  const shotsOf = (part) => runs(scenes("tense").filter((s) => s.id.split(".")[1] === part).map((s) => s.shot))
+  const firstBust = (p) => ph[p].frames[framesOf(scenes(p).find((s) => s.shot === "bust").frames)[0]].join("")
+  const diff = (a, b) => [...a].filter((c, i) => c !== b[i]).length
+  const closeups = ["relaxed", "tense", "angry"].flatMap((p) => scenes(p).filter((s) => s.shot === "closeup")
+    .flatMap((s) => framesOf(s.frames).map((f) => diff(ph[p].frames[f].join(""), firstBust(p)))))
+  return {
+    "relaxed.frames": ph.relaxed.frames.length,
+    "tense.shots": { intro: shotsOf("intro"), loop: shotsOf("loop") },
+    "tense.frameMs": ph.tense.frameMs,
+    "tense.introMs": L.tenseIntroMs(ph.tense),
+    "tense.closeupFrames": scenes("tense").filter((s) => s.shot === "closeup").reduce((n, s) => n + framesOf(s.frames).length, 0),
+    "angry.frameMs": ph.angry.frameMs,
+    "angry.introMs": ph.angry.loopFrom * ph.angry.frameMs,
+    "angry.shake": ph.angry.shake,
+    "closeup.cells": closeups.length ? Math.min(...closeups) : Infinity,
+  }
+}
+
+/**
+ * The standards of the storyboard schema a storyboard breaks.
+ *
+ * @param {Object<string, *>} measures From storyboardMeasures.
+ * @param {Object<string, object>} standards The schema's `standards`.
+ * @returns {string[]} One line per broken standard.
+ */
+function brokenStandards(measures, standards) {
+  const broken = []
+  for (const [name, { measure, check }] of Object.entries(standards)) {
+    const v = measures[measure], bad = (why) => broken.push(`${name}: ${JSON.stringify(v)} ${why}`)
+    if ("equals" in check && v !== check.equals) bad(`is not ${JSON.stringify(check.equals)}`)
+    if ("min" in check && !(v >= check.min)) bad(`is under ${check.min}`)
+    if ("max" in check && !(v <= check.max)) bad(`is over ${check.max}`)
+    if ("oneOf" in check && !check.oneOf.includes(v)) bad(`is not one of ${JSON.stringify(check.oneOf)}`)
+    if ("shots" in check && JSON.stringify(v) !== JSON.stringify(check.shots)) bad(`is not ${JSON.stringify(check.shots)}`)
+  }
+  return broken
+}
+
+describe("storyboards", () => {
+  const artDir = new URL("../tools/art/", import.meta.url)
+  const schema = JSON.parse(readFileSync(new URL("storyboard.schema.json", artDir), "utf8"))
+  const theme = (name) => L.normalizeTheme(JSON.parse(readFileSync(new URL(`../themes/${name}.json`, import.meta.url), "utf8")))
+  const board = (name) => JSON.parse(readFileSync(new URL(name + "/storyboard.json", artDir), "utf8"))
+  const shipped = ["marine", "shiba", "boss"]
+
+  test("the schema: every standard has a description, a source, a known measure and known checks", () => {
+    for (const [name, s] of Object.entries(schema.standards)) {
+      assert.equal(s.standard, true, name)
+      assert.ok(s.description && s.source, name + ": description and source")
+      assert.ok(s.measure in schema.measures, name + ": unknown measure " + s.measure)
+      for (const c of Object.keys(s.check)) assert.ok(schema.checks.includes(c), `${name}: unknown check ${c}`)
+    }
+    // The stretch limit is the code's, so the two cannot drift apart.
+    assert.equal(schema.standards["tense.introMs.stretch"].check.max, L.MAX_STRETCH_INTRO_MS)
+  })
+
+  for (const name of shipped)
+    test(name + ": its storyboard follows the format and the standards", () => {
+      const b = board(name), t = theme(name)
+      assert.deepEqual(storyboardErrors(b, t, schema.format), [])
+      assert.deepEqual(brokenStandards(storyboardMeasures(b, t), schema.standards), [])
+    })
+
+  test("a broken storyboard or a broken standard is caught", () => {
+    const t = theme("marine"), copy = () => board("marine")
+    const errors = (edit) => { const b = copy(); edit(b); return storyboardErrors(b, t, schema.format) }
+    const tense = (b) => b.tense.scenes
+    // A gap: the close-up starts one frame late.
+    assert.ok(errors((b) => { tense(b)[1].frames = "4-7"; tense(b)[1].beats[0].frames = "4" }).some((e) => e.includes("a gap or an overlap")))
+    // An overlap: the close-up starts on the bust's last frame.
+    assert.ok(errors((b) => { tense(b)[1].frames = "2-7" }).some((e) => e.includes("a gap or an overlap")))
+    // A false same frame.
+    assert.ok(errors((b) => { tense(b)[1].beats[0].same = [4, 7] }).some((e) => e.includes("the frames say")))
+    // An identity left out.
+    assert.ok(errors((b) => { tense(b)[0].beats[0].same = [1, 10] }).some((e) => e.includes("the frames say")))
+    // An intro scene past loopFrom.
+    assert.ok(errors((b) => { b.tense.scenes[2].id = "tense.intro.bust" }).some((e) => e.includes("intro scene past loopFrom")))
+    // A close-up drawn as a bust: the bust-open frames called a close-up.
+    const asBust = copy()
+    tense(asBust)[0].shot = "closeup"
+    assert.ok(brokenStandards(storyboardMeasures(asBust, t), schema.standards).some((e) => e.startsWith("closeup.cells")))
+    // A broken standard: angry frameMs 300.
+    const slow = theme("marine")
+    slow.phases.angry.frameMs = 300
+    assert.ok(brokenStandards(storyboardMeasures(board("marine"), slow), schema.standards).some((e) => e.startsWith("angry.frameMs")))
+  })
+})

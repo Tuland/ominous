@@ -8,7 +8,11 @@ import "../Logic.js" as Logic
  * frame instead of vanishing mid-fade. A theme object that draws the same art (an open card's
  * update) keeps the animation where it is.
  *
- * In: `theme` (normalized), `phase`, `running` (the card is open), `cell` (pixel size).
+ * Tense starts at its first frame only when its intro fits the time it has, else at `loopFrom`
+ * (Logic.tenseStartFrame): every restart goes through firstFrame().
+ *
+ * In: `theme` (normalized), `phase`, `startMs` and `tenseThresholdMs` (the card's), `running`
+ * (the card is open), `cell` (pixel size).
  * Out: `hasArt`, for the card to make room; reset() and maybeShake() for the card to call.
  */
 Item {
@@ -16,6 +20,10 @@ Item {
 
   property var theme: Logic.normalizeTheme({})
   property string phase: "relaxed"
+  property real startMs: 0
+  property real tenseThresholdMs: 0
+  // When the frames last restarted for a reason other than the phase: arrival, mode switch, new art.
+  property real restartMs: 0
   property bool running: false
   property int cell: 6
 
@@ -33,17 +41,33 @@ Item {
   height: sprite.theme.rows * sprite.cell
 
   onRowsChanged: if (sprite.rows) sprite.shown = { cols: sprite.theme.cols, rows: sprite.theme.rows, palette: sprite.theme.palette, grid: sprite.rows }
-  onPhaseChanged: { sprite.frameIndex = 0; sprite.maybeShake() }
+  // A phase change keeps restartMs, so a scheduled boundary is judged on the schedule.
+  onPhaseChanged: { sprite.frameIndex = sprite.firstFrame(); sprite.maybeShake() }
   onThemeChanged: {
-    if (!Logic.sameArt(sprite.previousTheme, sprite.theme)) sprite.frameIndex = 0
+    if (!Logic.sameArt(sprite.previousTheme, sprite.theme)) {
+      sprite.restartMs = Date.now()
+      sprite.frameIndex = sprite.firstFrame()
+    }
     sprite.previousTheme = sprite.theme
   }
 
-  /** For a card that just opened: start from the first frame, no leftover jolt. */
-  function reset(): void {
+  /** The frame the phase starts on: in tense, the loop when the intro does not fit (Logic.tenseStartFrame). */
+  function firstFrame(): int {
+    if (sprite.phase !== "tense") return 0
+    return Logic.tenseStartFrame(sprite.spec, Logic.tenseWindowMs(sprite.startMs, sprite.tenseThresholdMs, sprite.restartMs))
+  }
+
+  /**
+   * For a card that just opened or switched mode: start from the phase's first frame (in tense,
+   * loopFrom when the intro no longer fits: firstFrame), no leftover jolt.
+   *
+   * @param nowMs The instant of the restart, epoch milliseconds.
+   */
+  function reset(nowMs: real): void {
     shake.stop()
     sprite.shakeX = 0
-    sprite.frameIndex = 0
+    sprite.restartMs = nowMs
+    sprite.frameIndex = sprite.firstFrame()
   }
 
   /** Jolts once on showing the phase, if the card is open and the phase asks for it (Logic.joltOnEnter). */

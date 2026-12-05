@@ -11,8 +11,16 @@ All notable changes to Ominous are listed here. The format follows
   In angry with `shake`, the jolt comes when the loop starts. See
   [making a theme](docs/custom-themes.md).
 - A sprite color with alpha (`#rrggbbaa`) is drawn over the card, which shows through it.
+- `fullTenseIntro` (default `false`): tense starts earlier, inside the time the card is already
+  open, so a playful character's tense intro (the close-up) plays whole. See
+  [tense timing](docs/configuration.md#tense-timing).
 
 ### Changed
+- The tense intro plays whole or not at all: when tense has less time than the intro (a short
+  `tenseSeconds`, or a card that opens late), the character starts in the loop instead of a
+  cut-off close-up. With the shipped characters, `tenseSeconds` 3 to 7 shows the loop only.
+- A test, a preview or an alert over an open card starts as a new card (its own tense timing,
+  intro and jolt); a change to the meeting on screen still only updates it.
 - The `marine` is redrawn: a 40x40 bust of a helmeted soldier in a camouflage shirt. Tense is a
   standoff with darting eyes, a sweat drop and one close-up on his stare; angry ignites (his eyes
   catch fire, flames and sparks rise around him) and then alternates a burst of maniacal laughter

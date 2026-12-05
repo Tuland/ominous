@@ -10,6 +10,7 @@ writes it.
 | `joinHosts` | 17 meeting hosts, see below | The meeting hosts where Join is selected first (subdomains included). Your list **replaces** the default. |
 | `leadSeconds` | `60` | How long before the start the card appears (0–3600). |
 | `tenseSeconds` | `15` | How long before the start the card turns from relaxed to tense (0–3600). `0` skips the tense phase. |
+| `fullTenseIntro` | `false` | `true` = the card may turn tense earlier than `tenseSeconds`, while it is already open, so the tense intro plays whole. See [Tense timing](#tense-timing). |
 | `dim` | theme | Opacity of the veil over the rest of the monitor, `0`–`1`. Unset = the theme's menu scrim. |
 | `mode` | `"professional"` | `"professional"` or `"playful"`: the mode used until you first flip the switch on the card. |
 | `themes` | `{ "professional": "classic", "playful": "marine" }` | Which [theme](themes.md) each mode uses. Either key may be left out. |
@@ -22,6 +23,24 @@ A value that is out of range or of the wrong type falls back to its default, and
 ominous status` lists it in `ignoredValues` (see below); a file that is not valid JSON (comments
 and trailing commas allowed, see below) gives the defaults, and the shell log says so. A file
 that holds only comments is the same as an empty one.
+
+## Tense timing
+
+`leadSeconds` and `tenseSeconds` both count back from the meeting start: with the defaults the
+card appears 60 seconds before and turns tense 15 seconds before.
+
+A playful character's tense phase opens with an intro (7.2 seconds for `marine`, `shiba` and
+`boss`: a look, then a close-up of the face) and then loops. The intro plays whole or not at all:
+when tense has less time than the intro, because `tenseSeconds` is short or the card opened late,
+the character starts in the loop. So with these characters a `tenseSeconds` of 3 to 7 shows the
+loop only; 8 or more shows the whole close-up.
+
+With `"fullTenseIntro": true` tense starts early enough for the whole intro, at most 6.2 seconds
+before `tenseSeconds` with these characters (`tenseSeconds` 1). The card never appears earlier
+than `leadSeconds`: tense can only start sooner inside the time the card is already open. When
+that would leave less than a second of relaxed, the card opens directly in tense, a second more
+than that stretch at most (`tenseSeconds` 1 with `leadSeconds` 8 is tense for all 8 seconds). An intro longer
+than 15 seconds (a custom theme) is never stretched for. `tenseSeconds: 0` still means no tense.
 
 ## Comments
 

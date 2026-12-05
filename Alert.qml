@@ -53,6 +53,10 @@ Item {
   property var dim: null
   property int leadSeconds: 60
   property int tenseSeconds: 15
+  property bool fullTenseIntro: false
+  // The effective tense threshold in ms (Logic.tenseThresholdMs), fixed when the card arrives;
+  // only a mode switch while relaxed moves it, and only earlier (Logic.latchedTenseThresholdMs).
+  property real tenseThresholdMs: 15000
   // "professional" | "playful", and the normalized theme of each (Service.qml).
   property string mode: "professional"
   property var themes: ({})
@@ -73,7 +77,7 @@ Item {
 
   // ---- Look
   readonly property var theme: root.themes[root.mode] || Logic.normalizeTheme({})
-  readonly property string phase: Logic.phase(root.startMs, root.nowMs, root.tenseSeconds)
+  readonly property string phase: Logic.phase(root.startMs, root.nowMs, root.tenseThresholdMs / 1000)
   readonly property var phaseSpec: root.theme.phases[root.phase]
   readonly property bool started: root.phase === "angry"
   readonly property var target: Logic.joinTarget(root.url, root.joinHosts)
@@ -137,6 +141,7 @@ Item {
     root.dim = p.dim
     root.leadSeconds = p.leadSeconds
     root.tenseSeconds = p.tenseSeconds
+    root.fullTenseIntro = p.fullTenseIntro
     root.mode = p.mode
     root.themes = p.themes
     root.notice = p.notice
@@ -146,10 +151,14 @@ Item {
     root.openedAtMs = root.nowMs
     root.closesAtMs = p.notice && p.notice.closeInSeconds > 0 ? root.openedAtMs + p.notice.closeInSeconds * 1000 : 0
     root.guardKeyMs = 0
-    // A card that is already open only takes the new details (Service follows its meeting):
-    // its animation goes on, with no new intro and no new jolt.
-    var arriving = !root.opened
-    if (arriving) sprite.reset()
+    // A notice on an open card only updates its details: no new threshold, intro or jolt.
+    var arriving = Logic.isNewCard(root.opened, p.notice)
+    // The threshold is latched on arrival, from the theme on screen; updates keep it.
+    if (arriving) {
+      root.tenseThresholdMs = Logic.tenseThresholdMs(root.tenseSeconds, root.fullTenseIntro,
+                                                     Logic.tenseIntroMs(root.theme.phases.tense), root.startMs - root.openedAtMs)
+      sprite.reset(root.openedAtMs)
+    }
     root.opened = true
     // An alert that opens late is already angry: it jolts on arrival too.
     if (arriving) sprite.maybeShake()
@@ -218,8 +227,16 @@ Item {
 
   /** Restyles the open card at once, replays the character's intro, and remembers the choice for later alerts. */
   function toggleMode(): void {
-    root.mode = root.mode === "playful" ? "professional" : "playful"
-    sprite.reset()
+    // One instant for the phase, the time left and the sprite's restart.
+    var now = Date.now()
+    var next = root.mode === "playful" ? "professional" : "playful"
+    var introMs = Logic.tenseIntroMs((root.themes[next] || Logic.normalizeTheme({})).phases.tense)
+    var leftMs = root.startMs - now
+    root.tenseThresholdMs = Logic.latchedTenseThresholdMs(
+      Logic.phase(root.startMs, now, root.tenseThresholdMs / 1000), root.tenseThresholdMs,
+      Logic.tenseThresholdMs(root.tenseSeconds, root.fullTenseIntro, introMs, leftMs), introMs, leftMs)
+    root.mode = next
+    sprite.reset(now)
     saveDir.running = true
   }
 
@@ -346,6 +363,8 @@ Item {
         y: content.y + Logic.spriteTop(titleText.y + titleText.topPadding, buttonsGap.y, sprite.height, 0)
         theme: root.theme
         phase: root.phase
+        startMs: root.startMs
+        tenseThresholdMs: root.tenseThresholdMs
         running: root.opened
         cell: root.cell
       }

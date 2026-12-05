@@ -55,6 +55,9 @@
   // Seconds before the start when the card turns tense (0-3600); 0 = never.
   "tenseSeconds": 15,
 
+  // true = turn tense earlier, while the card is open, so the tense intro plays whole.
+  "fullTenseIntro": false,
+
   // Opacity of the veil behind the card, 0-1; null = the theme's own.
   "dim": null,
 

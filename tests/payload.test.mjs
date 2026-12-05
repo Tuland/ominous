@@ -21,13 +21,14 @@ describe("payload between Service and Alert", () => {
   })
 
   test("what the service sends is what the overlay reads", () => {
-    const cfgP = L.normalizeConfig({ leadSeconds: 120, tenseSeconds: 20, dim: 0.5 })
+    const cfgP = L.normalizeConfig({ leadSeconds: 120, tenseSeconds: 20, dim: 0.5, fullTenseIntro: true })
     const sent = { ...L.eventPayload({ title: "Sync", startMs: 5000, endMs: 9000 }), ...L.look(cfgP, "playful", themes) }
     const got = roundTrip(sent)
     assert.equal(got.title, "Sync")
     assert.equal(got.startMs, 5000)
     assert.equal(got.leadSeconds, 120)
     assert.equal(got.tenseSeconds, 20)
+    assert.equal(got.fullTenseIntro, true)
     assert.equal(got.dim, 0.5)
     assert.equal(got.mode, "playful")
     assert.equal(got.themes.professional.progress, true)
@@ -40,6 +41,7 @@ describe("payload between Service and Alert", () => {
       assert.equal(p.title, "Meeting")
       assert.equal(p.leadSeconds, 60)
       assert.equal(p.tenseSeconds, 15)
+      assert.equal(p.fullTenseIntro, false)
       assert.equal(p.mode, "professional")
       assert.equal(p.dim, null)
       assert.equal(p.themes.playful.cols, 0)
@@ -53,6 +55,8 @@ describe("payload between Service and Alert", () => {
     // The config's ranges hold for a payload too.
     const far = L.normalizePayload({ leadSeconds: 1e12, tenseSeconds: 3601, dim: 5 })
     assert.deepEqual([far.leadSeconds, far.tenseSeconds, far.dim], [60, 15, null])
+    // Anything but true is false: the key only ever moves tense on request.
+    for (const v of [1, "true", "yes", {}]) assert.equal(L.normalizePayload({ fullTenseIntro: v }).fullTenseIntro, false, JSON.stringify(v))
     const edge = L.normalizePayload({ leadSeconds: 3600, tenseSeconds: 0, dim: 1 })
     assert.deepEqual([edge.leadSeconds, edge.tenseSeconds, edge.dim], [3600, 0, 1])
   })
