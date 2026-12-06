@@ -21,7 +21,8 @@ Row {
   signal toggled()
 
   spacing: Style.space(8)
-  opacity: toggle.containsMouse ? 1 : 0.45
+  // 0.65 keeps the knob at about 3:1 against the card on a light theme (0.45 gave 2.3:1).
+  opacity: toggle.containsMouse ? 1 : 0.65
   Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
 
   Text {

@@ -174,10 +174,14 @@ Item {
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
-    onLoaded: root.loadConfig(text())
+    onLoaded: {
+      if (!root) return
+      root.loadConfig(text())
+    }
     // A missing file is the normal case: the defaults, silently. Any other failure
     // (permissions, a directory) is reported, as a broken file is.
     onLoadFailed: function(error) {
+      if (!root) return
       root.loadConfig("")
       if (error !== FileViewError.FileNotFound) {
         root.configError = "config cannot be read, using defaults"
@@ -192,7 +196,10 @@ Item {
     command: ["mkdir", "-p", root.stateDir, root.userThemesDir]
     running: true
     // Set on failure too: the files then report themselves missing, and the service still runs.
+    // Every onExited, onLoaded, onLoadFailed and onSaveFailed starts with `if (!root) return`: the
+    // shell rebuilds plugins on a reload, and an instance destroyed mid-read still gets its callback.
     onExited: function(exitCode) {
+      if (!root) return
       if (exitCode !== 0) root.log("could not create " + root.stateDir + " or " + root.userThemesDir)
       root.dirsReady = true
     }
@@ -204,8 +211,14 @@ Item {
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
-    onLoaded: root.stateText = text()
-    onLoadFailed: root.stateText = ""
+    onLoaded: {
+      if (!root) return
+      root.stateText = text()
+    }
+    onLoadFailed: {
+      if (!root) return
+      root.stateText = ""
+    }
   }
 
   FileView {
@@ -215,9 +228,18 @@ Item {
     atomicWrites: true
     printErrors: false
     onFileChanged: reload()
-    onLoaded: root.themesStateText = text()
-    onLoadFailed: root.themesStateText = ""
-    onSaveFailed: root.log("could not save the theme choice")
+    onLoaded: {
+      if (!root) return
+      root.themesStateText = text()
+    }
+    onLoadFailed: {
+      if (!root) return
+      root.themesStateText = ""
+    }
+    onSaveFailed: {
+      if (!root) return
+      root.log("could not save the theme choice")
+    }
   }
 
   // Both theme folders, kept current by the models themselves, for `themes` and `theme`.
@@ -274,6 +296,7 @@ Item {
     command: Logic.AGENDA_COMMAND
     stdout: StdioCollector { id: agendaOut; waitForEnd: true }
     onExited: function(exitCode) {
+      if (!root) return
       const r = Logic.readAgenda(root.events, agendaOut.text, exitCode)
       root.events = r.events
       root.lastError = r.error

@@ -22,13 +22,16 @@ Item {
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
+    // A destroyed instance (a plugin reload) can still get its callbacks: they do nothing then.
     onLoaded: {
+      if (!tf) return
       var t = null
       try { t = Logic.normalizeTheme(JSON.parse(text())) } catch (e) { t = null }
       tf.theme = t
       tf.status = t ? "ok" : "invalid"
     }
     onLoadFailed: function(error) {
+      if (!tf) return
       tf.theme = null
       tf.status = error === FileViewError.FileNotFound ? "missing" : "invalid"
     }

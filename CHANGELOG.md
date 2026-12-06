@@ -45,6 +45,13 @@ All notable changes to Ominous are listed here. The format follows
 - The card vanished, while still counted open, when its monitor was unplugged: it now moves to
   the focused monitor and stays there when the monitor returns. A card is also no longer lost
   when the focused monitor cannot be matched as it opens.
+- A card that opened while the screen was locked could be joined or dismissed by the Enter that
+  ends the password: it now ignores keys for a second after the unlock, as when it opens.
+- The card never goes to the placeholder screen the shell may list when no monitor is left; it
+  waits for a real one.
+- No more `TypeError` in the shell log when a plugin reload (`omarchy-shell shell
+  reloadPlugins`, which marketplace updates run on Omarchy 4.6) catches Ominous reading a file.
+- The professional/playful switch is easier to see at rest on light themes.
 
 ## [0.3.5] - 2026-12-03
 

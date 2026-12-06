@@ -335,6 +335,58 @@ describe("the card's input guard", () => {
       assert.match(body, /guardedNow\(\)/, "Alert.qml:" + (i + 1) + " handles input without guardedNow()")
     }
   })
+
+  // A card opened under the lock is shown all along; only the keyboard coming back marks the
+  // unlock, so the key item's focus handler is what restarts the guard then.
+  test("the keyboard coming back restarts the guard", () => {
+    assert.match(read("Alert.qml"), /onActiveFocusChanged:\s*if \(activeFocus\) root\.guardKeyMs = Date\.now\(\)/)
+  })
+})
+
+/**
+ * The 1-based lines of the `Process` and `FileView` callbacks (`onExited`, `onLoaded`,
+ * `onLoadFailed`, `onSaveFailed`) whose body does not start with `if (!<rootId>) return`, and
+ * how many such callbacks the source has.
+ *
+ * @param {string} src A QML file.
+ * @param {string} rootId The id of the file's root object.
+ * @returns {{bad: number[], count: number}}
+ */
+function unguardedCallbacks(src, rootId) {
+  const lines = src.split("\n")
+  const guard = new RegExp("^\\s*if \\(!" + rootId + "\\) return\\s*$")
+  const bad = []
+  let count = 0
+  lines.forEach((l, i) => {
+    const m = /\bon(Exited|Loaded|LoadFailed|SaveFailed)\s*:(.*)$/.exec(l)
+    if (!m) return
+    count++
+    const opens = /^\s*(function\s*\([^)]*\)\s*)?\{\s*$/.test(m[2])
+    if (!opens || !guard.test(lines[i + 1] || "")) bad.push(i + 1)
+  })
+  return { bad, count }
+}
+
+describe("callbacks of a destroyed instance", () => {
+  // The shell rebuilds plugins on a reload (`reloadPlugins`, which a marketplace update runs);
+  // an instance destroyed while a process or a read runs still gets its callback, with
+  // its root id null. Each such callback returns at once then.
+  for (const [file, rootId] of [["Service.qml", "root"], ["Alert.qml", "root"], ["components/ThemeFile.qml", "tf"]]) {
+    test(file + " guards every Process and FileView callback", () => {
+      const r = unguardedCallbacks(read(file), rootId)
+      assert.ok(r.count >= 2, file + ": found the callbacks")
+      assert.deepEqual(r.bad, [], file + ": callbacks without the guard")
+    })
+  }
+
+  test("the check finds a callback without the guard", () => {
+    assert.deepEqual(unguardedCallbacks("onExited: root.x = 1\n", "root").bad, [1])
+    assert.deepEqual(unguardedCallbacks("onLoaded: {\n  root.x = text()\n}\n", "root").bad, [1])
+    assert.deepEqual(unguardedCallbacks("onLoadFailed: function(e) {\n  if (!other) return\n}\n", "root").bad, [1])
+    assert.deepEqual(unguardedCallbacks("onSaveFailed: {\n  if (!root) return\n}\n", "root"), { bad: [], count: 1 })
+    assert.deepEqual(unguardedCallbacks("onExited: function(code) {\n  if (!tf) return\n}\n", "tf").bad, [])
+    assert.deepEqual(unguardedCallbacks("onFileChanged: reload()\n", "root").count, 0)
+  })
 })
 
 describe("lists written by hand that must not fall behind", () => {

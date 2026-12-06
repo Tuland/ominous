@@ -165,26 +165,31 @@ Item {
     Qt.callLater(function() { keyCatcher.forceActiveFocus() })
   }
 
+  /** A Quickshell screen as Logic reads it: its name and logical size. */
+  function screenInfo(s: var): var {
+    return { name: String(s.name || ""), width: Number(s.width), height: Number(s.height) }
+  }
+
   /**
-   * The monitor a card goes to now: the focused one, else the first listed (Logic.pickScreen),
-   * or null when none is connected.
+   * The monitor a card goes to now: the focused one, else the first real one listed
+   * (Logic.pickScreen), or null when no real monitor is connected.
    */
   function focusedScreen(): var {
     var screens = Quickshell.screens
-    var names = screens.map(function(s) { return String(s.name) })
     var mon = Hyprland.focusedMonitor
-    var i = Logic.pickScreen(names, mon ? String(mon.name) : null)
+    var i = Logic.pickScreen(screens.map(root.screenInfo), mon ? String(mon.name) : null)
     return i < 0 ? null : screens[i]
   }
 
   /**
-   * Follows the monitors while the card is open: when its monitor is no longer listed (or it has
-   * none), it drops it, lets Quickshell close the old window, then takes the focused one, as the
-   * shell's own overlays do. Showing the window takes the keyboard and restarts the guard
-   * (panel.onVisibleChanged).
+   * Follows the monitors while the card is open: when its monitor is no longer listed or is a
+   * placeholder (Logic.isRealScreen), or it has none, it drops it, lets Quickshell close the old
+   * window, then takes the focused one. Showing the window takes the keyboard and restarts the
+   * guard (panel.onVisibleChanged).
    */
   function followScreens(): void {
-    if (!root.opened || Quickshell.screens.indexOf(root.targetScreen) >= 0) return
+    if (!root.opened) return
+    if (Quickshell.screens.indexOf(root.targetScreen) >= 0 && Logic.isRealScreen(root.screenInfo(root.targetScreen))) return
     root.targetScreen = null
     Qt.callLater(function() {
       if (!root.opened || root.targetScreen !== null) return
@@ -248,7 +253,11 @@ Item {
   Process {
     id: saveDir
     command: ["mkdir", "-p", root.stateDir]
-    onExited: stateFile.setText(JSON.stringify({ mode: root.mode }) + "\n")
+    // A destroyed instance (a plugin reload) can still get its callbacks: they do nothing then.
+    onExited: {
+      if (!root) return
+      stateFile.setText(JSON.stringify({ mode: root.mode }) + "\n")
+    }
   }
 
   FileView {
@@ -256,7 +265,10 @@ Item {
     path: root.stateDir + "/state.json"
     atomicWrites: true
     printErrors: false
-    onSaveFailed: console.log("ominous: could not save the mode")
+    onSaveFailed: {
+      if (!root) return
+      console.log("ominous: could not save the mode")
+    }
   }
 
   Timer {
@@ -287,7 +299,8 @@ Item {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
     exclusionMode: ExclusionMode.Ignore
     // Each time the card can be seen (opened, or moved to another monitor): take the keyboard and
-    // ignore input for a moment, since it appears under someone who may be typing. openedAtMs and
+    // ignore input for a moment, since it appears under someone who may be typing (keyCatcher
+    // starts the guard again whenever the keyboard comes back). openedAtMs and
     // closesAtMs stay, so a move does not lengthen a closing countdown.
     // The guard starts at once, so no key already queued gets through before the focus is taken.
     onVisibleChanged: if (visible) {
@@ -327,6 +340,9 @@ Item {
         id: keyCatcher
         anchors.fill: parent
         focus: true
+        // The keyboard coming back (an unlock, after a card opened under the lock) starts the guard
+        // again: the key that ended the password may follow at once.
+        onActiveFocusChanged: if (activeFocus) root.guardKeyMs = Date.now()
         Keys.priority: Keys.BeforeItem
         Keys.onPressed: function(event) {
           event.accepted = true

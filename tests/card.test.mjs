@@ -94,7 +94,8 @@ describe("the card's input rules", () => {
 })
 
 describe("the card's monitor", () => {
-  const three = ["eDP-1", "DP-4", "HDMI-A-1"]
+  const scr = (name, width = 1920, height = 1080) => ({ name, width, height })
+  const three = [scr("eDP-1"), scr("DP-4"), scr("HDMI-A-1")]
 
   test("the focused monitor, then the first", () => {
     assert.equal(L.pickScreen(three, "HDMI-A-1"), 2)        // focus not at 0
@@ -105,6 +106,25 @@ describe("the card's monitor", () => {
   test("no monitor", () => {
     assert.equal(L.pickScreen([], "eDP-1"), -1)
     assert.equal(L.pickScreen([], null), -1)
+  })
+
+  test("a placeholder screen is never picked", () => {
+    assert.equal(L.pickScreen([scr("FALLBACK")], null), -1)                       // only a placeholder
+    assert.equal(L.pickScreen([scr("FALLBACK")], "FALLBACK"), -1)
+    assert.equal(L.pickScreen([scr("FALLBACK"), scr("eDP-1")], null), 1)          // first real one
+    assert.equal(L.pickScreen([scr("FALLBACK"), scr("eDP-1")], "FALLBACK"), 1)    // focus on the placeholder
+    assert.equal(L.pickScreen([scr("DP-4", 0, 1080), scr("eDP-1")], "DP-4"), 1)   // zero width
+    assert.equal(L.pickScreen([scr("DP-4", 1920, 0), scr("eDP-1")], "DP-4"), 1)   // zero height
+    assert.equal(L.pickScreen([scr(""), scr("eDP-1")], null), 1)                  // unnamed
+    assert.equal(L.pickScreen([scr("HDMI-A-1"), scr("DP-4")], "DP-4"), 1)         // real connector names
+  })
+
+  test("isRealScreen", () => {
+    assert.equal(L.isRealScreen(scr("eDP-1")), true)
+    assert.equal(L.isRealScreen(scr("FALLBACK")), false)
+    assert.equal(L.isRealScreen(scr("eDP-1", 0, 0)), false)
+    assert.equal(L.isRealScreen({ name: "eDP-1" }), false)                         // no size
+    assert.equal(L.isRealScreen(null), false)
   })
 })
 

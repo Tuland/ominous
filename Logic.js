@@ -9,7 +9,7 @@
 //   Agenda ................... isAlertable, isConfirmed, eventKey, nextDue, isDueNow, claimDue, pruneFired, statusSnapshot, utf8Over, readAgenda
 //   The open card ............ validEventId, shownFor, changedFields, closingFollow, calendarFollow, followShown, closingUntil, holdsAlerts, holdCommand, holdLeft
 //   Timing on the card ....... phase, tenseIntroMs, tenseThresholdMs, tenseWindowMs, tenseStartFrame, latchedTenseThresholdMs, isNewCard, progress, countdown, countdownSample, unusedDescent, isOver, shouldClose, clockLabel, noticeText
-//   Card input ............... isGuarded, initialSelection, nextSelection, activation, pickScreen
+//   Card input ............... isGuarded, initialSelection, nextSelection, activation, isRealScreen, pickScreen
 //   Themes ................... normalizeSprite, normalizeTheme, pickTheme, frameAt, nextFrame, joltOnEnter, joltOnStep, sameArt, spriteTop
 //   Theme commands ........... themeCatalog, formatThemeList, themeCommand
 //   Payloads ................. eventPayload, look, normalizeNotice, normalizePayload, previewPayload
@@ -178,6 +178,11 @@ var THEME_USAGE = 'usage: theme "<name> [professional|playful]" or theme "reset 
  * @property {{professional: string, playful: string}} themes  Theme name per mode.
  * @property {boolean} onlyWithLink  Alert only for meetings with an https join link.
  * @property {string[]} joinHosts  Lowercase hosts whose links are recognized, subdomains included.
+ *
+ * @typedef {Object} ScreenInfo  A screen the shell lists: its name and logical size.
+ * @property {string} name The connector name, e.g. "eDP-1", or "FALLBACK" for the placeholder.
+ * @property {number} width Logical width.
+ * @property {number} height Logical height.
  *
  * @typedef {Object} AgendaEvent  One event of `omacal agenda --json` (untrusted input).
  * @property {string} eventId
@@ -1417,18 +1422,37 @@ function activation(selected, url) {
 }
 
 /**
- * The monitor the card goes on, as an index into `names` (the shell's monitors, in its order),
- * or -1 when there is none: the focused one, else the first. Used for a new card and for a card
- * whose monitor is gone; a card whose monitor is still listed is not moved, so this is not asked.
+ * Whether a screen the shell lists is a real monitor: Quickshell also lists a placeholder while
+ * no output is left, named `FALLBACK`, or with no name or no size (as the 4.6 shell's own
+ * OverlayWindow tells them apart).
  *
- * @param {string[]} names The listed monitors' names.
+ * @param {ScreenInfo} screen The screen's name and logical size.
+ * @returns {boolean}
+ */
+function isRealScreen(screen) {
+  return !!screen && typeof screen.name === "string" && screen.name !== "" && screen.name !== "FALLBACK"
+    && Number(screen.width) > 0 && Number(screen.height) > 0
+}
+
+/**
+ * The monitor the card goes on, as an index into `screens` (the shell's screens, in its order),
+ * or -1 when there is none: the focused one, else the first real one; a placeholder screen
+ * (isRealScreen) is never picked, even when it has the focus. Used for a new card and for a
+ * card whose monitor is gone; a card whose monitor is still listed is not moved, so this is not
+ * asked.
+ *
+ * @param {ScreenInfo[]} screens The listed screens.
  * @param {?string} focusedName The focused monitor's name, or null when unknown.
  * @returns {number}
  */
-function pickScreen(names, focusedName) {
-  if (names.length === 0) return -1
-  if (focusedName !== null && names.indexOf(focusedName) >= 0) return names.indexOf(focusedName)
-  return 0
+function pickScreen(screens, focusedName) {
+  var first = -1
+  for (var i = 0; i < screens.length; i++) {
+    if (!isRealScreen(screens[i])) continue
+    if (focusedName !== null && screens[i].name === focusedName) return i
+    if (first < 0) first = i
+  }
+  return first
 }
 
 // ---------------------------------------------------------------- Themes
