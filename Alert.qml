@@ -11,7 +11,8 @@ import "Logic.js" as Logic
 
 /**
  * The alert overlay: a large card in the middle of the focused monitor, over a dimmed
- * screen. It stays until dismissed or until the meeting ends (or, for a card that says its
+ * screen; or, set aside, the same card on another monitor with no veil and without the
+ * keyboard. It stays until dismissed or until the meeting ends (or, for a card that says its
  * meeting was removed, declined or moved, until its countdown runs out): a corner toast is
  * exactly what gets missed. The decisions are in Logic.js; this file wires them to the window, the keys
  * and the state file.
@@ -49,6 +50,20 @@ Item {
       if (monitors[i].name === root.targetScreen.name) return monitors[i]
     return null
   }
+  // The card's monitor's name while Quickshell lists it, else "".
+  readonly property string targetName: Quickshell.screens.indexOf(root.targetScreen) >= 0 ? String(root.targetScreen.name) : ""
+  // Set aside on another monitor: no veil, no keyboard, only the card takes clicks (place()).
+  property bool aside: false
+  // The screen place() puts the card on at the next event loop; null = the focused one then.
+  property var pendingScreen: null
+  // The monitor a card set aside came from: Back returns there (the focused one if it is gone).
+  // Not simply the focused monitor: the focus follows the mouse, so clicking Back would focus the
+  // card's own monitor.
+  property var originScreen: null
+  // Whether Move has another real monitor to go to (Logic.nextScreen).
+  readonly property bool canMove: Logic.nextScreen(Quickshell.screens.map(root.screenInfo), root.targetName) >= 0
+  // Bring a card set aside back when its meeting starts (from the config, through the payload).
+  property bool returnWhenStarted: false
   // null = the theme's menu scrim; a number = that opacity over the theme background.
   property var dim: null
   property int leadSeconds: 60
@@ -130,6 +145,13 @@ Item {
     var raw = null
     try { raw = JSON.parse(payloadJson || "{}") } catch (e) { raw = null }
     var p = Logic.normalizePayload(raw)
+    // Before startMs and nowMs, which can turn the phase angry: onStartedChanged must already see
+    // this payload's key and closing countdown (an update that crosses the start with a closing
+    // notice must not bring a card set aside back).
+    var now = Date.now()
+    root.returnWhenStarted = p.returnWhenStarted
+    root.openedAtMs = now
+    root.closesAtMs = p.notice && p.notice.closeInSeconds > 0 ? now + p.notice.closeInSeconds * 1000 : 0
     root.title = p.title
     root.startMs = p.startMs
     root.endMs = p.endMs
@@ -146,13 +168,12 @@ Item {
     root.themes = p.themes
     root.notice = p.notice
 
-    root.targetScreen = root.focusedScreen()
-    root.nowMs = Date.now()
-    root.openedAtMs = root.nowMs
-    root.closesAtMs = p.notice && p.notice.closeInSeconds > 0 ? root.openedAtMs + p.notice.closeInSeconds * 1000 : 0
+    // A new card goes on the focused monitor as a normal card; an update keeps where it is.
+    var arriving = Logic.isNewCard(root.opened, p.notice)
+    if (arriving) root.place(root.focusedScreen(), false)
+    root.nowMs = now
     root.guardKeyMs = 0
     // A notice on an open card only updates its details: no new threshold, intro or jolt.
-    var arriving = Logic.isNewCard(root.opened, p.notice)
     // The threshold is latched on arrival, from the theme on screen; updates keep it.
     if (arriving) {
       root.tenseThresholdMs = Logic.tenseThresholdMs(root.tenseSeconds, root.fullTenseIntro,
@@ -162,12 +183,12 @@ Item {
     root.opened = true
     // An alert that opens late is already angry: it jolts on arrival too.
     if (arriving) sprite.maybeShake()
-    Qt.callLater(function() { keyCatcher.forceActiveFocus() })
+    Qt.callLater(function() { if (!root.aside) keyCatcher.forceActiveFocus() })
   }
 
-  /** A Quickshell screen as Logic reads it: its name and logical size. */
+  /** A Quickshell screen as Logic reads it: its name, position and logical size. */
   function screenInfo(s: var): var {
-    return { name: String(s.name || ""), width: Number(s.width), height: Number(s.height) }
+    return { name: String(s.name || ""), x: Number(s.x), y: Number(s.y), width: Number(s.width), height: Number(s.height) }
   }
 
   /**
@@ -183,19 +204,64 @@ Item {
 
   /**
    * Follows the monitors while the card is open: when its monitor is no longer listed or is a
-   * placeholder (Logic.isRealScreen), or it has none, it drops it, lets Quickshell close the old
-   * window, then takes the focused one. Showing the window takes the keyboard and restarts the
-   * guard (panel.onVisibleChanged).
+   * placeholder (Logic.isRealScreen), or it has none, it moves the card through place(): a card
+   * set aside comes back as with Back (the monitor it came from, else the focused one), any other
+   * card goes to the focused monitor. Showing the window takes the keyboard and restarts the guard
+   * (panel.onVisibleChanged). Any other change of monitors leaves the card where it is.
    */
   function followScreens(): void {
     if (!root.opened) return
     if (Quickshell.screens.indexOf(root.targetScreen) >= 0 && Logic.isRealScreen(root.screenInfo(root.targetScreen))) return
-    root.targetScreen = null
-    Qt.callLater(function() {
-      if (!root.opened || root.targetScreen !== null) return
-      root.targetScreen = root.focusedScreen()
-    })
+    if (root.aside) root.back()
+    else root.place(null, false)
   }
+
+  /**
+   * Puts the card on a monitor, set aside or not. Every change of monitor or of `aside` comes
+   * here: it drops the screen, so Quickshell closes the window, and sets it again at the next
+   * event loop (applyPlace), so the window comes back with the keyboard mode of its state and
+   * starts the input guard (panel.onVisibleChanged).
+   *
+   * @param screen The Quickshell screen, or null for the focused one at that moment.
+   * @param aside Whether the card is set aside there.
+   */
+  function place(screen: var, aside: bool): void {
+    root.aside = aside
+    root.pendingScreen = screen
+    root.targetScreen = null
+    // Qt.callLater runs a function once per event loop: the last place() wins.
+    Qt.callLater(root.applyPlace)
+  }
+
+  /** Second half of place(): the pending screen while it is still a real one, else the focused one. */
+  function applyPlace(): void {
+    if (!root.opened || root.targetScreen !== null) return
+    var s = root.pendingScreen
+    root.pendingScreen = null
+    root.targetScreen = s !== null && Quickshell.screens.indexOf(s) >= 0 && Logic.isRealScreen(root.screenInfo(s))
+                        ? s : root.focusedScreen()
+  }
+
+  /** Sets the card aside on the next real monitor (Logic.nextScreen); nothing with only one. */
+  function moveAside(): void {
+    var screens = Quickshell.screens
+    var i = Logic.nextScreen(screens.map(root.screenInfo), root.targetName)
+    if (i < 0) return
+    root.originScreen = root.targetScreen
+    root.place(screens[i], true)
+  }
+
+  /**
+   * Brings a card set aside back, as a normal card, to the monitor it was set aside from; place()
+   * takes the focused one instead when that monitor is gone.
+   */
+  function back(): void {
+    root.place(root.originScreen, false)
+  }
+
+  // A card set aside comes back when its meeting starts, if the config asks; never while it
+  // counts down to close (a closing notice keeps the old start).
+  onStartedChanged: if (root.started && root.opened && root.aside && root.returnWhenStarted && root.closesAtMs === 0) root.back()
 
   /** Hides the card. Called by the shell. */
   function close(): void {
@@ -296,7 +362,9 @@ Item {
     color: "transparent"
     WlrLayershell.namespace: "ominous-alert"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+    WlrLayershell.keyboardFocus: root.aside ? WlrKeyboardFocus.None : WlrKeyboardFocus.Exclusive
+    // Set aside, only the card takes clicks; the rest of the monitor works as usual.
+    mask: root.aside ? cardRegion : null
     exclusionMode: ExclusionMode.Ignore
     // Each time the card can be seen (opened, or moved to another monitor): take the keyboard and
     // ignore input for a moment, since it appears under someone who may be typing (keyCatcher
@@ -305,16 +373,23 @@ Item {
     // The guard starts at once, so no key already queued gets through before the focus is taken.
     onVisibleChanged: if (visible) {
       root.guardKeyMs = Date.now()
-      Qt.callLater(function() { if (panel.visible) keyCatcher.forceActiveFocus() })
+      Qt.callLater(function() { if (panel.visible && !root.aside) keyCatcher.forceActiveFocus() })
+    }
+
+    Region {
+      id: cardRegion
+      item: card
     }
 
     Rectangle {
       anchors.fill: parent
+      visible: !root.aside
       color: root.dim === null ? Commons.Color.menu.scrim : Util.alpha(Commons.Color.background, root.dim)
     }
 
     MouseArea {
       anchors.fill: parent
+      enabled: !root.aside
       onClicked: if (!root.guardedNow()) root.dismiss()
     }
 
@@ -353,6 +428,7 @@ Item {
           if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) root.activate()
           else if (event.key === Qt.Key_Escape) root.dismiss()
           else if (event.key === Qt.Key_M) root.toggleMode()
+          else if (event.key === Qt.Key_N) root.moveAside()
           else if (event.key === Qt.Key_Left || event.key === Qt.Key_Right
                    || event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab)
             root.selected = Logic.nextSelection(root.selected, root.url)
@@ -554,17 +630,34 @@ Item {
             mutedColor: root.mutedColor
             onActivated: if (!root.guardedNow()) root.dismiss()
           }
+
+          // Outside the Join/Dismiss cycle, like the mode switch: a click, or N for Move.
+          ActionButton {
+            visible: root.aside || root.canMove
+            label: root.aside ? "Back" : "Move"
+            current: false
+            accent: root.signalColor
+            cardColor: root.cardColor
+            textColor: root.textColor
+            mutedColor: root.mutedColor
+            onActivated: if (!root.guardedNow()) { if (root.aside) root.back(); else root.moveAside() }
+          }
         }
 
         Text {
           width: parent.width
           topPadding: Style.space(6)
           elide: Text.ElideRight
-          text: (root.url !== "" ? "← →  choose    " : "") + "Enter  confirm    Esc  dismiss    M  mode"
+          // Set aside, the card has no keyboard: a keyboard glyph (nf-md-keyboard, U+F030C, drawn
+          // by the Nerd Font like the shell's own icons) and the phase color say so.
+          text: root.aside ? "\udb80\udf0c  Keyboard free"
+                : (root.url !== "" ? "← →  choose    " : "") + "Enter  confirm    Esc  dismiss    M  mode"
+                  + (root.canMove ? "    N  next" : "")
           textFormat: Text.PlainText
-          color: root.mutedColor
+          color: root.aside ? root.signalColor : root.mutedColor
           font.family: Style.font.family
-          font.pixelSize: Style.font.caption
+          // Larger while aside, so the eye does not skip it.
+          font.pixelSize: root.aside ? Style.font.body : Style.font.caption
         }
       }
     }

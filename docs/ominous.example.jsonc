@@ -61,6 +61,9 @@
   // Opacity of the veil behind the card, 0-1; null = the theme's own.
   "dim": null,
 
+  // true = a card set aside on another monitor comes back when the meeting starts.
+  "returnWhenStarted": false,
+
   // Mode until you switch on the card (M): professional or playful.
   "mode": "professional",
 

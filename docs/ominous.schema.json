@@ -98,6 +98,11 @@
       "default": null,
       "description": "Opacity of the veil behind the card, 0-1; null = the theme's own."
     },
+    "returnWhenStarted": {
+      "type": "boolean",
+      "default": false,
+      "description": "true = a card set aside on another monitor comes back when the meeting starts."
+    },
     "mode": {
       "enum": [
         "professional",

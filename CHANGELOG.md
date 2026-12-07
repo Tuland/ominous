@@ -14,8 +14,15 @@ All notable changes to Ominous are listed here. The format follows
 - `fullTenseIntro` (default `false`): tense starts earlier, inside the time the card is already
   open, so a playful character's tense intro (the close-up) plays whole. See
   [tense timing](docs/configuration.md#tense-timing).
+- With two or more monitors, **Move** (or `N`) sets the card aside on the next monitor: no veil
+  and no keyboard, so you keep working and still see the countdown; only the card takes clicks.
+  **Back** brings it to the monitor it came from. See
+  [set the card aside](docs/usage.md#set-the-card-aside).
+- `returnWhenStarted` (default `false`): a card set aside comes back when its meeting starts.
 
 ### Changed
+- A change to the meeting in your calendar updates the open card where it is, instead of moving
+  it to the focused monitor.
 - The tense intro plays whole or not at all: when tense has less time than the intro (a short
   `tenseSeconds`, or a card that opens late), the character starts in the loop instead of a
   cut-off close-up. With the shipped characters, `tenseSeconds` 3 to 7 shows the loop only.

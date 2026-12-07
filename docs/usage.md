@@ -55,6 +55,27 @@ Which meetings alert:
   an alert you have not read. A key pressed in that second starts it again: while you keep
   typing, the card waits, and it takes keys once you pause for a second.
 
+## Set the card aside
+
+With two or more monitors the card has a **Move** button, and `N` does the same: the card goes
+to the next monitor, left to right (then top to bottom), back to the first after the last. There
+it is set aside, so you can keep working and still see the countdown:
+
+- no veil and no keyboard: keys go to your windows, and a click next to the card reaches the
+  window under it. The card shows a keyboard sign and "Keyboard free" in place of the key hints;
+- **Join**, **Dismiss** and **Back** take clicks, after the same one-second guard. `Esc` does
+  not reach the card: a countdown to close ("Removed from your calendar - closing in N s") ends
+  with a click on Dismiss or at zero;
+- **Back** brings the card to the monitor it came from as a normal card: veil, keyboard and the
+  one-second guard (to the focused monitor, or the first one, if that one is unplugged meanwhile). It also shows on
+  the last monitor left when the others are unplugged;
+- when the meeting starts the card stays aside and turns angry, unless
+  [`returnWhenStarted`](configuration.md) is `true`: then it comes back as with Back (not while
+  it counts down to close).
+
+A change to the meeting in your calendar updates the card where it is, aside or not; only a new
+alert opens on the focused monitor.
+
 ## Commands
 
 ```bash
@@ -85,4 +106,6 @@ if its alert window is still open. `status` shows the seconds left as `holdSecon
 - A suspended laptop is not woken.
 - When the monitor showing the card is unplugged, the card moves to the focused monitor (or the
   first one) and stays there when the monitor is plugged back in, even if your workspaces go
-  back to it. Keys are ignored for a second after it moves.
+  back to it. Keys are ignored for a second after it moves. A card set aside whose monitor
+  is unplugged comes back as with Back: to the monitor it came from (else the focused one), as a
+  normal card.

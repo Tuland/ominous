@@ -119,6 +119,38 @@ describe("the card's monitor", () => {
     assert.equal(L.pickScreen([scr("HDMI-A-1"), scr("DP-4")], "DP-4"), 1)         // real connector names
   })
 
+  test("nextScreen: left to right, then top to bottom, wrapping", () => {
+    const at = (name, x, y = 0, width = 1920, height = 1080) => ({ name, x, y, width, height })
+    assert.equal(L.nextScreen([at("eDP-1", 0)], "eDP-1"), -1)                          // one monitor
+    assert.equal(L.nextScreen([], null), -1)
+    const two = [at("HDMI-A-1", 1920), at("eDP-1", 0)]
+    assert.equal(L.nextScreen(two, "HDMI-A-1"), 1)
+    assert.equal(L.nextScreen(two, "eDP-1"), 0)
+    const row = [at("R", 3840), at("L", 0), at("M", 1920)]
+    assert.equal(L.nextScreen(row, "L"), 2)
+    assert.equal(L.nextScreen(row, "M"), 0)
+    assert.equal(L.nextScreen(row, "R"), 1)                                             // wraps to the left one
+    const four = [at("D", 5760), at("C", 3840), at("B", 1920), at("A", 0)]
+    assert.equal(L.nextScreen(four, "C"), 0)
+    assert.equal(L.nextScreen(four, "D"), 3)
+    assert.equal(L.nextScreen([at("L", -1920), at("eDP-1", 0)], "eDP-1"), 0)           // negative x
+    const negative = [at("A", 0), at("Z", -1920), at("M", 1920)]                        // Z first, though named last
+    assert.equal(L.nextScreen(negative, "DP-9"), 1)
+    assert.equal(L.nextScreen(negative, "Z"), 0)
+    const stacked = [at("LOW", 0, 1080), at("UP", 0, 0)]                                // equal x
+    assert.equal(L.nextScreen(stacked, "UP"), 0)
+    assert.equal(L.nextScreen(stacked, "LOW"), 1)
+    assert.equal(L.nextScreen([at("B", 0), at("A", 0)], "A"), 0)                        // same place: by name
+    const withPlaceholder = [at("FALLBACK", 0), at("eDP-1", 0), at("DP-4", 1920)]
+    assert.equal(L.nextScreen(withPlaceholder, "DP-4"), 1)                              // placeholder skipped
+    assert.equal(L.nextScreen(withPlaceholder, "eDP-1"), 2)
+    assert.equal(L.nextScreen(withPlaceholder, "FALLBACK"), 1)                          // current is a placeholder
+    assert.equal(L.nextScreen([at("FALLBACK", 0), at("eDP-1", 0)], "eDP-1"), -1)        // one real monitor
+    assert.equal(L.nextScreen(row, "DP-9"), 1)                                          // unknown: the first in order
+    assert.equal(L.nextScreen(row, null), 1)
+    assert.equal(L.nextScreen([{ name: "B", width: 1, height: 1 }, at("A", 0)], "A"), 0) // no position counts as 0
+  })
+
   test("isRealScreen", () => {
     assert.equal(L.isRealScreen(scr("eDP-1")), true)
     assert.equal(L.isRealScreen(scr("FALLBACK")), false)

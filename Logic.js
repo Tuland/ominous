@@ -9,7 +9,7 @@
 //   Agenda ................... isAlertable, isConfirmed, eventKey, nextDue, isDueNow, claimDue, pruneFired, statusSnapshot, utf8Over, readAgenda
 //   The open card ............ validEventId, shownFor, changedFields, closingFollow, calendarFollow, followShown, closingUntil, holdsAlerts, holdCommand, holdLeft
 //   Timing on the card ....... phase, tenseIntroMs, tenseThresholdMs, tenseWindowMs, tenseStartFrame, latchedTenseThresholdMs, isNewCard, progress, countdown, countdownSample, unusedDescent, isOver, shouldClose, clockLabel, noticeText
-//   Card input ............... isGuarded, initialSelection, nextSelection, activation, isRealScreen, pickScreen
+//   Card input ............... isGuarded, initialSelection, nextSelection, activation, isRealScreen, pickScreen, nextScreen
 //   Themes ................... normalizeSprite, normalizeTheme, pickTheme, frameAt, nextFrame, joltOnEnter, joltOnStep, sameArt, spriteTop
 //   Theme commands ........... themeCatalog, formatThemeList, themeCommand
 //   Payloads ................. eventPayload, look, normalizeNotice, normalizePayload, previewPayload
@@ -70,6 +70,9 @@ var CONFIG_FIELDS = [
   { key: "dim", default: null,
     description: "Opacity of the veil behind the card, 0-1; null = the theme's own.",
     schema: { type: ["number", "null"], minimum: 0, maximum: 1 } },
+  { key: "returnWhenStarted", default: false,
+    description: "true = a card set aside on another monitor comes back when the meeting starts.",
+    schema: { type: "boolean" } },
   { key: "mode", default: "professional",
     description: "Mode until you switch on the card (M): professional or playful.",
     schema: { enum: ["professional", "playful"] } },
@@ -174,13 +177,16 @@ var THEME_USAGE = 'usage: theme "<name> [professional|playful]" or theme "reset 
  * @property {number} tenseSeconds  How long before the start the card turns tense.
  * @property {boolean} fullTenseIntro  Turn tense earlier, inside the open card, so the tense
  *     intro plays whole.
+ * @property {boolean} returnWhenStarted  Bring a card set aside back when the meeting starts.
  * @property {string} mode  "professional" or "playful".
  * @property {{professional: string, playful: string}} themes  Theme name per mode.
  * @property {boolean} onlyWithLink  Alert only for meetings with an https join link.
  * @property {string[]} joinHosts  Lowercase hosts whose links are recognized, subdomains included.
  *
- * @typedef {Object} ScreenInfo  A screen the shell lists: its name and logical size.
+ * @typedef {Object} ScreenInfo  A screen the shell lists: its name, position and logical size.
  * @property {string} name The connector name, e.g. "eDP-1", or "FALLBACK" for the placeholder.
+ * @property {number} [x] Left edge in the compositor's layout; may be negative.
+ * @property {number} [y] Top edge in the compositor's layout; may be negative.
  * @property {number} width Logical width.
  * @property {number} height Logical height.
  *
@@ -228,6 +234,7 @@ var THEME_USAGE = 'usage: theme "<name> [professional|playful]" or theme "reset 
  * @property {number} leadSeconds
  * @property {number} tenseSeconds
  * @property {boolean} fullTenseIntro
+ * @property {boolean} returnWhenStarted  Bring the card back when set aside and the meeting starts.
  * @property {string} mode
  * @property {{professional: Theme, playful: Theme}} themes
  * @property {string[]} joinHosts  The recognized join hosts.
@@ -495,7 +502,8 @@ function checkConfig(raw) {
   /** @type {Config} */
   var cfg = {
     calendars: DEFAULTS.calendars.slice(), leadSeconds: DEFAULTS.leadSeconds, dim: DEFAULTS.dim,
-    tenseSeconds: DEFAULTS.tenseSeconds, fullTenseIntro: DEFAULTS.fullTenseIntro, mode: DEFAULTS.mode,
+    tenseSeconds: DEFAULTS.tenseSeconds, fullTenseIntro: DEFAULTS.fullTenseIntro,
+    returnWhenStarted: DEFAULTS.returnWhenStarted, mode: DEFAULTS.mode,
     themes: { professional: DEFAULTS.themes.professional, playful: DEFAULTS.themes.playful },
     onlyWithLink: DEFAULTS.onlyWithLink, joinHosts: DEFAULTS.joinHosts.slice()
   }
@@ -532,6 +540,8 @@ function checkConfig(raw) {
   else if (has("tenseSeconds")) ignore("tenseSeconds", raw.tenseSeconds)
   if (typeof raw.fullTenseIntro === "boolean") cfg.fullTenseIntro = raw.fullTenseIntro
   else if (has("fullTenseIntro")) ignore("fullTenseIntro", raw.fullTenseIntro)
+  if (typeof raw.returnWhenStarted === "boolean") cfg.returnWhenStarted = raw.returnWhenStarted
+  else if (has("returnWhenStarted")) ignore("returnWhenStarted", raw.returnWhenStarted)
   if (MODES.indexOf(raw.mode) >= 0) cfg.mode = raw.mode
   else if (has("mode")) ignore("mode", raw.mode)
   if (has("themes")) {
@@ -1455,6 +1465,31 @@ function pickScreen(screens, focusedName) {
   return first
 }
 
+/**
+ * The monitor a card set aside goes to, as an index into `screens`, or -1 when fewer than two
+ * real monitors are listed: the next real one after `currentName`, ordered by left edge, then
+ * top edge, then name, wrapping after the last. When `currentName` is not a real listed monitor,
+ * the first in that order. Placeholder screens (isRealScreen) are never picked.
+ *
+ * @param {ScreenInfo[]} screens The listed screens.
+ * @param {?string} currentName The name of the card's monitor, or null.
+ * @returns {number}
+ */
+function nextScreen(screens, currentName) {
+  var real = []
+  for (var i = 0; i < screens.length; i++) if (isRealScreen(screens[i])) real.push(i)
+  if (real.length < 2) return -1
+  // A missing or non-numeric position counts as 0 (`Number(undefined) || 0`).
+  real.sort(function(a, b) {
+    var sa = screens[a], sb = screens[b]
+    return (Number(sa.x) || 0) - (Number(sb.x) || 0) || (Number(sa.y) || 0) - (Number(sb.y) || 0)
+      || (sa.name < sb.name ? -1 : sa.name > sb.name ? 1 : 0)
+  })
+  for (var k = 0; k < real.length; k++)
+    if (screens[real[k]].name === currentName) return real[(k + 1) % real.length]
+  return real[0]
+}
+
 // ---------------------------------------------------------------- Themes
 
 /**
@@ -1775,7 +1810,8 @@ function eventPayload(ev) {
  */
 function look(cfg, mode, themes) {
   return { dim: cfg.dim, leadSeconds: cfg.leadSeconds, tenseSeconds: cfg.tenseSeconds,
-           fullTenseIntro: cfg.fullTenseIntro, mode: mode, themes: themes, joinHosts: cfg.joinHosts }
+           fullTenseIntro: cfg.fullTenseIntro, returnWhenStarted: cfg.returnWhenStarted, mode: mode,
+           themes: themes, joinHosts: cfg.joinHosts }
 }
 
 /**
@@ -1823,6 +1859,7 @@ function normalizePayload(p) {
     leadSeconds: isFinite(lead) && lead >= 0 && lead <= 3600 ? lead : DEFAULTS.leadSeconds,
     tenseSeconds: isFinite(tense) && tense >= 0 && tense <= 3600 ? tense : DEFAULTS.tenseSeconds,
     fullTenseIntro: p.fullTenseIntro === true,
+    returnWhenStarted: p.returnWhenStarted === true,
     mode: p.mode === "playful" ? "playful" : "professional",
     joinHosts: Array.isArray(p.joinHosts) ? hostList(p.joinHosts) : DEFAULTS.joinHosts.slice(),
     notice: normalizeNotice(p.notice),

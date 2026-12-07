@@ -31,6 +31,14 @@ describe("config", () => {
       assert.equal(L.normalizeConfig({ fullTenseIntro: bad }).fullTenseIntro, false, JSON.stringify(bad))
   })
 
+  test("returnWhenStarted: default false, only a boolean", () => {
+    assert.equal(L.normalizeConfig(null).returnWhenStarted, false)
+    assert.equal(L.normalizeConfig({ returnWhenStarted: true }).returnWhenStarted, true)
+    assert.equal(L.normalizeConfig({ returnWhenStarted: false }).returnWhenStarted, false)
+    for (const bad of ["yes", 1, "true", null, []])
+      assert.equal(L.normalizeConfig({ returnWhenStarted: bad }).returnWhenStarted, false, JSON.stringify(bad))
+  })
+
   test("mode", () => {
     assert.equal(L.normalizeConfig(null).mode, "professional")
     assert.equal(L.normalizeConfig({ mode: "playful" }).mode, "playful")
@@ -182,7 +190,7 @@ describe("the printed config", () => {
   })
 
   test("reads back to the same config, comments and all", () => {
-    for (const raw of [null, { leadSeconds: 90, dim: 0.5, mode: "playful", onlyWithLink: true,
+    for (const raw of [null, { leadSeconds: 90, dim: 0.5, mode: "playful", onlyWithLink: true, returnWhenStarted: true,
                               calendars: ["a", "b"], themes: { playful: "shiba" } },
                               { joinHosts: [] }, { joinHosts: ["meet.acme.example", "zoom.us"] }]) {
       const cfg = L.normalizeConfig(raw)
@@ -360,6 +368,7 @@ describe("values the config ignores", () => {
     assert.deepEqual(ignoredOf({ onlyWithLink: "true" }), ['onlyWithLink: "true"'])
     assert.deepEqual(ignoredOf({ fullTenseIntro: "yes" }), ['fullTenseIntro: "yes"'])
     assert.deepEqual(ignoredOf({ fullTenseIntro: 1 }), ["fullTenseIntro: 1"])
+    assert.deepEqual(ignoredOf({ returnWhenStarted: "yes" }), ['returnWhenStarted: "yes"'])
     assert.deepEqual(ignoredOf({ calendars: "work" }), ['calendars: "work"'])
     assert.deepEqual(ignoredOf({ themes: "shiba" }), ['themes: "shiba"'])
     assert.deepEqual(ignoredOf({ themes: { playful: "../x", professional: "classic" } }), ['themes.playful: "../x"'])
