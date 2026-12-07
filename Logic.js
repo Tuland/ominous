@@ -152,7 +152,7 @@ var NOTICE_KINDS = ["changed", "moved", "removed", "declined"]
 var WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
 var MAX_SPRITE = 40
-// Frames per phase: the shipped themes use 3; a theme travels in every alert's payload.
+// Frames per phase: the shipped themes use up to 34; a theme travels in every alert's payload.
 var MAX_FRAMES = 64
 var DEFAULT_FRAME_MS = 500
 

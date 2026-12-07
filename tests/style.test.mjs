@@ -106,6 +106,28 @@ describe("scripts", () => {
   }
 })
 
+describe("Node tools", () => {
+  // Declarations that need a JSDoc block: `function name(`, `export function name(` and
+  // `export const name = (...) =>`, at the start of a line or indented.
+  const declaration = /^\s*(?:export\s+)?(?:async\s+)?function\s+(\w+)\(|^\s*export\s+const\s+(\w+)\s*=\s*(?:async\s*)?\(/
+  for (const file of list("tools", ".mjs")) {
+    const lines = read(file).split("\n")
+
+    test(file + " has a header comment", () => {
+      const first = /^#!/.test(lines[0]) ? 1 : 0
+      assert.match(lines[first] || "", /^\/\//, file + " has no // comment at the top (after the #! line)")
+    })
+
+    test(file + " documents every function", () => {
+      const found = lines.map((l, i) => [i, declaration.exec(l)]).filter(([, m]) => m)
+      assert.ok(found.length > 0, file + ": found its functions")
+      for (const [i, m] of found) {
+        assert.ok(blockAbove(lines, i) !== "", file + ": " + (m[1] || m[2]) + " has no /** */ block directly above")
+      }
+    })
+  }
+})
+
 describe("Python", () => {
   for (const file of list("tools", ".py")) {
     test(file + " has a docstring on the module and every function", () => {

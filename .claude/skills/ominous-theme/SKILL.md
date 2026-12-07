@@ -200,7 +200,9 @@ standards above bind.
 
 1. **Draw.** Every character comes from its grids in `tools/art/<theme>/<phase>.txt` (see
    above), with its palette and an entry in `THEMES` in `tools/draw-themes.py`. Then run
-   `tools/draw-themes.py --show` and read every frame as text.
+   `tools/draw-themes.py --show` and read every frame as text. To inspect frames (a crop, what
+   changed between frames or since a commit, where a color sits), use `tools/grid-inspect.mjs`
+   (read only): see [inspect.md](inspect.md).
 2. **Look at it rendered**, one phase at a time:
    `tools/shoot-card.sh <theme> playful <relaxed|tense|angry> <scratchpad>/<theme>-<phase>.png`
    and read the image. To see the animation, take a few shots 0.25 s apart. `shoot-card.sh`
