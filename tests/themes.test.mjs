@@ -211,7 +211,7 @@ describe("theme choice", () => {
 
 describe("theme commands", () => {
   const shippedFiles = ["boss.json", "classic.json", "marine.json", "shiba.json"]
-  const cfgD = L.normalizeConfig(null)
+  const cfgD = L.normalizeConfig(null, 1)
   const names = (cat) => [...cat].map((t) => t.name)   // copied out of the vm realm for deepEqual
 
   test("catalog: shipped and user themes, a user file overrides, odd files are skipped", () => {
@@ -247,7 +247,7 @@ describe("theme commands", () => {
   })
 
   test("the saved choice wins over ominous.json, per mode", () => {
-    const cfgS = L.normalizeConfig({ themes: { playful: "marine", professional: "classic" } })
+    const cfgS = L.normalizeConfig({ themes: { playful: "marine", professional: "classic" } }, 1)
     const r = L.resolveThemes('{"playful":"shiba"}', cfgS)
     assert.equal(r.playful, "shiba")
     assert.equal(r.professional, "classic")
@@ -274,7 +274,7 @@ describe("theme commands", () => {
   test("unknown or invalid names are refused, with the list", () => {
     for (const bad of ["poodle", "../classic", "Shiba", "classic.json"]) {
       const r = L.themeCommand(bad, { playful: "shiba" }, avail, "playful")
-      assert.match(r.error, /^no theme ".*"; available: boss, classic, marine, shiba$/, bad)
+      assert.match(r.error, /^no theme ".*"; available: boss, classic, marine, shiba; strategies \(playful\): shuffle, daily$/, bad)
       assert.equal(r.overrides, undefined)
     }
   })
@@ -724,5 +724,25 @@ describe("storyboards", () => {
     const slow = theme("marine")
     slow.phases.angry.frameMs = 300
     assert.ok(brokenStandards(storyboardMeasures(board("marine"), slow), schema.standards).some((e) => e.startsWith("angry.frameMs")))
+  })
+})
+
+describe("fallback themes", () => {
+  test("are shipped themes, fixed whatever the epoch's defaults", () => {
+    const shipped = readdirSync(new URL("../themes/", import.meta.url))
+    for (const m of ["professional", "playful"]) assert.ok(shipped.includes(L.FALLBACK_THEMES[m] + ".json"), m)
+    assert.equal(L.FALLBACK_THEMES.playful, "marine")
+    // The latest playful default is a strategy: never a file to fall back on.
+    assert.ok(!shipped.includes(L.DEFAULTS.themes.playful + ".json"))
+  })
+
+  test("an unknown playful theme at the latest epoch falls back to marine, not to an empty theme", () => {
+    const slot = readFileSync(new URL("../components/ThemeSlot.qml", import.meta.url), "utf8")
+    assert.match(slot, /fallbackName: Logic\.FALLBACK_THEMES\[slot\.mode\]/)
+    assert.doesNotMatch(slot, /Logic\.DEFAULTS/)
+    const marine = L.normalizeTheme(JSON.parse(readFileSync(new URL("../themes/marine.json", import.meta.url), "utf8")))
+    const r = L.pickTheme("gone", { status: "missing", theme: null }, { status: "missing", theme: null }, { status: "ok", theme: marine })
+    assert.equal(r.theme, marine)
+    assert.match(r.error, /theme "gone" not found/)
   })
 })

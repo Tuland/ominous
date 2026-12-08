@@ -65,8 +65,8 @@
   "returnWhenStarted": false,
 
   // Mode until you switch on the card (M): professional or playful.
-  "mode": "professional",
+  "mode": "playful",
 
-  // Theme of each mode (see `omarchy-shell ominous themes`).
-  "themes": { "professional": "classic", "playful": "marine" }
+  // Theme of each mode (see `omarchy-shell ominous themes`); playful may name a strategy: shuffle or daily.
+  "themes": { "professional": "classic", "playful": "shuffle" }
 }

@@ -17,7 +17,7 @@ Item {
   property string userDir: ""
   property string shippedDir: ""
 
-  readonly property string fallbackName: Logic.DEFAULTS.themes[slot.mode] || ""
+  readonly property string fallbackName: Logic.FALLBACK_THEMES[slot.mode] || ""
   readonly property var picked: Logic.pickTheme(slot.name,
     { status: userFile.status, theme: userFile.theme },
     { status: shippedFile.status, theme: shippedFile.theme },
@@ -25,8 +25,9 @@ Item {
   // While nothing has loaded yet, plain defaults rather than nothing.
   readonly property var theme: slot.picked.theme || Logic.normalizeTheme({})
 
-  // Empty until the service has tried to create the user's folder, so the file is watched from the start.
-  ThemeFile { id: userFile; path: slot.userDir ? slot.userDir + "/" + slot.name + ".json" : "" }
-  ThemeFile { id: shippedFile; path: slot.shippedDir + "/" + slot.name + ".json" }
+  // Empty until the service has tried to create the user's folder, so the file is watched from the start;
+  // empty too while the slot has no name yet (the service not ready), never "<dir>/.json".
+  ThemeFile { id: userFile; path: slot.userDir && slot.name ? slot.userDir + "/" + slot.name + ".json" : "" }
+  ThemeFile { id: shippedFile; path: slot.name ? slot.shippedDir + "/" + slot.name + ".json" : "" }
   ThemeFile { id: defaultFile; path: slot.shippedDir + "/" + slot.fallbackName + ".json" }
 }

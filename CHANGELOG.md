@@ -19,8 +19,18 @@ All notable changes to Ominous are listed here. The format follows
   **Back** brings it to the monitor it came from. See
   [set the card aside](docs/usage.md#set-the-card-aside).
 - `returnWhenStarted` (default `false`): a card set aside comes back when its meeting starts.
+- Random characters: `themes.playful` may name a strategy, `shuffle` (every character once per
+  round) or `daily` (one character a day), that picks the playful character of each card from
+  every theme on disk but the professional one. `next` shows who comes, `pin "<theme>"` picks the
+  next one, `exclude` / `include` / `excluded` manage the pool. See
+  [random characters](docs/themes.md#random-characters).
+- Defaults are versioned: a new default never changes the card of an existing install.
+  `omarchy-shell ominous defaults` shows what the newer defaults would change for you, and
+  `adopt "latest"` takes them. See [defaults across versions](docs/configuration.md#defaults-across-versions).
 
 ### Changed
+- New installs open the card in playful mode with `shuffle`. Existing installs keep professional
+  mode and `marine`; run `omarchy-shell ominous defaults`, then `adopt "latest"`, to switch.
 - A change to the meeting in your calendar updates the open card where it is, instead of moving
   it to the focused monitor.
 - The tense intro plays whole or not at all: when tense has less time than the intro (a short

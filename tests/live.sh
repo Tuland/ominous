@@ -7,9 +7,9 @@
 #                the card holds the keyboard meanwhile), so it is run before a release
 #     --keys     also inject keystrokes with wtype (M toggles the mode); opt-in because
 #                it types into whatever has the keyboard if the card is not up yet
-# The card flashes on screen and grabs the keyboard several times. Your state file
-# and any user theme named marine are restored on exit, and ominous.json is only
-# read (its checksum is compared at the end).
+# The card flashes on screen and grabs the keyboard several times. Your state files
+# (state.json, themes.json, service.json) and any user theme named marine are restored on exit,
+# and ominous.json is only read (its checksum is compared at the end).
 # Prints PASS/FAIL per check (a failure with its reason: the command's last stderr line that
 # reads like an error, else its last non-blank one) and a final `live: N passed, M failed` line; exits 1 on any failure.
 
@@ -26,6 +26,7 @@ CONFIG=$HOME/.config/omarchy/ominous.json
 STATE_DIR=$HOME/.local/state/ominous
 STATE=$STATE_DIR/state.json
 THEME_CHOICE=$STATE_DIR/themes.json
+SERVICE=$STATE_DIR/service.json
 THEMES=$HOME/.config/omarchy/ominous/themes
 ID=io.github.tuland.ominous
 
@@ -69,8 +70,8 @@ overlay_open() {
 overlay_closed() { ! overlay_open; }
 
 # The user files the checks change, and their names inside the backup folder.
-USER_FILES=("$STATE" "$THEME_CHOICE" "$THEMES/marine.json")
-BACKUP_NAMES=(state.json themes.json marine.json)
+USER_FILES=("$STATE" "$THEME_CHOICE" "$SERVICE" "$THEMES/marine.json")
+BACKUP_NAMES=(state.json themes.json service.json marine.json)
 BK=$(mktemp -d) || exit 1
 #######################################
 # Copies one user file into the backup folder, if it exists. A failed copy, or a symlink
@@ -244,6 +245,58 @@ check "themes shows a user file overriding a shipped one" lists_user_override
 check "theme shiba makes the dog the playful theme, saved in themes.json" theme_to_shiba
 check "theme poodle is refused and changes nothing" unknown_refused
 check "theme reset goes back to ominous.json" reset_to_config
+
+# ---- characters (the pin, the exclusions and the strategy's state are in service.json, put back
+# on exit; the checks expect the shipped themes only: boss, marine and shiba in the pool)
+status_rotation_shape() {
+  jsonget "isinstance(d['defaults']['epoch'], int) and d['defaults']['latest'] >= 2 and d['defaults']['known'] is True and 'strategy' in d and 'next' in d and isinstance(d['excluded'], list) and 'cardCharacter' in d" | grep -qx True
+}
+check "status reports the defaults, the strategy, the next and excluded characters, and the card's" status_rotation_shape
+pin_refused_when_fixed() {
+  [[ $(omarchy-shell ominous theme marine) == "playful theme: marine"* ]] || return 1
+  [[ $(omarchy-shell ominous pin "shiba") == "no strategy in use"* ]]
+}
+check "pin is refused while playful has a fixed theme" pin_refused_when_fixed
+# Opens a card with the command in "$@"; fails while the service answers anything but ok.
+card_opens() { [[ $(omarchy-shell ominous "$@") == ok ]]; }
+# Pins shiba, opens a card with the command in "$@" ("test" or "preview" and its phase), and checks
+# the card carried shiba and that it is still next.
+card_keeps_pin() {
+  [[ $(omarchy-shell ominous theme shuffle) == "playful theme: shuffle"* ]] || return 1
+  [[ $(omarchy-shell ominous pin "shiba") == "next: shiba"* ]] || return 1
+  # The pinned character's file may still be loading: the card waits for it ("not ready yet").
+  wait_for 25 card_opens "$@" && wait_for 15 overlay_open || return 1
+  local card; card=$(jsonget "d['cardCharacter']")
+  hide; wait_for 15 overlay_closed
+  [[ $card == shiba ]] || { echo "the card carried $card" >&2; return 1; }
+  [[ $(omarchy-shell ominous next) == "next: shiba"* ]]
+}
+check "pin shiba, then test: the card carries shiba and it is still next" card_keeps_pin test
+check "pin shiba, then preview: the card carries shiba and it is still next" card_keeps_pin preview "relaxed playful"
+exclude_round_trip() {
+  [[ $(omarchy-shell ominous exclude "boss") == "boss excluded"* ]] || return 1
+  [[ $(omarchy-shell ominous excluded) == "excluded: boss;"* ]] || return 1
+  [[ $(jsonget "d['excluded']") == "['boss']" ]] || return 1
+  [[ $(omarchy-shell ominous include "boss") == "boss back in the pool"* ]] || return 1
+  [[ $(omarchy-shell ominous excluded) == "excluded: none;"* ]]
+}
+check "exclude boss, excluded lists it, include boss puts it back" exclude_round_trip
+exclude_too_few() {
+  omarchy-shell ominous exclude "boss" >/dev/null
+  [[ $(omarchy-shell ominous exclude "shiba") == *"fewer than two"* ]] && [[ $(jsonget "d['excluded']") == "['boss']" ]]; local r=$?
+  omarchy-shell ominous include "boss" >/dev/null; return $r
+}
+check "an exclusion that would leave one character is refused" exclude_too_few
+defaults_change_nothing() {
+  local before after out
+  before=$(md5sum "$SERVICE" | cut -d' ' -f1)
+  out=$(omarchy-shell ominous defaults)
+  [[ $(omarchy-shell ominous adopt "99") == "unknown defaults"* ]] || return 1
+  settle; after=$(md5sum "$SERVICE" | cut -d' ' -f1)
+  [[ $out == "your defaults: epoch "* && $before == "$after" ]]
+}
+check "defaults prints, and it and a refused adopt change nothing" defaults_change_nothing
+omarchy-shell ominous theme reset >/dev/null; settle
 
 # ---- preview
 usage_on_bad_phase() { [[ $(omarchy-shell ominous preview "bogus") == usage:* ]]; }

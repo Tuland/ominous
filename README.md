@@ -44,7 +44,7 @@ folder. Delete these too if you are done with it:
 ```bash
 rm -f  ~/.config/omarchy/ominous.json   # your config, if you wrote one
 rm -rf ~/.config/omarchy/ominous        # your own themes (Ominous creates the folder, empty)
-rm -rf ~/.local/state/ominous           # the remembered mode and theme choice
+rm -rf ~/.local/state/ominous           # the remembered mode, theme choice and defaults (a reinstall then starts with the latest defaults)
 ```
 
 ## Documentation

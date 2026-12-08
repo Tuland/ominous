@@ -564,6 +564,6 @@ describe("test and preview cards are not followed", () => {
 
   // With nothing remembered, a refresh keeps the card on screen (Logic.followShown).
   test("test and preview forget the agenda card after a successful summon", () => {
-    for (const name of ["test", "preview"]) assert.match(body(service, name), /^\s*if \(ok\) root\.shown = null$/m, name)
+    for (const name of ["test", "preview"]) assert.match(body(service, name), /^\s*if \(ok\) \{\n\s*root\.shown = null$/m, name)
   })
 })

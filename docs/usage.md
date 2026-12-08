@@ -85,7 +85,14 @@ omarchy-shell shell hide io.github.tuland.ominous        # close the card from a
 omarchy-shell ominous status                   # JSON: config, mode, themes, counts, next start, errors
 omarchy-shell ominous config                   # your complete config with comments, defaults filled in; writes nothing; see configuration.md
 omarchy-shell ominous themes                   # the themes and which mode uses each; see themes.md
-omarchy-shell ominous theme shiba              # choose a theme; see themes.md
+omarchy-shell ominous theme shiba              # choose a theme, or a strategy (shuffle, daily); see themes.md
+omarchy-shell ominous next                     # the character the next card will show; see themes.md
+omarchy-shell ominous pin "boss"               # show this character on the next real card
+omarchy-shell ominous excluded                 # the characters kept out of the pool, and the pool
+omarchy-shell ominous exclude "boss"           # keep a character out of the pool (two stay in)
+omarchy-shell ominous include "boss"           # put it back
+omarchy-shell ominous defaults                 # what newer defaults would change for you; see configuration.md
+omarchy-shell ominous adopt "latest"           # take them ("1" goes back)
 omarchy-shell ominous hold 30                  # hold real alerts for 30 s (at most 60), for screenshots; hold 0 ends it
 ```
 
@@ -95,6 +102,8 @@ the current one and saves nothing; a long title is a quick way to check that tex
 `hold` is for development: while it lasts no alert opens and an open card is not updated, and
 it ends by itself (a shell restart ends it too). A meeting due meanwhile alerts right after,
 if its alert window is still open. `status` shows the seconds left as `holdSeconds`.
+
+`test` and `preview` show the next playful character without using it up.
 
 `status` never prints meeting titles.
 

@@ -108,7 +108,7 @@
         "professional",
         "playful"
       ],
-      "default": "professional",
+      "default": "playful",
       "description": "Mode until you switch on the card (M): professional or playful."
     },
     "themes": {
@@ -126,9 +126,9 @@
       "additionalProperties": false,
       "default": {
         "professional": "classic",
-        "playful": "marine"
+        "playful": "shuffle"
       },
-      "description": "Theme of each mode (see `omarchy-shell ominous themes`)."
+      "description": "Theme of each mode (see `omarchy-shell ominous themes`); playful may name a strategy: shuffle or daily."
     }
   },
   "additionalProperties": true

@@ -40,20 +40,86 @@ describe("config", () => {
   })
 
   test("mode", () => {
-    assert.equal(L.normalizeConfig(null).mode, "professional")
-    assert.equal(L.normalizeConfig({ mode: "playful" }).mode, "playful")
-    assert.equal(L.normalizeConfig({ mode: "PLAYFUL" }).mode, "professional")
-    assert.equal(L.normalizeConfig({ mode: 3 }).mode, "professional")
+    assert.equal(L.normalizeConfig(null).mode, "playful")
+    assert.equal(L.normalizeConfig(null, 1).mode, "professional")
+    assert.equal(L.normalizeConfig({ mode: "playful" }, 1).mode, "playful")
+    assert.equal(L.normalizeConfig({ mode: "professional" }).mode, "professional")
+    assert.equal(L.normalizeConfig({ mode: "PLAYFUL" }, 1).mode, "professional")
+    assert.equal(L.normalizeConfig({ mode: 3 }, 1).mode, "professional")
+    assert.equal(L.normalizeConfig({ mode: 3 }).mode, "playful")
   })
 
   test("themes: defaults, choice, and names that are not plain slugs", () => {
-    assert.equal(JSON.stringify(L.normalizeConfig(null).themes), '{"professional":"classic","playful":"marine"}')
+    assert.equal(JSON.stringify(L.normalizeConfig(null).themes), '{"professional":"classic","playful":"shuffle"}')
+    assert.equal(JSON.stringify(L.normalizeConfig(null, 1).themes), '{"professional":"classic","playful":"marine"}')
     assert.equal(L.normalizeConfig({ themes: { playful: "shiba" } }).themes.playful, "shiba")
     assert.equal(L.normalizeConfig({ themes: { playful: "shiba" } }).themes.professional, "classic")
     for (const bad of ["../x", "a/b", "", "Shiba", "x".repeat(41), 7, null, "a.json", ".."])
-      assert.equal(L.normalizeConfig({ themes: { playful: bad, professional: bad } }).themes.playful, "marine", JSON.stringify(bad))
-    assert.equal(L.normalizeConfig({ themes: "shiba" }).themes.playful, "marine")
-    assert.equal(L.normalizeConfig({ themes: null }).themes.playful, "marine")
+      assert.equal(L.normalizeConfig({ themes: { playful: bad, professional: bad } }, 1).themes.playful, "marine", JSON.stringify(bad))
+    assert.equal(L.normalizeConfig({ themes: "shiba" }, 1).themes.playful, "marine")
+    assert.equal(L.normalizeConfig({ themes: null }).themes.playful, "shuffle")
+  })
+
+  test("themes: a strategy for playful only", () => {
+    assert.equal(L.normalizeConfig({ themes: { playful: "daily" } }, 1).themes.playful, "daily")
+    const r = L.checkConfig({ themes: { professional: "shuffle" } })
+    assert.equal(r.config.themes.professional, "classic")
+    assert.deepEqual([...r.ignored], ['themes.professional: "shuffle"'])
+  })
+})
+
+describe("epochs of defaults", () => {
+  const plain = (v) => JSON.parse(JSON.stringify(v))
+
+  test("epoch 1 keeps the defaults up to 0.3.5, the rest follows the latest", () => {
+    const one = L.defaultsFor(1), latest = L.defaultsFor(L.LATEST_EPOCH)
+    assert.equal(one.mode, "professional")
+    assert.equal(one.themes.playful, "marine")
+    assert.equal(one.themes.professional, "classic")
+    assert.equal(latest.mode, "playful")
+    assert.equal(latest.themes.playful, "shuffle")
+    for (const k of Object.keys(latest)) if (k !== "mode" && k !== "themes") assert.deepEqual(plain(one[k]), plain(latest[k]), k)
+  })
+
+  test("an unknown or newer epoch means the latest", () => {
+    for (const e of [undefined, 0, -1, 1.5, "1", null, L.LATEST_EPOCH + 1, 99])
+      assert.deepEqual(plain(L.defaultsFor(e)), plain(L.DEFAULTS), String(e))
+    assert.equal(L.knownEpoch(99), L.LATEST_EPOCH)
+    assert.equal(L.knownEpoch(1), 1)
+  })
+
+  test("defaultsFor gives a fresh copy", () => {
+    const d = L.defaultsFor(1)
+    d.themes.playful = "x"
+    d.joinHosts.push("x.example")
+    assert.equal(L.defaultsFor(1).themes.playful, "marine")
+    assert.equal(L.DEFAULTS.joinHosts.includes("x.example"), false)
+  })
+
+  test("a value the user set wins over every epoch", () => {
+    for (const e of [1, 2]) {
+      assert.equal(L.normalizeConfig({ mode: "playful" }, e).mode, "playful")
+      assert.equal(L.normalizeConfig({ themes: { playful: "boss" } }, e).themes.playful, "boss")
+    }
+  })
+
+  test("setKeys lists the keys the file sets and keeps", () => {
+    const keys = (raw) => [...L.checkConfig(raw).setKeys].sort()
+    assert.deepEqual(keys(null), [])
+    assert.deepEqual(keys({ mode: "playful", leadSeconds: 30, dim: null }), ["dim", "leadSeconds", "mode"])
+    assert.deepEqual(keys({ mode: "PLAYFUL", leadSeconds: 9999 }), [])
+    assert.deepEqual(keys({ themes: { playful: "shiba", professional: "../x" } }), ["themes.playful"])
+    assert.deepEqual(keys({ calendars: ["a", {}] }), ["calendars"])
+    assert.deepEqual([...L.parseConfig('{"mode": "professional"}', 1).setKeys], ["mode"])
+  })
+
+  test("the printed config reads back at its own epoch", () => {
+    for (const e of [1, 2]) for (const raw of [null, { themes: { playful: "shiba" } }]) {
+      const cfg = L.normalizeConfig(raw, e)
+      assert.deepEqual(plain(L.parseConfig(L.formatConfig(cfg, []), e).config), plain(cfg))
+    }
+    assert.match(L.formatConfig(L.normalizeConfig(null, 1), []), /"mode": "professional",/)
+    assert.match(L.formatConfig(L.normalizeConfig(null, 1), []), /"themes": \{ "professional": "classic", "playful": "marine" \}$/m)
   })
 })
 
@@ -296,7 +362,7 @@ describe("the config schema", () => {
 
 describe("saved mode", () => {
   const playful = L.normalizeConfig({ mode: "playful" })
-  const dflt = L.normalizeConfig(null)
+  const dflt = L.normalizeConfig(null, 1)
 
   test("a valid saved mode wins", () => {
     assert.equal(L.resolveMode('{"mode":"professional"}', playful), "professional")

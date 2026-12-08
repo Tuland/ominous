@@ -13,8 +13,8 @@ writes it.
 | `fullTenseIntro` | `false` | `true` = the card may turn tense earlier than `tenseSeconds`, while it is already open, so the tense intro plays whole. See [Tense timing](#tense-timing). |
 | `dim` | theme | Opacity of the veil over the rest of the monitor, `0`–`1`. Unset = the theme's menu scrim. |
 | `returnWhenStarted` | `false` | `true` = a card [set aside](usage.md#set-the-card-aside) on another monitor comes back, with the veil and the keyboard, when its meeting starts. A card counting down to close stays aside. |
-| `mode` | `"professional"` | `"professional"` or `"playful"`: the mode used until you first flip the switch on the card. |
-| `themes` | `{ "professional": "classic", "playful": "marine" }` | Which [theme](themes.md) each mode uses. Either key may be left out. |
+| `mode` | `"playful"` ([older installs](#defaults-across-versions): `"professional"`) | `"professional"` or `"playful"`: the mode used until you first flip the switch on the card. |
+| `themes` | `{ "professional": "classic", "playful": "shuffle" }` (older installs: `"playful": "marine"`) | Which [theme](themes.md) each mode uses. `playful` may also name a [strategy](themes.md#random-characters), `shuffle` or `daily`, that picks a different character for each card. Either key may be left out. |
 
 ```json
 { "calendars": ["work@example.com"], "leadSeconds": 60, "themes": { "playful": "shiba" } }
@@ -24,6 +24,33 @@ A value that is out of range or of the wrong type falls back to its default, and
 ominous status` lists it in `ignoredValues` (see below); a file that is not valid JSON (comments
 and trailing commas allowed, see below) gives the defaults, and the shell log says so. A file
 that holds only comments is the same as an empty one.
+
+## Defaults across versions
+
+A default can change in a new version: 0.4.0 opens the card in playful mode with a different
+character each time, where earlier versions opened it in professional mode. Such a change never
+reaches an install that was already there. Each install keeps the set of defaults it started
+with, numbered, in `~/.local/state/ominous/service.json`:
+
+| Defaults | Who gets them | `mode` | `themes.playful` |
+|---|---|---|---|
+| 1 | installs from before 0.4.0 | `"professional"` | `"marine"` |
+| 2 | new installs from 0.4.0 | `"playful"` | `"shuffle"` |
+
+Only keys you leave out follow these defaults: a value in `ominous.json`, the mode saved by the
+switch and a theme chosen with `theme` always win. An install counts as older when
+`~/.local/state/ominous/` was there before it first started, since every version from 0.2.0
+creates that folder. Deleting the folder makes the next start count as a new install.
+
+To see what the newer defaults would change for you, and to take them:
+
+```bash
+omarchy-shell ominous defaults          # what would change, and what stays because you chose it; changes nothing
+omarchy-shell ominous adopt "latest"    # take the latest defaults
+omarchy-shell ominous adopt "1"         # back to the defaults of older installs
+```
+
+`status` shows your defaults and the latest under `defaults`.
 
 ## Tense timing
 
@@ -148,5 +175,8 @@ the config:
 |---|---|---|
 | `state.json` | the card's switch (or `M`) | the mode |
 | `themes.json` | `omarchy-shell ominous theme` | the theme per mode |
+| `service.json` | the service: `adopt`, `pin`, `exclude`, `include` and each card | your [defaults](#defaults-across-versions), the pinned and excluded characters, and where the [strategy](themes.md#random-characters) stands |
 
-Delete either file, or run `omarchy-shell ominous theme reset`, to go back to `ominous.json`.
+Delete `state.json` or `themes.json`, or run `omarchy-shell ominous theme reset`, to go back to
+`ominous.json`. Deleting `service.json` forgets the pin, the exclusions and the strategy's place,
+and takes the older defaults.

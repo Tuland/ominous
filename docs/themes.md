@@ -1,14 +1,15 @@
 # Themes
 
 Ominous has two modes, **professional** and **playful**, and each uses one theme. Flip the mode
-with `M` or the switch on the card; choose each mode's theme from a terminal.
+with `M` or the switch on the card; choose each mode's theme from a terminal. The playful mode
+can also show a different character on each card: see [random characters](#random-characters).
 
 ## Shipped themes
 
 | Theme | Mode by default | Look |
 |---|---|---|
 | `classic` | professional | No art. The phase color on the countdown and a thin progress bar along the bottom edge. |
-| `marine` | playful | A soldier in a worn helmet and camouflage, drawn as a 40x40 bust: calm → a standoff, eyes darting, a sweat drop and one close-up on his stare → his eyes catch fire, flames and sparks rise around him, and he alternates a short burst of maniacal laughter with a longer furious yell. "All clear." / "Incoming." / "YOU ARE LATE." |
+| `marine` | playful on [older installs](configuration.md#defaults-across-versions); the fallback when a playful theme cannot be used | A soldier in a worn helmet and camouflage, drawn as a 40x40 bust: calm → a standoff, eyes darting, a sweat drop and one close-up on his stare → his eyes catch fire, flames and sparks rise around him, and he alternates a short burst of maniacal laughter with a longer furious yell. "All clear." / "Incoming." / "YOU ARE LATE." |
 | `shiba` | | A red shiba, drawn as a 40x40 bust: content → worried, eyes darting, a sweat drop and one close-up → night falls, its eyes light up, and it barks and snarls in a lightning storm, each strike lighting it. Doge-style captions. |
 | `boss` | | An older office manager in a suit, drawn as a 40x40 bust: smug → holding his temper, eyes darting, a sweat drop and one close-up → red climbs his face like mercury, smoke rises off him, and he yells, then scowls, while an anger mark trembles over his head. "Let's circle back." / "Can you see my screen?" / "Again? The whole team is waiting." |
 
@@ -58,3 +59,37 @@ which wins over `themes` in [`ominous.json`](configuration.md). An unknown name 
 the list of available themes.
 
 To draw your own, see [making a theme](custom-themes.md).
+
+## Random characters
+
+Instead of one theme, the playful mode can name a **strategy** that picks a character for each
+card. New installs use `shuffle`; [older installs](configuration.md#defaults-across-versions) keep
+`marine` until they choose.
+
+| Strategy | Picks |
+|---|---|
+| `shuffle` | Every character once per round, in random order; a new round never starts with the character the last card showed. |
+| `daily` | One character per day, the same on every card that day; never the character of the last earlier day with a card. |
+
+```bash
+omarchy-shell ominous theme shuffle     # or daily; theme marine goes back to one character
+omarchy-shell ominous next              # the character the next card will show
+omarchy-shell ominous pin "boss"        # show this one on the next card (a repeat is fine)
+omarchy-shell ominous exclude "boss"    # never pick this one
+omarchy-shell ominous include "boss"    # pick it again
+omarchy-shell ominous excluded          # the excluded characters and the pool
+```
+
+A strategy picks from the **pool**: every theme on disk, yours included, except the professional
+mode's theme and the excluded ones. A theme you add joins the pool at once. At least two
+characters stay in the pool: an exclusion that would leave fewer is refused. If the pool ever
+ends up empty (theme files deleted), the card shows `marine` and `status` says why.
+
+The next character is chosen before the card opens and kept across restarts, so `next` tells you
+who comes. With `shuffle` each real alert moves it on; with `daily` only the date does. `test`
+and `preview` show it and never move it. A card that updates because the meeting changed keeps its character. `pin` overrides the
+strategy for one card; a script can call it to run a sequence of its own.
+
+`shuffle` and `daily` are reserved: a theme file with one of these names is listed as shadowed
+and never used. A strategy is for the playful mode only: `theme "shuffle professional"` is
+refused.

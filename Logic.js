@@ -5,13 +5,14 @@
 //
 //   Constants
 //   Values and links ......... numberOrNaN, quoted, cleanText, isThemeName, safeUrl, hostOf, linkHost, displayHost, shortHost, checkHostList, hostList, hostIn, joinTarget, unknownLinkTip
-//   Config and saved state ... checkConfig, normalizeConfig, stripJsonc, parseConfig, inlineJson, formatConfig, configSchema, resolveMode, parseThemeOverrides, resolveThemes
+//   Config and saved state ... knownEpoch, defaultsFor, isStrategy, checkConfig, normalizeConfig, stripJsonc, parseConfig, inlineJson, formatConfig, configSchema, resolveMode, savedMode, parseThemeOverrides, resolveThemes
 //   Agenda ................... isAlertable, isConfirmed, eventKey, nextDue, isDueNow, claimDue, pruneFired, statusSnapshot, utf8Over, readAgenda
 //   The open card ............ validEventId, shownFor, changedFields, closingFollow, calendarFollow, followShown, closingUntil, holdsAlerts, holdCommand, holdLeft
 //   Timing on the card ....... phase, tenseIntroMs, tenseThresholdMs, tenseWindowMs, tenseStartFrame, latchedTenseThresholdMs, isNewCard, progress, countdown, countdownSample, unusedDescent, isOver, shouldClose, clockLabel, noticeText
 //   Card input ............... isGuarded, initialSelection, nextSelection, activation, isRealScreen, pickScreen, nextScreen
 //   Themes ................... normalizeSprite, normalizeTheme, pickTheme, frameAt, nextFrame, joltOnEnter, joltOnStep, sameArt, spriteTop
 //   Theme commands ........... themeCatalog, formatThemeList, themeCommand
+//   Characters ............... isCharacterName, cleanNames, parseServiceState, serviceStateText, withState, initialEpoch, rotationPool, randomIndex, dealRound, reconcileBag, fnv1a, localDay, dailyOrder, dailyPick, dailyAfterCard, nextCharacter, consumeCharacter, pickTime, nextCommand, formatNext, excludeCommand, formatExclude, defaultsDiff, defaultsCommand, formatDefaults
 //   Payloads ................. eventPayload, look, normalizeNotice, normalizePayload, previewPayload
 
 // ---------------------------------------------------------------- Constants
@@ -73,11 +74,11 @@ var CONFIG_FIELDS = [
   { key: "returnWhenStarted", default: false,
     description: "true = a card set aside on another monitor comes back when the meeting starts.",
     schema: { type: "boolean" } },
-  { key: "mode", default: "professional",
+  { key: "mode", default: "playful",
     description: "Mode until you switch on the card (M): professional or playful.",
     schema: { enum: ["professional", "playful"] } },
-  { key: "themes", default: { professional: "classic", playful: "marine" },
-    description: "Theme of each mode (see `omarchy-shell ominous themes`).",
+  { key: "themes", default: { professional: "classic", playful: "shuffle" },
+    description: "Theme of each mode (see `omarchy-shell ominous themes`); playful may name a strategy: shuffle or daily.",
     schema: { type: "object",
               properties: { professional: { type: "string", pattern: "^[a-z0-9_-]{1,40}$" },
                             playful: { type: "string", pattern: "^[a-z0-9_-]{1,40}$" } },
@@ -96,6 +97,24 @@ var DEFAULTS = (function() {
   CONFIG_FIELDS.forEach(function(f) { d[f.key] = f.default })
   return d
 })()
+
+/** The newest set of defaults: the one CONFIG_FIELDS declares, and the one a new install gets. */
+var LATEST_EPOCH = 2
+
+/**
+ * Per older epoch, only the defaults that differ from the latest. An install keeps the epoch it
+ * started with (service.json), so a default changed later never changes its card; a nested object
+ * (`themes`) is merged key by key. Epoch 1: the defaults up to 0.3.5.
+ *
+ * @type {Object<number, Object<string, *>>}
+ */
+var EPOCH_DEFAULTS = { 1: { mode: "professional", themes: { playful: "marine" } } }
+
+/** The theme a mode falls back to when its own cannot be used, whatever the epoch. */
+var FALLBACK_THEMES = { professional: "classic", playful: "marine" }
+
+/** Names that pick the playful character instead of naming a theme (see STRATEGIES). */
+var STRATEGY_NAMES = ["shuffle", "daily"]
 
 /** @type {Mode[]} */
 var MODES = ["professional", "playful"]
@@ -490,30 +509,65 @@ function unknownLinkTip(host) {
 // ---------------------------------------------------------------- Config and saved state
 
 /**
+ * An epoch this version can apply: a whole number from 1 to LATEST_EPOCH, else the latest (an
+ * epoch saved by a newer version gets the newest defaults this one knows).
+ *
+ * @param {*} epoch Any value.
+ * @returns {number}
+ */
+function knownEpoch(epoch) {
+  return typeof epoch === "number" && epoch % 1 === 0 && epoch >= 1 && epoch <= LATEST_EPOCH ? epoch : LATEST_EPOCH
+}
+
+/**
+ * The defaults of an epoch: the latest ones with the epoch's differences laid over them.
+ *
+ * @param {*} epoch The epoch; anything unknown means the latest.
+ * @returns {Config} A fresh copy.
+ */
+function defaultsFor(epoch) {
+  var d = /** @type {Object<string, *>} */ (JSON.parse(JSON.stringify(DEFAULTS)))
+  var over = EPOCH_DEFAULTS[knownEpoch(epoch)] || {}
+  Object.keys(over).forEach(function(k) {
+    if (over[k] && typeof over[k] === "object" && !Array.isArray(over[k]))
+      Object.keys(over[k]).forEach(function(n) { d[k][n] = over[k][n] })
+    else d[k] = over[k]
+  })
+  return /** @type {Config} */ (/** @type {*} */ (d))
+}
+
+/**
+ * Whether a name is a strategy for the playful character rather than a theme.
+ *
+ * @param {*} name Any value.
+ * @returns {boolean}
+ */
+function isStrategy(name) {
+  return STRATEGY_NAMES.indexOf(/** @type {string} */ (name)) >= 0
+}
+
+/**
  * Cleans a parsed ominous.json: every known key with a valid value is kept, everything else
- * gets its default, and each value that was refused is listed so the user can be told.
- * Normalizing a valid value (rounding, lower case, trimming) is not refusing it.
+ * gets the default of the epoch, and each value that was refused is listed so the user can be
+ * told. Normalizing a valid value (rounding, lower case, trimming) is not refusing it.
  *
  * @param {*} raw The parsed file, or anything else.
- * @returns {{config: Config, ignored: string[]}} Each ignored entry reads `<key>: <value>`, the
- *     value quoted; a nested key is written `themes.playful`.
+ * @param {number=} epoch The install's epoch (see defaultsFor); the latest when left out.
+ * @returns {{config: Config, ignored: string[], setKeys: string[]}} Each ignored entry reads
+ *     `<key>: <value>`, the value quoted; a nested key is written `themes.playful`. setKeys lists
+ *     the keys the file sets to a value that was kept, `themes.<mode>` for a theme.
  */
-function checkConfig(raw) {
-  /** @type {Config} */
-  var cfg = {
-    calendars: DEFAULTS.calendars.slice(), leadSeconds: DEFAULTS.leadSeconds, dim: DEFAULTS.dim,
-    tenseSeconds: DEFAULTS.tenseSeconds, fullTenseIntro: DEFAULTS.fullTenseIntro,
-    returnWhenStarted: DEFAULTS.returnWhenStarted, mode: DEFAULTS.mode,
-    themes: { professional: DEFAULTS.themes.professional, playful: DEFAULTS.themes.playful },
-    onlyWithLink: DEFAULTS.onlyWithLink, joinHosts: DEFAULTS.joinHosts.slice()
-  }
+function checkConfig(raw, epoch) {
+  var cfg = defaultsFor(epoch)
   /** @type {string[]} */
   var ignored = []
+  /** @type {string[]} */
+  var setKeys = []
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     // undefined is what a file that could not be parsed leaves; anything else parsed but is no
     // object.
     if (raw !== undefined) ignored.push("file: " + quoted(raw))
-    return { config: cfg, ignored: ignored }
+    return { config: cfg, ignored: ignored, setKeys: setKeys }
   }
   /** @param {string} key @param {*} value */
   var ignore = function(key, value) { ignored.push(key + ": " + quoted(value)) }
@@ -549,7 +603,9 @@ function checkConfig(raw) {
       Object.keys(raw.themes).forEach(function(/** @type {string} */ m) {
         // The name comes from the file: anything but a plain word is shown quoted and escaped.
         if (MODES.indexOf(/** @type {Mode} */ (m)) < 0) ignore("themes." + (/^[\w-]+$/.test(m) ? m : quoted(m)), raw.themes[m])
-        else if (isThemeName(raw.themes[m])) cfg.themes[/** @type {Mode} */ (m)] = raw.themes[m]
+        // A strategy picks a playful character; professional always names a theme.
+        else if (isThemeName(raw.themes[m]) && !(m === "professional" && isStrategy(raw.themes[m])))
+          cfg.themes[/** @type {Mode} */ (m)] = raw.themes[m]
         else ignore("themes." + m, raw.themes[m])
       })
     else ignore("themes", raw.themes)
@@ -563,17 +619,27 @@ function checkConfig(raw) {
       checked.rejected.forEach(function(r) { ignore("joinHosts", r) })
     } else ignore("joinHosts", raw.joinHosts)
   }
-  return { config: cfg, ignored: ignored }
+  // A key counts as set when the file has it and it was not refused as a whole.
+  Object.keys(DEFAULTS).forEach(function(k) {
+    if (k === "themes") {
+      MODES.forEach(function(m) {
+        if (raw.themes && typeof raw.themes === "object" && raw.themes[m] !== undefined
+            && ignored.indexOf("themes." + m + ": " + quoted(raw.themes[m])) < 0) setKeys.push("themes." + m)
+      })
+    } else if (has(k) && ignored.indexOf(k + ": " + quoted(raw[k])) < 0) setKeys.push(k)
+  })
+  return { config: cfg, ignored: ignored, setKeys: setKeys }
 }
 
 /**
  * Cleans a parsed ominous.json (see checkConfig), without the list of refused values.
  *
  * @param {*} raw The parsed file, or anything else.
+ * @param {number=} epoch The install's epoch; the latest when left out.
  * @returns {Config}
  */
-function normalizeConfig(raw) {
-  return checkConfig(raw).config
+function normalizeConfig(raw, epoch) {
+  return checkConfig(raw, epoch).config
 }
 
 /**
@@ -632,11 +698,12 @@ function stripJsonc(text) {
  * not reported.
  *
  * @param {string} text The file's content.
- * @returns {{config: Config, error: string, unknownKeys: string[], ignored: string[]}} The
- *     error is "" when the file parsed; unknownKeys is sorted; ignored lists the values that were
- *     refused (see checkConfig).
+ * @param {number=} epoch The install's epoch; the latest when left out.
+ * @returns {{config: Config, error: string, unknownKeys: string[], ignored: string[], setKeys: string[]}}
+ *     The error is "" when the file parsed; unknownKeys is sorted; ignored lists the values that
+ *     were refused and setKeys the keys the file sets (see checkConfig).
  */
-function parseConfig(text) {
+function parseConfig(text, epoch) {
   // undefined when the text does not parse; a file that holds `null` is reported by checkConfig.
   /** @type {*} */
   var raw = undefined
@@ -650,8 +717,8 @@ function parseConfig(text) {
     unknownKeys = Object.keys(raw).filter(function(/** @type {string} */ k) {
       return k !== "$schema" && !Object.prototype.hasOwnProperty.call(DEFAULTS, k)
     }).sort()
-  var checked = checkConfig(raw)
-  return { config: checked.config, error: error, unknownKeys: unknownKeys, ignored: checked.ignored }
+  var checked = checkConfig(raw, epoch)
+  return { config: checked.config, error: error, unknownKeys: unknownKeys, ignored: checked.ignored, setKeys: checked.setKeys }
 }
 
 /**
@@ -748,11 +815,21 @@ function configSchema() {
  * @returns {string} "professional" or "playful".
  */
 function resolveMode(stateRaw, cfg) {
+  return savedMode(stateRaw) || cfg.mode
+}
+
+/**
+ * The mode saved by the card's switch, if any.
+ *
+ * @param {*} stateRaw The state file's text, or an already parsed object; untrusted.
+ * @returns {string} "professional", "playful", or "" when none is saved.
+ */
+function savedMode(stateRaw) {
   var st = stateRaw
   if (typeof st === "string") {
     try { st = JSON.parse(st) } catch (e) { st = null }
   }
-  return st && typeof st === "object" && MODES.indexOf(st.mode) >= 0 ? st.mode : cfg.mode
+  return st && typeof st === "object" && MODES.indexOf(st.mode) >= 0 ? st.mode : ""
 }
 
 /**
@@ -769,7 +846,7 @@ function parseThemeOverrides(saved) {
   /** @type {ThemeChoice} */
   var out = {}
   if (raw && typeof raw === "object" && !Array.isArray(raw))
-    MODES.forEach(function(m) { if (isThemeName(raw[m])) out[m] = raw[m] })
+    MODES.forEach(function(m) { if (isThemeName(raw[m]) && !(m === "professional" && isStrategy(raw[m]))) out[m] = raw[m] })
   return out
 }
 
@@ -1699,7 +1776,7 @@ function spriteTop(bandTop, bandBottom, spriteHeight, columnTop) {
  */
 function themeCatalog(userFiles, shippedFiles) {
   /** @type {Object<string, {user?: boolean, shipped?: boolean}>} */
-  var byName = {}
+  var byName = Object.create(null)
   /**
    * Records the theme files of one folder.
    *
@@ -1709,7 +1786,8 @@ function themeCatalog(userFiles, shippedFiles) {
   function add(files, where) {
     (files || []).forEach(function(/** @type {string} */ f) {
       var m = /^(.*)\.json$/.exec(String(f))
-      if (!m || !isThemeName(m[1])) return
+      // Not a name every object already has (`__proto__.json`): it would key Object.prototype.
+      if (!m || !isThemeName(m[1]) || Object.prototype.hasOwnProperty.call(Object.prototype, m[1])) return
       byName[m[1]] = byName[m[1]] || {}
       byName[m[1]][where] = true
     })
@@ -1718,23 +1796,38 @@ function themeCatalog(userFiles, shippedFiles) {
   add(shippedFiles, "shipped")
   return Object.keys(byName).sort().map(function(name) {
     var e = byName[name]
-    return { name: name, source: e.user && e.shipped ? "user (overrides shipped)" : e.user ? "user" : "shipped" }
+    return { name: name, source: isStrategy(name) ? "user (shadowed by the strategy " + name + ")"
+                               : e.user && e.shipped ? "user (overrides shipped)" : e.user ? "user" : "shipped" }
   })
 }
 
 /**
  * The text `themes` prints: one line per theme, where it comes from, which mode uses it. A
- * theme a mode asks for but that is not on disk is listed too, as missing.
+ * theme a mode asks for but that is not on disk is listed too, as missing. With a strategy for
+ * playful, each theme also says whether it is in the pool, excluded or next, and a last line
+ * names the strategy.
  *
  * @param {{name: string, source: string}[]} catalog From themeCatalog.
- * @param {{professional: string, playful: string}} effective The theme each mode uses.
+ * @param {{professional: string, playful: string}} effective The theme or strategy each mode uses.
+ * @param {{exclude: string[], next: string}=} rotation The excluded themes and the next character,
+ *     when playful uses a strategy.
  * @returns {string}
  */
-function formatThemeList(catalog, effective) {
-  var rows = catalog.map(function(t) { return { name: t.name, source: t.source } })
+function formatThemeList(catalog, effective, rotation) {
+  var strategy = isStrategy(effective.playful) ? effective.playful : ""
+  var pool = strategy ? rotationPool(catalog.map(function(t) { return t.name }), effective.professional,
+                                     rotation ? rotation.exclude : []) : []
+  var rows = catalog.map(function(t) {
+    var marks = []
+    if (strategy && pool.indexOf(t.name) >= 0) marks.push("in pool")
+    if (strategy && rotation && rotation.exclude.indexOf(t.name) >= 0) marks.push("excluded")
+    if (strategy && rotation && rotation.next === t.name) marks.push("next")
+    return { name: t.name, source: t.source + (marks.length ? ", " + marks.join(", ") : "") }
+  })
   MODES.forEach(function(m) {
+    if (m === "playful" && strategy) return
     if (!rows.some(function(r) { return r.name === effective[m] }))
-      rows.push({ name: effective[m], source: "missing: falls back to " + DEFAULTS.themes[m] })
+      rows.push({ name: effective[m], source: "missing: falls back to " + FALLBACK_THEMES[m] })
   })
   var nameW = Math.max.apply(null, rows.map(function(r) { return r.name.length }))
   var srcW = Math.max.apply(null, rows.map(function(r) { return r.source.length }))
@@ -1749,7 +1842,7 @@ function formatThemeList(catalog, effective) {
   return rows.map(function(r) {
     var users = MODES.filter(function(m) { return effective[m] === r.name })
     return (pad(r.name, nameW) + "  " + pad(r.source, srcW) + (users.length ? "  <- " + users.join(", ") : "")).replace(/\s+$/, "")
-  }).join("\n")
+  }).concat(strategy ? ["playful: strategy " + strategy + " (picks from the pool; see next)"] : []).join("\n")
 }
 
 /**
@@ -1776,13 +1869,609 @@ function themeCommand(spec, overrides, available, activeMode) {
     return { overrides: next, message: (mode !== "" ? mode + " theme" : "themes") + " back to ominous.json" }
   }
   var name = words[0]
-  if (!isThemeName(name) || (available || []).indexOf(name) < 0)
-    return { error: 'no theme "' + name + '"; available: ' + (available || []).join(", ") }
+  if (isStrategy(name)) {
+    if (mode === "professional") return { error: "a strategy picks a playful character: " + name + " cannot be the professional theme" }
+  } else if (!isThemeName(name) || (available || []).indexOf(name) < 0)
+    return { error: 'no theme ' + quoted(name) + '; available: ' + (available || []).filter(function(n) { return !isStrategy(n) }).join(", ")
+                    + "; strategies (playful): " + STRATEGY_NAMES.join(", ") }
   mode = mode || "playful"
   next[mode] = name
   return { overrides: next,
            message: mode + " theme: " + name + (activeMode !== mode
              ? " (the card is in " + activeMode + " mode: press M on it, or click its switch)" : "") }
+}
+
+// ---------------------------------------------------------------- Characters
+// The playful character a strategy picks, the pool it picks from, the state the service keeps
+// for it in service.json (written only by the service) and the commands on it. Every command
+// returns data first (for a settings UI) and is turned into text by a separate function.
+
+/** The most names any list of service.json keeps. */
+var MAX_STATE_NAMES = 64
+/** The longest service.json read, in characters: far above 64 names per list, and a larger
+ * file counts as broken, so a huge one never blocks the shell's thread in JSON.parse. */
+var MAX_SERVICE_CHARS = 65536
+
+/**
+ * @typedef {Object} ServiceState  service.json after parseServiceState.
+ * @property {?number} epoch  The saved epoch (may be newer than LATEST_EPOCH), or null for none.
+ * @property {string} pinned  The character pinned for the next real card, or "".
+ * @property {string[]} exclude  Themes kept out of the pool.
+ * @property {string} last  The character the last real card showed, or "".
+ * @property {string[]} bag  shuffle: the characters still to show in this round, next first.
+ * @property {string[]} round  shuffle: every character dealt in this round.
+ * @property {string} dailyDay  daily: the last local day (YYYY-MM-DD) a real card showed, or "".
+ * @property {string} dailyName  daily: that day's character.
+ * @property {string} dailyPrev  daily: the character of the day before that one with a card, or "".
+ *
+ * @typedef {Object} CharacterPick  What a strategy (or a pin) gives for the next card.
+ * @property {string} name  The character, never "".
+ * @property {ServiceState} state  The state to save: changed when the strategy dealt or reconciled.
+ * @property {string} error  "" or why the pick fell back (an empty pool).
+ *
+ * @typedef {Object} Strategy  One way to pick the playful character.
+ * @property {(pool: string[], st: ServiceState, atMs: number, rand: () => number) => {name: string, state: ServiceState}} peek
+ * @property {(pool: string[], st: ServiceState, shown: string, atMs: number, rand: () => number) => ServiceState} consume
+ */
+
+/**
+ * Whether a name may stand for a character: a theme name that is not a strategy.
+ *
+ * @param {*} name Any value.
+ * @returns {boolean}
+ */
+function isCharacterName(name) {
+  // Not a name every object already has (`__proto__`, `constructor`...): names key objects.
+  return isThemeName(name) && !isStrategy(name) && !Object.prototype.hasOwnProperty.call(Object.prototype, name)
+}
+
+/**
+ * A list of character names from untrusted input: valid names only, each once, at most
+ * MAX_STATE_NAMES.
+ *
+ * @param {*} list Any value.
+ * @returns {string[]}
+ */
+function cleanNames(list) {
+  /** @type {string[]} */
+  var out = []
+  if (Array.isArray(list)) list.forEach(function(/** @type {*} */ n) {
+    if (isCharacterName(n) && out.indexOf(n) < 0 && out.length < MAX_STATE_NAMES) out.push(n)
+  })
+  return out
+}
+
+/**
+ * Reads service.json. Anything invalid is dropped; an epoch is a whole number from 1 to 1000000,
+ * kept even when newer than this version knows (a downgrade must not rewrite it). A text longer
+ * than MAX_SERVICE_CHARS is not parsed: it reads as a broken file.
+ *
+ * @param {*} saved The file's text, or an already parsed object; untrusted.
+ * @returns {ServiceState}
+ */
+function parseServiceState(saved) {
+  var raw = saved
+  if (typeof raw === "string") {
+    try { raw = raw.length <= MAX_SERVICE_CHARS ? JSON.parse(raw) : null } catch (e) { raw = null }
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) raw = {}
+  var e = raw.defaults
+  /** @param {string} k @returns {Object<string, *>} */
+  var picker = function(k) {
+    return raw.pickers && typeof raw.pickers === "object" && raw.pickers[k] && typeof raw.pickers[k] === "object" ? raw.pickers[k] : {}
+  }
+  var shuffle = picker("shuffle"), daily = picker("daily")
+  var day = typeof daily.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(daily.day) ? daily.day : ""
+  return {
+    epoch: typeof e === "number" && e % 1 === 0 && e >= 1 && e <= 1e6 ? e : null,
+    pinned: isCharacterName(raw.pinned) ? raw.pinned : "",
+    exclude: cleanNames(raw.exclude),
+    last: isCharacterName(raw.last) ? raw.last : "",
+    bag: cleanNames(shuffle.bag),
+    round: cleanNames(shuffle.round),
+    dailyDay: day,
+    dailyName: day && isCharacterName(daily.name) ? daily.name : "",
+    dailyPrev: day && isCharacterName(daily.prev) ? daily.prev : ""
+  }
+}
+
+/**
+ * service.json's text for a state.
+ *
+ * @param {ServiceState} st The state.
+ * @returns {string} One line of JSON and a newline.
+ */
+function serviceStateText(st) {
+  /** @type {Object<string, *>} */
+  var out = { defaults: st.epoch }
+  if (st.pinned) out.pinned = st.pinned
+  out.exclude = st.exclude
+  if (st.last) out.last = st.last
+  out.pickers = { shuffle: { bag: st.bag, round: st.round } }
+  if (st.dailyDay) out.pickers.daily = { day: st.dailyDay, name: st.dailyName, prev: st.dailyPrev }
+  return JSON.stringify(out) + "\n"
+}
+
+/**
+ * A copy of a state with some fields replaced.
+ *
+ * @param {ServiceState} st The state.
+ * @param {Object<string, *>} changes The fields to replace.
+ * @returns {ServiceState}
+ */
+function withState(st, changes) {
+  var out = /** @type {Object<string, *>} */ ({ epoch: st.epoch, pinned: st.pinned, exclude: st.exclude.slice(), last: st.last,
+                                                bag: st.bag.slice(), round: st.round.slice(),
+                                                dailyDay: st.dailyDay, dailyName: st.dailyName, dailyPrev: st.dailyPrev })
+  Object.keys(changes).forEach(function(k) { out[k] = changes[k] })
+  return /** @type {ServiceState} */ (/** @type {*} */ (out))
+}
+
+/**
+ * The epoch an install starts with, when service.json holds none. An existing state folder
+ * means an older Ominous ran (every version since 0.2.0 creates it at start): epoch 1, the old
+ * defaults. Only a folder known to be absent, then created, gives the latest; any doubt gives 1.
+ *
+ * @param {?boolean} folderExisted true: `test -d` exited 0; false: it exited 1; null: anything else.
+ * @param {boolean} mkdirOk Whether the folder exists now.
+ * @param {*} saved service.json's text or object, as read (untrusted).
+ * @returns {{epoch: number, save: boolean}} save: whether to write the epoch now (the latest
+ *     counts only once the write succeeded; until then and on failure the service uses 1).
+ */
+function initialEpoch(folderExisted, mkdirOk, saved) {
+  var st = parseServiceState(saved)
+  if (st.epoch !== null) return { epoch: st.epoch, save: false }
+  if (folderExisted === false && mkdirOk) return { epoch: LATEST_EPOCH, save: true }
+  return { epoch: 1, save: mkdirOk }
+}
+
+/**
+ * The characters a strategy may pick: the themes on disk but strategy names, the professional
+ * theme and the excluded ones.
+ *
+ * @param {string[]} catalog Theme names on disk (themeCatalog).
+ * @param {string} professional The professional mode's theme.
+ * @param {string[]} exclude The excluded themes.
+ * @returns {string[]} Sorted.
+ */
+function rotationPool(catalog, professional, exclude) {
+  return (catalog || []).filter(function(n) {
+    return isCharacterName(n) && n !== professional && (exclude || []).indexOf(n) < 0
+  }).sort()
+}
+
+/**
+ * A random whole number from 0 to n - 1.
+ *
+ * @param {() => number} rand Gives a number in [0, 1), like Math.random.
+ * @param {number} n The count.
+ * @returns {number}
+ */
+function randomIndex(rand, n) {
+  return Math.min(n - 1, Math.floor(rand() * n))
+}
+
+/**
+ * A new shuffle round: the pool in random order (Fisher-Yates), never starting with the
+ * character the last card showed unless it is the only one.
+ *
+ * @param {string[]} pool The pool.
+ * @param {string} last The last character shown, or "".
+ * @param {() => number} rand Gives a number in [0, 1).
+ * @returns {string[]}
+ */
+function dealRound(pool, last, rand) {
+  var deck = pool.slice()
+  for (var i = deck.length - 1; i > 0; i--) {
+    var j = randomIndex(rand, i + 1)
+    var t = deck[i]; deck[i] = deck[j]; deck[j] = t
+  }
+  if (deck.length > 1 && deck[0] === last) {
+    var k = 1 + randomIndex(rand, deck.length - 1)
+    deck[0] = deck[k]; deck[k] = last
+  }
+  return deck
+}
+
+/**
+ * The shuffle bag brought in line with the pool: characters that left are dropped, those new
+ * to the round go in at random places (never first when they were the last shown), and an
+ * empty bag deals a new round of the whole pool, newcomers included, so dealRound's no-repeat
+ * rule always applies to a round's first character.
+ *
+ * @param {ServiceState} st The state.
+ * @param {string[]} pool The pool.
+ * @param {() => number} rand Gives a number in [0, 1).
+ * @returns {ServiceState} The same state when nothing changed.
+ */
+function reconcileBag(st, pool, rand) {
+  var bag = st.bag.filter(function(n, i) { return pool.indexOf(n) >= 0 && st.bag.indexOf(n) === i })
+  var round = st.round.filter(function(n) { return pool.indexOf(n) >= 0 })
+  if (bag.length === 0) {
+    round = []
+    if (pool.length > 0) {
+      bag = dealRound(pool, st.last, rand)
+      round = bag.slice()
+    }
+  } else {
+    bag.forEach(function(n) { if (round.indexOf(n) < 0) round.push(n) })
+    pool.forEach(function(n) {
+      if (round.indexOf(n) >= 0) return
+      var from = n === st.last ? 1 : 0
+      bag.splice(from + randomIndex(rand, bag.length + 1 - from), 0, n)
+      round.push(n)
+    })
+  }
+  if (JSON.stringify(bag) === JSON.stringify(st.bag) && JSON.stringify(round) === JSON.stringify(st.round)) return st
+  return withState(st, { bag: bag, round: round })
+}
+
+/**
+ * FNV-1a, 32 bits, over a string's UTF-16 code units: a small stable hash for `daily`.
+ *
+ * @param {string} s The text.
+ * @returns {number} An unsigned 32-bit number.
+ */
+function fnv1a(s) {
+  var h = 0x811c9dc5
+  for (var i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i)
+    h = Math.imul(h, 16777619) >>> 0
+  }
+  return h >>> 0
+}
+
+/**
+ * A local calendar day as YYYY-MM-DD, `offset` days from the day of `ms`; built from the
+ * calendar, never by adding 24 hours, which skips or repeats a day around a DST change.
+ *
+ * @param {number} ms Epoch milliseconds.
+ * @param {number} offset Days to add (negative for earlier).
+ * @returns {string}
+ */
+function localDay(ms, offset) {
+  var d = new Date(ms)
+  var day = new Date(d.getFullYear(), d.getMonth(), d.getDate() + offset, 12)
+  var pad = function(/** @type {number} */ n) { return (n < 10 ? "0" : "") + n }
+  return day.getFullYear() + "-" + pad(day.getMonth() + 1) + "-" + pad(day.getDate())
+}
+
+/**
+ * The pool ordered by the day's score, highest first (highest random weight): a character
+ * joining or leaving changes the day's order only around itself.
+ *
+ * @param {string[]} pool The pool.
+ * @param {string} day YYYY-MM-DD.
+ * @returns {string[]}
+ */
+function dailyOrder(pool, day) {
+  return pool.slice().sort(function(a, b) {
+    var d = fnv1a(day + "|" + b) - fnv1a(day + "|" + a)
+    return d !== 0 ? d : (a < b ? -1 : 1)
+  })
+}
+
+/**
+ * The `daily` character of the local day of `ms`: the day's highest scored, or its second when
+ * the highest is the character of the last earlier day a card showed. Excluding a character
+ * that is neither leaves the day's character as it is.
+ *
+ * @param {string[]} pool The pool, not empty.
+ * @param {number} ms Epoch milliseconds.
+ * @param {ServiceState} st The state (its daily fields).
+ * @returns {string}
+ */
+function dailyPick(pool, ms, st) {
+  var day = localDay(ms, 0)
+  var avoid = st.dailyDay === "" ? "" : st.dailyDay < day ? st.dailyName : st.dailyDay === day ? st.dailyPrev : ""
+  var order = dailyOrder(pool, day)
+  return order.length > 1 && order[0] === avoid ? order[1] : order[0]
+}
+
+/**
+ * The daily fields after a real card of the local day of `ms`: the first card of a day records
+ * the day's pick, and the day before's moves to `dailyPrev`. A clock set back changes nothing.
+ *
+ * @param {string[]} pool The pool.
+ * @param {ServiceState} st The state.
+ * @param {number} ms When the card's meeting starts.
+ * @returns {ServiceState}
+ */
+function dailyAfterCard(pool, st, ms) {
+  var day = localDay(ms, 0)
+  if (pool.length === 0 || (st.dailyDay !== "" && st.dailyDay >= day)) return st
+  return withState(st, { dailyDay: day, dailyName: dailyPick(pool, ms, st), dailyPrev: st.dailyName })
+}
+
+/**
+ * The strategies for the playful character, by name. `peek` gives the next character and the
+ * state to save when it changed (the service saves it at once, so the same state always gives
+ * the same character); `consume` runs after a real card showed `shown`.
+ *
+ * @type {Object<string, Strategy>}
+ */
+var STRATEGIES = {
+  shuffle: {
+    peek: function(pool, st, atMs, rand) {
+      var next = reconcileBag(st, pool, rand)
+      return { name: next.bag[0] || "", state: next }
+    },
+    consume: function(pool, st, shown, atMs, rand) {
+      return withState(st, { bag: st.bag.filter(function(n) { return n !== shown }) })
+    }
+  },
+  daily: {
+    peek: function(pool, st, atMs, rand) { return { name: pool.length ? dailyPick(pool, atMs, st) : "", state: st } },
+    consume: function(pool, st, shown, atMs, rand) { return dailyAfterCard(pool, st, atMs) }
+  }
+}
+
+/**
+ * The character the next real card shows: the pin when it is in the pool, else the strategy's
+ * pick; with an empty pool, the playful fallback (even if excluded) and an error.
+ *
+ * @param {ServiceState} st The state.
+ * @param {string[]} pool The pool (rotationPool).
+ * @param {string} strategy A name in STRATEGY_NAMES.
+ * @param {number} atMs The time the pick is for (pickTime).
+ * @param {() => number} rand Gives a number in [0, 1).
+ * @returns {CharacterPick}
+ */
+function nextCharacter(st, pool, strategy, atMs, rand) {
+  if (pool.length === 0)
+    return { name: FALLBACK_THEMES.playful, state: st,
+             error: "no character to pick from (every theme excluded or missing); " + FALLBACK_THEMES.playful + " is used" }
+  var s = STRATEGIES[strategy] || STRATEGIES.shuffle
+  var peek = s.peek(pool, st, atMs, rand)
+  var state = peek.state
+  if (state.pinned && pool.indexOf(state.pinned) < 0) state = withState(state, { pinned: "" })
+  return { name: state.pinned || peek.name, state: state, error: "" }
+}
+
+/**
+ * The state after a real card showed a character: the pin is used up, the character is the
+ * last one shown, and the strategy takes note.
+ *
+ * @param {ServiceState} st The state.
+ * @param {string[]} pool The pool.
+ * @param {string} strategy A name in STRATEGY_NAMES.
+ * @param {string} shown The character the card carried.
+ * @param {number} atMs The time the card's pick was for (its meeting's start).
+ * @param {() => number} rand Gives a number in [0, 1).
+ * @returns {ServiceState}
+ */
+function consumeCharacter(st, pool, strategy, shown, atMs, rand) {
+  var s = STRATEGIES[strategy] || STRATEGIES.shuffle
+  return s.consume(pool, withState(st, { pinned: "", last: shown }), shown, atMs, rand)
+}
+
+/**
+ * The time a pick is for: the start of the event that alerts now (inside its window, not fired),
+ * else the next alertable start ahead, else now. The card about to open and the preloaded
+ * character so always agree.
+ *
+ * @param {AgendaEvent[]} events The agenda.
+ * @param {number} nowMs Now, epoch milliseconds.
+ * @param {Config} cfg The config.
+ * @param {Object<string, number>} fired Keys of the alerts already shown.
+ * @returns {number} Epoch milliseconds.
+ */
+function pickTime(events, nowMs, cfg, fired) {
+  var due = nextDue(events, nowMs, cfg, fired)
+  if (due) return Number(due.startMs)
+  var starts = (events || []).filter(function(ev) { return isAlertable(ev, cfg) && Number(ev.startMs) > nowMs })
+                             .map(function(ev) { return Number(ev.startMs) })
+  return starts.length ? Math.min.apply(null, starts) : nowMs
+}
+
+/**
+ * @typedef {Object} RotationContext  What the character commands need to know.
+ * @property {ServiceState} state
+ * @property {string[]} catalog  Theme names on disk.
+ * @property {string} professional  The professional mode's theme.
+ * @property {string} playful  The playful mode's theme or strategy.
+ * @property {string} next  The next character, or "" with a fixed playful theme.
+ *
+ * @typedef {Object} CommandResult  A command's answer as data; `state` set when it is to be saved.
+ * @property {boolean} ok
+ * @property {string} action  What was done or shown, e.g. "pin", "show", "list", "refuse".
+ * @property {string} [reason]  For "refuse": a code such as "fixed-theme", "unknown", "professional",
+ *     "excluded", "too-few", "not-excluded", "unknown-epoch".
+ * @property {string} [name]
+ * @property {ServiceState} [state]
+ */
+
+/**
+ * `next` shows the next character; `pin "<theme>"` pins one for the next real card.
+ *
+ * @param {string} verb "next" or "pin".
+ * @param {string} spec For "pin": a theme name.
+ * @param {RotationContext} ctx The context.
+ * @returns {CommandResult & {strategy: string, next: string, pinned: boolean, pool: string[]}}
+ */
+function nextCommand(verb, spec, ctx) {
+  var name = String(spec || "").trim()
+  var strategy = isStrategy(ctx.playful) ? ctx.playful : ""
+  var pool = rotationPool(ctx.catalog, ctx.professional, ctx.state.exclude)
+  var base = { strategy: strategy, next: ctx.next, pinned: ctx.state.pinned !== "" && ctx.state.pinned === ctx.next, pool: pool }
+  /** @param {Object<string, *>} o @returns {*} */
+  var r = function(o) { for (var k in base) if (!(k in o)) o[k] = /** @type {*} */ (base)[k]; return o }
+  if (verb !== "pin") return r({ ok: true, action: "show" })
+  if (name === "") return r({ ok: false, action: "refuse", reason: "usage", name: name })
+  if (!strategy) return r({ ok: false, action: "refuse", reason: "fixed-theme", name: name })
+  if (!isCharacterName(name) || (ctx.catalog || []).indexOf(name) < 0) return r({ ok: false, action: "refuse", reason: "unknown", name: name })
+  if (name === ctx.professional) return r({ ok: false, action: "refuse", reason: "professional", name: name })
+  if (ctx.state.exclude.indexOf(name) >= 0) return r({ ok: false, action: "refuse", reason: "excluded", name: name })
+  return r({ ok: true, action: "pin", name: name, next: name, pinned: true, state: withState(ctx.state, { pinned: name }) })
+}
+
+/**
+ * The text `next` and `pin` print.
+ *
+ * @param {ReturnType<typeof nextCommand>} d From nextCommand.
+ * @param {string} playful The playful theme or strategy.
+ * @returns {string}
+ */
+function formatNext(d, playful) {
+  if (d.reason === "usage") return 'usage: pin "<theme>"'
+  if (!d.strategy) return d.action === "refuse"
+    ? "no strategy in use: the playful mode always shows " + playful + "; choose one with theme shuffle or theme daily"
+    : "no strategy in use: the playful mode shows " + playful
+  if (d.action === "pin") return "next: " + d.name + " (pinned for the next real card)"
+  if (d.action === "refuse") {
+    var why = { unknown: "no theme " + quoted(d.name), professional: d.name + " is the professional theme",
+                excluded: d.name + " is excluded (include it first)" }
+    return /** @type {Object<string, string>} */ (why)[d.reason || ""] + "; the pool: " + d.pool.join(", ")
+  }
+  return "next: " + d.next + (d.pinned ? " (pinned)" : " (" + d.strategy + ")")
+}
+
+/**
+ * `excluded` lists the excluded themes; `exclude "<theme>"` and `include "<theme>"` change them.
+ *
+ * @param {string} verb "excluded", "exclude" or "include".
+ * @param {string} spec For "exclude" and "include": a theme name.
+ * @param {RotationContext} ctx The context.
+ * @returns {CommandResult & {exclude: string[], pool: string[]}}
+ */
+function excludeCommand(verb, spec, ctx) {
+  var name = String(spec || "").trim()
+  var st = ctx.state
+  var pool = rotationPool(ctx.catalog, ctx.professional, st.exclude)
+  /** @param {Object<string, *>} o @returns {*} */
+  var r = function(o) { if (!o.exclude) o.exclude = st.exclude.slice(); if (!o.pool) o.pool = pool; return o }
+  if (verb === "excluded") return r({ ok: true, action: "list" })
+  if (name === "") return r({ ok: false, action: "refuse", reason: "usage", name: verb })
+  if (verb === "include") {
+    if (st.exclude.indexOf(name) < 0) return r({ ok: false, action: "refuse", reason: "not-excluded", name: name })
+    var back = st.exclude.filter(function(n) { return n !== name })
+    return r({ ok: true, action: "include", name: name, exclude: back, pool: rotationPool(ctx.catalog, ctx.professional, back),
+               state: withState(st, { exclude: back }) })
+  }
+  if (!isCharacterName(name) || (ctx.catalog || []).indexOf(name) < 0) return r({ ok: false, action: "refuse", reason: "unknown", name: name })
+  if (name === ctx.professional) return r({ ok: false, action: "refuse", reason: "professional", name: name })
+  if (st.exclude.indexOf(name) >= 0) return r({ ok: false, action: "refuse", reason: "excluded", name: name })
+  if (pool.length - 1 < 2) return r({ ok: false, action: "refuse", reason: "too-few", name: name })
+  if (st.exclude.length >= MAX_STATE_NAMES) return r({ ok: false, action: "refuse", reason: "too-many", name: name })
+  var out = st.exclude.concat([name])
+  return r({ ok: true, action: "exclude", name: name, exclude: out, pool: rotationPool(ctx.catalog, ctx.professional, out),
+             state: withState(st, { exclude: out, pinned: st.pinned === name ? "" : st.pinned }) })
+}
+
+/**
+ * The text `excluded`, `exclude` and `include` print.
+ *
+ * @param {ReturnType<typeof excludeCommand>} d From excludeCommand.
+ * @returns {string}
+ */
+function formatExclude(d) {
+  var tail = "excluded: " + (d.exclude.length ? d.exclude.join(", ") : "none") + "; pool: " + (d.pool.length ? d.pool.join(", ") : "empty")
+  if (d.action === "refuse") {
+    var why = { usage: "usage: " + d.name + ' "<theme>"', "not-excluded": quoted(d.name) + " is not excluded",
+                unknown: "no theme " + quoted(d.name), professional: d.name + " is the professional theme, never in the pool",
+                excluded: d.name + " is already excluded", "too-few": "excluding " + d.name + " would leave fewer than two characters",
+                "too-many": "too many excluded themes" }
+    return /** @type {Object<string, string>} */ (why)[d.reason || ""] + "; " + tail
+  }
+  if (d.action === "exclude") return d.name + " excluded; " + tail
+  if (d.action === "include") return d.name + " back in the pool; " + tail
+  return tail
+}
+
+/**
+ * What moving between two epochs changes for this user: the keys whose effective value would
+ * change, and the keys whose default changes but that the user chose, with where and how to undo.
+ *
+ * @param {number} from The current epoch.
+ * @param {number} to The target epoch.
+ * @param {string[]} setKeys Keys ominous.json sets (parseConfig).
+ * @param {boolean} savedMode Whether state.json holds a mode.
+ * @param {ThemeChoice} savedThemes The `theme` command's choice.
+ * @returns {{changes: {key: string, from: *, to: *}[], kept: {key: string, where: string, undo: string}[]}}
+ */
+function defaultsDiff(from, to, setKeys, savedMode, savedThemes) {
+  var a = /** @type {Object<string, *>} */ (/** @type {*} */ (defaultsFor(from)))
+  var b = /** @type {Object<string, *>} */ (/** @type {*} */ (defaultsFor(to)))
+  /** @type {{key: string, from: *, to: *}[]} */
+  var changes = []
+  /** @type {{key: string, where: string, undo: string}[]} */
+  var kept = []
+  /** @param {string} key @param {*} x @param {*} y @param {string} where @param {string} undo */
+  var add = function(key, x, y, where, undo) {
+    if (JSON.stringify(x) === JSON.stringify(y)) return
+    if (setKeys.indexOf(key) >= 0) kept.push({ key: key, where: "ominous.json", undo: "remove \"" + key + "\" from ominous.json" })
+    else if (where) kept.push({ key: key, where: where, undo: undo })
+    else changes.push({ key: key, from: x, to: y })
+  }
+  Object.keys(b).forEach(function(k) {
+    if (k === "themes") MODES.forEach(function(m) {
+      add("themes." + m, a.themes[m], b.themes[m], savedThemes && savedThemes[m] ? "the theme command" : "",
+          "omarchy-shell ominous theme reset " + m)
+    })
+    else add(k, a[k], b[k], k === "mode" && savedMode ? "the mode switch" : "", "press M on the card, or click its switch")
+  })
+  return { changes: changes, kept: kept }
+}
+
+/**
+ * `defaults` shows what the latest defaults would change; `adopt "latest"` or `adopt "<n>"`
+ * moves to an epoch. An epoch saved by a newer version is shown as saved and never lowered:
+ * `adopt` refuses it (`newer`), as going back is that version's choice to make.
+ *
+ * @param {string} verb "defaults" or "adopt".
+ * @param {string} spec For "adopt": "latest" or an epoch number.
+ * @param {{state: ServiceState, setKeys: string[], savedMode: boolean, savedThemes: ThemeChoice}} ctx The context.
+ * @returns {CommandResult & {epoch: number, latest: number, target: number, known: number[],
+ *     changes: {key: string, from: *, to: *}[], kept: {key: string, where: string, undo: string}[]}}
+ */
+function defaultsCommand(verb, spec, ctx) {
+  var word = verb === "adopt" ? String(spec || "").trim() : ""
+  var saved = ctx.state.epoch === null ? 1 : ctx.state.epoch
+  var epoch = knownEpoch(saved)
+  var known = []
+  for (var i = 1; i <= LATEST_EPOCH; i++) known.push(i)
+  var target = verb !== "adopt" || word === "latest" ? LATEST_EPOCH : /^\d+$/.test(word) ? Number(word) : NaN
+  var base = { epoch: saved, latest: LATEST_EPOCH, known: known, target: target }
+  if (saved > LATEST_EPOCH)
+    return /** @type {*} */ ({ ok: verb !== "adopt", action: verb === "adopt" ? "refuse" : "show", reason: "newer", name: word,
+                               epoch: saved, latest: LATEST_EPOCH, known: known, target: target, changes: [], kept: [] })
+  if (known.indexOf(target) < 0)
+    return /** @type {*} */ ({ ok: false, action: "refuse", reason: "unknown-epoch", name: word, epoch: epoch, latest: LATEST_EPOCH,
+                               known: known, target: target, changes: [], kept: [] })
+  var diff = defaultsDiff(epoch, target, ctx.setKeys || [], ctx.savedMode, ctx.savedThemes || {})
+  /** @type {*} */
+  var out = { ok: true, action: verb === "adopt" ? "set" : "show", changes: diff.changes, kept: diff.kept }
+  for (var k in base) out[k] = /** @type {*} */ (base)[k]
+  if (verb === "adopt") out.state = withState(ctx.state, { epoch: target })
+  return out
+}
+
+/**
+ * The text `defaults` and `adopt` print.
+ *
+ * @param {ReturnType<typeof defaultsCommand>} d From defaultsCommand.
+ * @returns {string}
+ */
+function formatDefaults(d) {
+  if (d.reason === "newer")
+    return "your defaults: epoch " + d.epoch + ", saved by a newer Ominous; this version applies epoch " + d.latest
+      + (d.action === "refuse" ? "; nothing changed (adopt never lowers it)" : "")
+  if (d.action === "refuse") return "unknown defaults " + quoted(d.name) + '; usage: adopt "latest" or adopt "<n>", n one of ' + d.known.join(", ")
+  /** @type {string[]} */
+  var lines = []
+  if (d.action === "set") lines.push("defaults now epoch " + d.target + (d.target === d.latest ? " (the latest)" : ""))
+  else lines.push("your defaults: epoch " + d.epoch + "; latest: epoch " + d.latest)
+  if (d.action === "show" && d.epoch === d.latest) return lines.concat(["already the latest defaults"]).join("\n")
+  if (d.changes.length) {
+    lines.push(d.action === "set" ? "changed:" : "would change:")
+    d.changes.forEach(function(c) { lines.push("  " + c.key + "  " + inlineJson(c.from) + " -> " + inlineJson(c.to)) })
+  } else lines.push(d.action === "set" ? "nothing changed for you" : "nothing would change for you")
+  if (d.kept.length) {
+    lines.push("kept, your own choice:")
+    d.kept.forEach(function(c) { lines.push("  " + c.key + "  " + c.where + "  (to change it: " + c.undo + ")") })
+  }
+  if (d.action === "show") lines.push('apply: omarchy-shell ominous adopt "latest"')
+  return lines.join("\n")
 }
 
 // ---------------------------------------------------------------- Payloads
