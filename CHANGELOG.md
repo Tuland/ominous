@@ -14,7 +14,7 @@ All notable changes to Ominous are listed here. The format follows
 - `fullTenseIntro` (default `false`): tense starts earlier, inside the time the card is already
   open, so a playful character's tense intro (the close-up) plays whole. See
   [tense timing](docs/configuration.md#tense-timing).
-- With two or more monitors, **Move** (or `N`) sets the card aside on the next monitor: no veil
+- With two or more monitors, **Next monitor** (or `N`) sets the card aside on the next monitor: no veil
   and no keyboard, so you keep working and still see the countdown; only the card takes clicks.
   **Back** brings it to the monitor it came from. See
   [set the card aside](docs/usage.md#set-the-card-aside).

@@ -73,11 +73,12 @@ monitor.
 - **WHEN** a card is open and the shell lists only a placeholder screen
 - **THEN** the card is not shown on the placeholder, and appears on the first real monitor connected
 
-### Requirement: Setting the card aside
-While at least two real monitors are connected, a normal card SHALL show a "Move" button, and the
-`N` key SHALL do the same: set the card aside on the next real monitor. The button SHALL NOT be
-part of the Join/Dismiss keyboard cycle, and the input guard SHALL apply to it and to `N`. With
-one real monitor, a normal card SHALL show no "Move" button and `N` SHALL do nothing.
+### Requirement: Sending the card to the next monitor
+While at least two real monitors are connected, a normal card SHALL show a "Next monitor" button,
+its key hints SHALL list "N  next monitor", and the `N` key SHALL do the same as the button: set
+the card aside on the next real monitor. The button SHALL NOT be part of the Join/Dismiss keyboard
+cycle, and the input guard SHALL apply to it and to `N`. With one real monitor, a normal card
+SHALL show no "Next monitor" button, no `N` hint, and `N` SHALL do nothing.
 
 #### Scenario: Two monitors
 - **WHEN** a card is on the external monitor, the laptop screen is also connected, and the user presses `N` after the input guard
@@ -85,13 +86,13 @@ one real monitor, a normal card SHALL show no "Move" button and `N` SHALL do not
 
 #### Scenario: One monitor
 - **WHEN** only one real monitor is connected, or the others are placeholders
-- **THEN** a normal card shows no "Move" button and `N` does nothing
+- **THEN** a normal card shows no "Next monitor" button and no `N` hint, and `N` does nothing
 
 #### Scenario: Guarded move
 - **WHEN** the user presses `N` within the input guard
 - **THEN** the card stays where it is
 
-#### Scenario: Tab skips Move
+#### Scenario: Tab skips Next monitor
 - **WHEN** the user presses Tab on a card with a meeting link
 - **THEN** the selection moves between Join and Dismiss only
 
@@ -110,12 +111,12 @@ not among them, it SHALL be the first in that order. Placeholder screens SHALL n
 
 #### Scenario: Placeholder in between
 - **WHEN** the shell lists a placeholder screen besides two real monitors
-- **THEN** Move alternates between the two real monitors only
+- **THEN** Next monitor alternates between the two real monitors only
 
 ### Requirement: The card set aside
 A card set aside SHALL be the same card, centred on its monitor, with its meeting, countdown,
 phase and mode, with no veil and without the keyboard. Only the card SHALL take clicks; the rest
-of that monitor SHALL work as usual. It SHALL show "Back" instead of "Move", whatever the number
+of that monitor SHALL work as usual. It SHALL show "Back" instead of "Next monitor", whatever the number
 of monitors, and a keyboard glyph with "Keyboard free" in the phase color instead of the key
 hints. Join, Back and Dismiss SHALL stay clickable, after the input guard.
 

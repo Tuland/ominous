@@ -57,7 +57,7 @@ Which meetings alert:
 
 ## Set the card aside
 
-With two or more monitors the card has a **Move** button, and `N` does the same: the card goes
+With two or more monitors the card has a **Next monitor** button, and `N` does the same: the card goes
 to the next monitor, left to right (then top to bottom), back to the first after the last. There
 it is set aside, so you can keep working and still see the countdown:
 

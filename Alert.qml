@@ -60,7 +60,7 @@ Item {
   // Not simply the focused monitor: the focus follows the mouse, so clicking Back would focus the
   // card's own monitor.
   property var originScreen: null
-  // Whether Move has another real monitor to go to (Logic.nextScreen).
+  // Whether Next monitor has another real monitor to go to (Logic.nextScreen).
   readonly property bool canMove: Logic.nextScreen(Quickshell.screens.map(root.screenInfo), root.targetName) >= 0
   // Bring a card set aside back when its meeting starts (from the config, through the payload).
   property bool returnWhenStarted: false
@@ -631,10 +631,10 @@ Item {
             onActivated: if (!root.guardedNow()) root.dismiss()
           }
 
-          // Outside the Join/Dismiss cycle, like the mode switch: a click, or N for Move.
+          // Outside the Join/Dismiss cycle, like the mode switch: a click, or N for Next monitor.
           ActionButton {
             visible: root.aside || root.canMove
-            label: root.aside ? "Back" : "Move"
+            label: root.aside ? "Back" : "Next monitor"
             current: false
             accent: root.signalColor
             cardColor: root.cardColor
@@ -652,7 +652,7 @@ Item {
           // by the Nerd Font like the shell's own icons) and the phase color say so.
           text: root.aside ? "\udb80\udf0c  Keyboard free"
                 : (root.url !== "" ? "← →  choose    " : "") + "Enter  confirm    Esc  dismiss    M  mode"
-                  + (root.canMove ? "    N  next" : "")
+                  + (root.canMove ? "    N  next monitor" : "")
           textFormat: Text.PlainText
           color: root.aside ? root.signalColor : root.mutedColor
           font.family: Style.font.family
