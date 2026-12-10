@@ -8,7 +8,7 @@
 #     --keys     also inject keystrokes with wtype (M toggles the mode); opt-in because
 #                it types into whatever has the keyboard if the card is not up yet
 # The card flashes on screen and grabs the keyboard several times. Your state files
-# (state.json, themes.json, service.json) and any user theme named marine are restored on exit,
+# (state.json, themes.json, service.json, overrides.json) and any user theme named marine are restored on exit,
 # and ominous.json is only read (its checksum is compared at the end).
 # Prints PASS/FAIL per check (a failure with its reason: the command's last stderr line that
 # reads like an error, else its last non-blank one) and a final `live: N passed, M failed` line; exits 1 on any failure.
@@ -27,6 +27,7 @@ STATE_DIR=$HOME/.local/state/ominous
 STATE=$STATE_DIR/state.json
 THEME_CHOICE=$STATE_DIR/themes.json
 SERVICE=$STATE_DIR/service.json
+OVERRIDES=$STATE_DIR/overrides.json
 THEMES=$HOME/.config/omarchy/ominous/themes
 ID=io.github.tuland.ominous
 
@@ -70,8 +71,8 @@ overlay_open() {
 overlay_closed() { ! overlay_open; }
 
 # The user files the checks change, and their names inside the backup folder.
-USER_FILES=("$STATE" "$THEME_CHOICE" "$SERVICE" "$THEMES/marine.json")
-BACKUP_NAMES=(state.json themes.json service.json marine.json)
+USER_FILES=("$STATE" "$THEME_CHOICE" "$SERVICE" "$OVERRIDES" "$THEMES/marine.json")
+BACKUP_NAMES=(state.json themes.json service.json overrides.json marine.json)
 BK=$(mktemp -d) || exit 1
 #######################################
 # Copies one user file into the backup folder, if it exists. A failed copy, or a symlink
@@ -151,6 +152,8 @@ if ! status_ok; then
 fi
 hide; wait_for 15 overlay_closed
 sum_before=$(md5sum "$CONFIG" 2>/dev/null | cut -d' ' -f1)
+# No settings from the panel while the checks run (overrides.json is restored on exit).
+rm -f "$OVERRIDES"; settle
 
 # ---- status
 status_shape() { jsonget "d['mode'] in ('professional','playful') and set(d['themes'])=={'professional','playful'} and 'themeError' in d and 'tenseSeconds' in d['config']" | grep -qx True; }
@@ -193,6 +196,78 @@ state_removed() { rm -f "$STATE"; settle; mode_is "$(cfg_mode)"; }
 check "a saved playful mode wins over the config" state_playful
 check "a garbage state file falls back to the config mode" state_garbage
 check "deleting the state file falls back to the config mode" state_removed
+
+# ---- settings from the panel (overrides.json) and the mode command
+# The file's own value of leadSeconds, before any panel value.
+file_lead() { jsonget "d['config']['leadSeconds']"; }
+set_shows_in_status() {
+  local file; file=$(file_lead)
+  [[ $(omarchy-shell ominous set "leadSeconds 90") == "leadSeconds 90"* ]] || return 1
+  [[ $(jsonget "(d['config']['leadSeconds'], d['sources']['leadSeconds'])") == "(90, 'panel')" ]] || return 1
+  grep -q '"leadSeconds": *90' "$OVERRIDES" || return 1
+  omarchy-shell ominous config > "$BK/config.out" || return 1
+  grep -q '^//   leadSeconds: 90  (back to this file: omarchy-shell ominous reset "leadSeconds")' "$BK/config.out" || return 1
+  grep -q "^  \"leadSeconds\": $file," "$BK/config.out"
+}
+check "set leadSeconds 90: status shows it from the panel, config keeps the file's value" set_shows_in_status
+reset_goes_back() {
+  [[ $(omarchy-shell ominous reset "leadSeconds") == "leadSeconds back to"* ]] || return 1
+  [[ $(jsonget "d['sources']['leadSeconds']") != panel ]]
+}
+check "reset leadSeconds: the value comes from ominous.json or the default again" reset_goes_back
+dim_theme() {
+  local file_dim r
+  omarchy-shell ominous reset "dim" >/dev/null
+  file_dim=$(jsonget "d['config']['dim']")
+  [[ $(omarchy-shell ominous set "dim 0.35") == "dim 0.35"* ]] || return 1
+  [[ $(omarchy-shell ominous set "dim theme") == "dim theme"* ]] || return 1
+  if [[ $file_dim == None ]]; then
+    # The theme's veil is what the file gives already: no panel value is kept.
+    [[ $(jsonget "(d['config']['dim'], d['sources']['dim'])") != *panel* ]]; r=$?
+  else
+    [[ $(jsonget "(d['config']['dim'], d['sources']['dim'])") == "(None, 'panel')" ]]; r=$?
+  fi
+  omarchy-shell ominous reset "dim" >/dev/null; return $r
+}
+check "set dim theme keeps a panel value only where it differs from ominous.json" dim_theme
+set_refused() {
+  local before after
+  omarchy-shell ominous set "tenseSeconds 20" >/dev/null
+  before=$(md5sum "$OVERRIDES" | cut -d' ' -f1)
+  [[ $(omarchy-shell ominous set "leadSeconds soon") == *refused* ]] || return 1
+  [[ $(omarchy-shell ominous set "joinHosts []") == "unknown key"* ]] || return 1
+  [[ $(omarchy-shell ominous set 'joinHostsAdd ["not a host"]') == *refused* ]] || return 1
+  settle; after=$(md5sum "$OVERRIDES" | cut -d' ' -f1)
+  omarchy-shell ominous reset "tenseSeconds" >/dev/null
+  [[ $before == "$after" ]]
+}
+check "a refused set changes nothing" set_refused
+set_list() {
+  local r
+  [[ $(omarchy-shell ominous set 'joinServicesRemove ["Proton Meet", "Webex"]') == "joinServicesRemove "* ]] || return 1
+  [[ $(jsonget "(d['config']['joinServicesRemove'], d['sources']['joinServicesRemove'])") == "(['Proton Meet', 'Webex'], 'panel')" ]]; r=$?
+  omarchy-shell ominous reset "joinServicesRemove" >/dev/null; return $r
+}
+check "set takes a JSON list with spaces in its names, and reset drops it" set_list
+calendar_list() {
+  [[ $(omarchy-shell ominous calendars) == "reading the calendars" ]] || return 1
+  settle
+  jsonget "isinstance(d['calendarList'], list) and all(set(c) == {'name', 'value'} for c in d['calendarList'])" | grep -qx True
+}
+check "calendars reads OmaCal's list again; status gives names and values only" calendar_list
+mode_command() {
+  local was; was=$(jsonget "d['mode']")
+  [[ $(omarchy-shell ominous mode "professional") == "mode: professional"* ]] && state_file_mode professional && mode_is professional || return 1
+  [[ $(omarchy-shell ominous mode "loud") == usage:* ]] || return 1
+  omarchy-shell ominous mode "$was" >/dev/null; settle; mode_is "$was"
+}
+# Whether state.json holds mode $1.
+state_file_mode() { [[ $(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['mode'])" "$STATE" 2>/dev/null) == "$1" ]]; }
+check "mode professional saves the mode as the switch does; a bad mode is refused" mode_command
+status_new_fields() {
+  jsonget "isinstance(d['sources'], dict) and isinstance(d['overrides'], dict) and isinstance(d['ignoredOverrides'], list) and isinstance(d['characters'], list) and d['ready'] is True" | grep -qx True
+}
+check "status reports sources, overrides, ignoredOverrides, characters and ready" status_new_fields
 
 # ---- user themes
 # These checks break and fix a user marine.json, so playful must use marine: forget a saved

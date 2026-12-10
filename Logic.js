@@ -3,17 +3,22 @@
 // Every decision the plugin makes, as pure functions: no QML types, so the tests
 // in tests/ run them under node, and Service.qml and Alert.qml stay glue.
 //
+// Terms follow docs/glossary.md. Where a code name differs from its term: `dim` is the Veil,
+// `leadSeconds` is Card appears, `tenseSeconds` is Turns tense.
+//
 //   Constants
-//   Values and links ......... numberOrNaN, quoted, cleanText, isThemeName, safeUrl, hostOf, linkHost, displayHost, shortHost, checkHostList, hostList, hostIn, joinTarget, unknownLinkTip
+//   Values and links ......... numberOrNaN, quoted, cleanText, isThemeName, safeUrl, hostOf, linkHost, displayHost, shortHost, checkHostList, resolveJoinHosts, joinChoices, joinDifferences, hostList, hostIn, joinTarget, unknownLinkTip
 //   Config and saved state ... knownEpoch, defaultsFor, isStrategy, checkConfig, normalizeConfig, stripJsonc, parseConfig, inlineJson, formatConfig, configSchema, resolveMode, savedMode, parseThemeOverrides, resolveThemes
-//   Agenda ................... isAlertable, isConfirmed, eventKey, nextDue, isDueNow, claimDue, pruneFired, statusSnapshot, utf8Over, readAgenda
+//   Panel settings ........... checkOverride, parseOverrides, fileValues, withOverrides, overridesText, overrideLabel, setCommand, resetCommand, modeCommand, configSources
+//   Agenda ................... calendarKey, parseCalendars, isAlertable, isConfirmed, eventKey, nextDue, isDueNow, claimDue, pruneFired, statusSnapshot, utf8Over, readAgenda
 //   The open card ............ validEventId, shownFor, changedFields, closingFollow, calendarFollow, followShown, closingUntil, holdsAlerts, holdCommand, holdLeft
 //   Timing on the card ....... phase, tenseIntroMs, tenseThresholdMs, tenseWindowMs, tenseStartFrame, latchedTenseThresholdMs, isNewCard, progress, countdown, countdownSample, unusedDescent, isOver, shouldClose, clockLabel, noticeText
 //   Card input ............... isGuarded, initialSelection, nextSelection, activation, isRealScreen, pickScreen, nextScreen
-//   Themes ................... normalizeSprite, normalizeTheme, pickTheme, frameAt, nextFrame, joltOnEnter, joltOnStep, sameArt, spriteTop
+//   Themes ................... isEmojiBase, themeEmoji, normalizeSprite, normalizeTheme, pickTheme, frameAt, nextFrame, joltOnEnter, joltOnStep, sameArt, spriteTop
 //   Theme commands ........... themeCatalog, formatThemeList, themeCommand
 //   Characters ............... isCharacterName, cleanNames, parseServiceState, serviceStateText, withState, initialEpoch, rotationPool, randomIndex, dealRound, reconcileBag, fnv1a, localDay, dailyOrder, dailyPick, dailyAfterCard, nextCharacter, consumeCharacter, pickTime, nextCommand, formatNext, excludeCommand, formatExclude, defaultsDiff, defaultsCommand, formatDefaults
-//   Payloads ................. eventPayload, look, normalizeNotice, normalizePayload, previewPayload
+//   Bar panel ................ choiceEmoji, panelModel
+//   Payloads ................. eventPayload, look, cardTiming, followLook, normalizeNotice, normalizePayload, previewPayload
 
 // ---------------------------------------------------------------- Constants
 
@@ -33,6 +38,10 @@ var JOIN_SERVICES = [
 
 /** The hosts recognized when ominous.json has no joinHosts. */
 var DEFAULT_JOIN_HOSTS = JOIN_SERVICES.map(function(e) { return e[0] })
+
+/** The meeting services by name, once each, in JOIN_SERVICES order (`joinServicesRemove`). */
+var JOIN_SERVICE_NAMES = JOIN_SERVICES.map(function(e) { return e[1] })
+  .filter(function(n, i, all) { return all.indexOf(n) === i })
 
 /** Other meeting hosts, shown commented out in the printed config for the user to enable. */
 var OPTIONAL_JOIN_HOSTS = [
@@ -59,15 +68,28 @@ var CONFIG_FIELDS = [
   { key: "joinHosts", default: DEFAULT_JOIN_HOSTS, optional: OPTIONAL_JOIN_HOSTS,
     description: "Meeting hosts where Join is selected first (subdomains too); your list replaces this one. Recognized means the service, not the meeting.",
     schema: { type: "array", items: { type: "string", pattern: "^[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+\\.?$" } } },
+  // The three below change joinHosts without restating it (resolveJoinHosts).
+  { key: "joinServicesRemove", default: [],
+    description: "Meeting services to take out of joinHosts, by name (Meet, Zoom, Teams...): all their hosts go.",
+    schema: { type: "array", items: { type: "string", enum: JOIN_SERVICE_NAMES } } },
+  { key: "joinHostsAdd", default: [],
+    description: "Hosts to add to joinHosts, such as one of the commented ones above.",
+    schema: { type: "array", items: { type: "string", pattern: "^[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+\\.?$" } } },
+  { key: "joinHostsRemove", default: [],
+    description: "Single hosts to take out of joinHosts.",
+    schema: { type: "array", items: { type: "string", pattern: "^[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+\\.?$" } } },
+  // "Card appears" in the panel and the docs.
   { key: "leadSeconds", default: 60,
     description: "Seconds before the start when the card appears (0-3600).",
     schema: { type: "number", minimum: 0, maximum: 3600 } },
+  // "Turns tense" in the panel and the docs.
   { key: "tenseSeconds", default: 15,
     description: "Seconds before the start when the card turns tense (0-3600); 0 = never.",
     schema: { type: "number", minimum: 0, maximum: 3600 } },
   { key: "fullTenseIntro", default: false,
     description: "true = turn tense earlier, while the card is open, so the tense intro plays whole.",
     schema: { type: "boolean" } },
+  // The "Veil" in the panel and the docs.
   { key: "dim", default: null,
     description: "Opacity of the veil behind the card, 0-1; null = the theme's own.",
     schema: { type: ["number", "null"], minimum: 0, maximum: 1 } },
@@ -200,7 +222,11 @@ var THEME_USAGE = 'usage: theme "<name> [professional|playful]" or theme "reset 
  * @property {string} mode  "professional" or "playful".
  * @property {{professional: string, playful: string}} themes  Theme name per mode.
  * @property {boolean} onlyWithLink  Alert only for meetings with an https join link.
- * @property {string[]} joinHosts  Lowercase hosts whose links are recognized, subdomains included.
+ * @property {string[]} joinHosts  The base list of hosts whose links are recognized, subdomains
+ *     included; the hosts in use are resolveJoinHosts(config).
+ * @property {string[]} joinServicesRemove  Services taken out of joinHosts, by name.
+ * @property {string[]} joinHostsAdd  Hosts added to joinHosts.
+ * @property {string[]} joinHostsRemove  Hosts taken out of joinHosts.
  *
  * @typedef {Object} ScreenInfo  A screen the shell lists: its name, position and logical size.
  * @property {string} name The connector name, e.g. "eDP-1", or "FALLBACK" for the placeholder.
@@ -426,6 +452,106 @@ function shortHost(text, max) {
 }
 
 /**
+ * The join hosts in use: the base (`joinHosts`, else the defaults) without the hosts of the
+ * removed services and the removed hosts, then the added hosts. A service added to the defaults
+ * in a later version is in use unless its name was removed.
+ *
+ * @param {Config} cfg The config.
+ * @returns {string[]} Lowercase hosts, each once.
+ */
+function resolveJoinHosts(cfg) {
+  var removedServices = cfg.joinServicesRemove || []
+  var removed = (cfg.joinHostsRemove || []).concat(JOIN_SERVICES.filter(function(e) {
+    return removedServices.indexOf(e[1]) >= 0
+  }).map(function(e) { return e[0] }))
+  /** @type {string[]} */
+  var out = []
+  ;(cfg.joinHosts || []).concat(cfg.joinHostsAdd || []).forEach(function(h) {
+    if (out.indexOf(h) < 0 && (removed.indexOf(h) < 0 || (cfg.joinHostsAdd || []).indexOf(h) >= 0)) out.push(h)
+  })
+  return out
+}
+
+/**
+ * The bar panel's Join hosts menu: one entry per service of the base list (`service:<name>`),
+ * the base's other hosts, the optional hosts and the added ones (`host:<host>`), and which are
+ * ticked now. Removing a single host of a ticked service stays as it is.
+ *
+ * @param {Config} cfg The effective config.
+ * @returns {{options: {value: string, label: string, description: string}[], ticked: string[]}}
+ */
+function joinChoices(cfg) {
+  var baseHosts = cfg.joinHosts || []
+  var removedServices = cfg.joinServicesRemove || []
+  var added = cfg.joinHostsAdd || []
+  var removed = cfg.joinHostsRemove || []
+  /** @type {{value: string, label: string, description: string}[]} */
+  var options = []
+  /** @type {string[]} */
+  var ticked = []
+  /** @param {string} value @param {string} label @param {string} description @param {boolean} on */
+  var add = function(value, label, description, on) {
+    if (options.some(function(o) { return o.value === value })) {
+      if (on && ticked.indexOf(value) < 0) ticked.push(value)
+      return
+    }
+    options.push({ value: value, label: label, description: description })
+    if (on) ticked.push(value)
+  }
+  JOIN_SERVICE_NAMES.forEach(function(name) {
+    var hosts = JOIN_SERVICES.filter(function(e) { return e[1] === name }).map(function(e) { return e[0] })
+    var inBase = hosts.filter(function(h) { return baseHosts.indexOf(h) >= 0 })
+    if (inBase.length > 0) add("service:" + name, name, inBase.join(", "), removedServices.indexOf(name) < 0)
+  })
+  baseHosts.forEach(function(h) {
+    if (!JOIN_SERVICES.some(function(e) { return e[0] === h })) add("host:" + h, h, "", removed.indexOf(h) < 0)
+  })
+  added.forEach(function(h) { add("host:" + h, h, PANEL_TEXT.added, true) })
+  OPTIONAL_JOIN_HOSTS.forEach(function(h) { add("host:" + h, h, PANEL_TEXT.optional, false) })
+  return { options: options, ticked: ticked }
+}
+
+/**
+ * The three difference keys for the Join hosts menu's ticked entries (joinChoices' values).
+ *
+ * @param {string[]} ticked The ticked values, `service:<name>` or `host:<host>`.
+ * @param {Config} cfg The effective config the menu was built from.
+ * @returns {{joinServicesRemove: string[], joinHostsAdd: string[], joinHostsRemove: string[]}}
+ */
+function joinDifferences(ticked, cfg) {
+  var on = (Array.isArray(ticked) ? ticked : []).map(String)
+  var baseHosts = cfg.joinHosts || []
+  var serviceHosts = JOIN_SERVICES.map(function(e) { return e[0] })
+  /** @type {string[]} */
+  var servicesRemove = []
+  joinChoices(cfg).options.forEach(function(o) {
+    if (o.value.indexOf("service:") === 0 && on.indexOf(o.value) < 0) servicesRemove.push(o.value.slice(8))
+  })
+  // Services the base lacks stay removed if they were, so a later default does not bring them back.
+  ;(cfg.joinServicesRemove || []).forEach(function(n) {
+    if (servicesRemove.indexOf(n) < 0 && on.indexOf("service:" + n) < 0 &&
+        !JOIN_SERVICES.some(function(e) { return e[1] === n && baseHosts.indexOf(e[0]) >= 0 })) servicesRemove.push(n)
+  })
+  /** @type {string[]} */
+  var hostsRemove = (cfg.joinHostsRemove || []).filter(function(h) { return serviceHosts.indexOf(h) >= 0 })
+  baseHosts.forEach(function(h) {
+    if (serviceHosts.indexOf(h) < 0 && on.indexOf("host:" + h) < 0 && hostsRemove.indexOf(h) < 0) hostsRemove.push(h)
+  })
+  /** @type {string[]} */
+  var hostsAdd = []
+  var removedByService = JOIN_SERVICES.filter(function(e) { return servicesRemove.indexOf(e[1]) >= 0 }).map(function(e) { return e[0] })
+  on.forEach(function(v) {
+    var h = v.indexOf("host:") === 0 ? v.slice(5) : ""
+    if (h === "") return
+    // A ticked host is in use: out of the removed ones, and added unless the base alone keeps it.
+    hostsRemove = hostsRemove.filter(function(x) { return x !== h })
+    var kept = baseHosts.indexOf(h) >= 0 && removedByService.indexOf(h) < 0
+    if (!kept && hostsAdd.indexOf(h) < 0) hostsAdd.push(h)
+  })
+  return { joinServicesRemove: servicesRemove, joinHostsAdd: hostsAdd, joinHostsRemove: hostsRemove }
+}
+
+/**
  * Cleans a list of hosts to recognize: entries trimmed, lower-cased, without a trailing dot, kept
  * only when they are plain host names with at least one dot, no duplicates.
  *
@@ -441,7 +567,7 @@ function checkHostList(raw) {
   if (!Array.isArray(raw)) return { hosts: hosts, rejected: rejected }
   raw.forEach(function(/** @type {*} */ h) {
     var host = typeof h === "string" ? h.trim().toLowerCase().replace(/\.$/, "") : ""
-    if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host)) rejected.push(h)
+    if (host.length > 253 || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host)) rejected.push(h)
     else if (hosts.indexOf(host) < 0) hosts.push(host)
   })
   return { hosts: hosts, rejected: rejected }
@@ -577,9 +703,9 @@ function checkConfig(raw, epoch) {
     if (Array.isArray(raw.calendars)) {
       cfg.calendars = []
       raw.calendars.forEach(function(/** @type {*} */ c) {
-        var name = typeof c === "string" || typeof c === "number" ? String(c).trim().toLowerCase() : ""
-        if (name === "") ignore("calendars", c)
-        else cfg.calendars.push(name)
+        var name = typeof c === "string" || typeof c === "number" ? calendarKey(String(c)) : ""
+        if (name === "" || cfg.calendars.length >= MAX_CALENDARS) ignore("calendars", c)
+        else if (cfg.calendars.indexOf(name) < 0) cfg.calendars.push(name)
       })
     } else ignore("calendars", raw.calendars)
   }
@@ -612,12 +738,23 @@ function checkConfig(raw, epoch) {
   }
   if (typeof raw.onlyWithLink === "boolean") cfg.onlyWithLink = raw.onlyWithLink
   else if (has("onlyWithLink")) ignore("onlyWithLink", raw.onlyWithLink)
-  if (has("joinHosts")) {
-    if (Array.isArray(raw.joinHosts)) {
-      var checked = checkHostList(raw.joinHosts)
-      cfg.joinHosts = checked.hosts
-      checked.rejected.forEach(function(r) { ignore("joinHosts", r) })
-    } else ignore("joinHosts", raw.joinHosts)
+  ;["joinHosts", "joinHostsAdd", "joinHostsRemove"].forEach(function(k) {
+    if (!has(k)) return
+    if (Array.isArray(raw[k])) {
+      var checked = checkHostList(raw[k])
+      var target = /** @type {*} */ (cfg)
+      target[k] = checked.hosts
+      checked.rejected.forEach(function(r) { ignore(k, r) })
+    } else ignore(k, raw[k])
+  })
+  if (has("joinServicesRemove")) {
+    if (Array.isArray(raw.joinServicesRemove)) {
+      cfg.joinServicesRemove = []
+      raw.joinServicesRemove.forEach(function(/** @type {*} */ n) {
+        if (JOIN_SERVICE_NAMES.indexOf(n) < 0) ignore("joinServicesRemove", n)
+        else if (cfg.joinServicesRemove.indexOf(n) < 0) cfg.joinServicesRemove.push(n)
+      })
+    } else ignore("joinServicesRemove", raw.joinServicesRemove)
   }
   // A key counts as set when the file has it and it was not refused as a whole.
   Object.keys(DEFAULTS).forEach(function(k) {
@@ -741,9 +878,11 @@ function inlineJson(v) {
  * @param {Config} config The effective config.
  * @param {string[]} unknownKeys Keys the user's file has that Ominous does not use.
  * @param {string[]} ignored Values of the user's file that were refused (see checkConfig); may be left out.
+ * @param {Object<string, *>=} overrides The values saved from the bar panel (parseOverrides), named
+ *     in a comment at the top and never printed as values; may be left out.
  * @returns {string}
  */
-function formatConfig(config, unknownKeys, ignored) {
+function formatConfig(config, unknownKeys, ignored, overrides) {
   var cfg = /** @type {Object<string, *>} */ (/** @type {*} */ (config))
   var lines = [
     "// Ominous settings. Every key is optional: a missing key keeps its default.",
@@ -756,6 +895,14 @@ function formatConfig(config, unknownKeys, ignored) {
     lines.push("// Unknown keys in your file, ignored: " + unknownKeys.map(function(k) { return quoted(k) }).join(", "))
   if (ignored && ignored.length > 0)
     lines.push("// Values in your file that were ignored, so the default is used: " + ignored.join("; "))
+  var panel = OVERRIDE_KEYS.filter(function(k) { return !!overrides && Object.prototype.hasOwnProperty.call(overrides, k) })
+  if (panel.length > 0) {
+    lines.push("// Set from the bar panel, and used instead of the values below:")
+    panel.forEach(function(k) {
+      lines.push("//   " + k + ": " + overrideLabel(k, /** @type {Object<string, *>} */ (overrides)[k])
+                 + "  (back to this file: omarchy-shell ominous reset \"" + k + "\")")
+    })
+  }
   lines.push("{", "  " + JSON.stringify("$schema") + ": " + JSON.stringify(SCHEMA_URL) + ",")
   CONFIG_FIELDS.forEach(function(f, i) {
     var comma = i < CONFIG_FIELDS.length - 1 ? "," : ""
@@ -862,6 +1009,232 @@ function resolveThemes(saved, cfg) {
   return { professional: o.professional || cfg.themes.professional, playful: o.playful || cfg.themes.playful }
 }
 
+// ---------------------------------------------------------------- Panel settings
+// overrides.json: the keys the bar panel (and `set`) can change, each over ominous.json's.
+
+/**
+ * The keys the bar panel and the `set` command save in overrides.json, in the panel's order.
+ * Terms follow docs/glossary.md: `leadSeconds` is "Card appears", `tenseSeconds` "Turns tense",
+ * `dim` "Veil".
+ */
+var OVERRIDE_KEYS = ["onlyWithLink", "leadSeconds", "tenseSeconds", "fullTenseIntro", "dim", "returnWhenStarted",
+                     "calendars", "joinServicesRemove", "joinHostsAdd", "joinHostsRemove"]
+
+/**
+ * The longest overrides.json read, in characters: the scalar values, 64 calendar names and 64 hosts
+ * in each host list, at their longest, fit (a test measures it).
+ */
+var MAX_OVERRIDES_CHARS = 65536
+
+/** What `set` and `reset` answer when their argument cannot be read. */
+var SET_USAGE = 'usage: set "<key> <value>" (a list as a JSON array) or reset "<key>", key one of: ' + OVERRIDE_KEYS.join(", ")
+
+/** The most entries a list saved from the panel may hold. */
+var MAX_OVERRIDE_LIST = 64
+
+/**
+ * Checks one override the way checkConfig checks the same key of ominous.json. For `dim`,
+ * null is a value of its own: the theme's veil.
+ *
+ * @param {string} key One of OVERRIDE_KEYS.
+ * @param {*} value The value; untrusted.
+ * @returns {{ok: boolean, value: *}} The value as normalized, when ok.
+ */
+function checkOverride(key, value) {
+  if (key === "dim" && value === null) return { ok: true, value: null }
+  if (Array.isArray(value) && value.length > MAX_OVERRIDE_LIST) return { ok: false, value: undefined }
+  /** @type {Object<string, *>} */
+  var one = {}
+  one[key] = value
+  var r = checkConfig(one, LATEST_EPOCH)
+  if (r.ignored.length > 0 || r.setKeys.indexOf(key) < 0) return { ok: false, value: undefined }
+  return { ok: true, value: /** @type {Object<string, *>} */ (/** @type {*} */ (r.config))[key] }
+}
+
+/**
+ * Reads overrides.json, the settings saved from the bar panel: untrusted, so each key passes
+ * the same checks as in ominous.json and anything else is listed, never obeyed.
+ *
+ * @param {string} text The file's content, "" when it is missing.
+ * @returns {{values: Object<string, *>, ignored: string[]}} values holds only valid keys of
+ *     OVERRIDE_KEYS (`dim` may be null); ignored reads like checkConfig's, `<key>: <value>`.
+ */
+function parseOverrides(text) {
+  /** @type {Object<string, *>} */
+  var values = {}
+  /** @type {string[]} */
+  var ignored = []
+  var s = String(text || "")
+  if (s.trim() === "") return { values: values, ignored: ignored }
+  if (s.length > MAX_OVERRIDES_CHARS) return { values: values, ignored: ["file: over " + MAX_OVERRIDES_CHARS + " characters, ignored"] }
+  /** @type {*} */
+  var raw
+  try { raw = JSON.parse(s) } catch (e) { return { values: values, ignored: ["file: not valid JSON, ignored"] } }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { values: values, ignored: ["file: " + quoted(raw)] }
+  Object.keys(raw).forEach(function(k) {
+    var name = /^[\w-]+$/.test(k) ? k : quoted(k)
+    if (OVERRIDE_KEYS.indexOf(k) < 0) { ignored.push(name + ": " + quoted(raw[k])); return }
+    var c = checkOverride(k, raw[k])
+    if (c.ok) values[k] = c.value
+    else ignored.push(k + ": " + quoted(raw[k]))
+  })
+  return { values: values, ignored: ignored }
+}
+
+/**
+ * The values the panel's keys have without the panel (ominous.json, else the default): what
+ * Reset would give back, for the panel's note.
+ *
+ * @param {Config} cfg The config from ominous.json and the epoch's defaults.
+ * @returns {Object<string, *>} Only the keys of OVERRIDE_KEYS.
+ */
+function fileValues(cfg) {
+  /** @type {Object<string, *>} */
+  var out = {}
+  var all = /** @type {Object<string, *>} */ (/** @type {*} */ (cfg))
+  OVERRIDE_KEYS.forEach(function(k) { out[k] = all[k] })
+  return out
+}
+
+/**
+ * The effective config: each key saved from the panel over the file's (or the default's).
+ *
+ * @param {Config} cfg The config from ominous.json and the epoch's defaults.
+ * @param {Object<string, *>} values From parseOverrides.
+ * @returns {Config} A new object; cfg is unchanged.
+ */
+function withOverrides(cfg, values) {
+  var out = /** @type {Object<string, *>} */ (JSON.parse(JSON.stringify(cfg)))
+  OVERRIDE_KEYS.forEach(function(k) {
+    if (values && Object.prototype.hasOwnProperty.call(values, k)) out[k] = values[k]
+  })
+  return /** @type {Config} */ (/** @type {*} */ (out))
+}
+
+/**
+ * overrides.json's text for a set of values, keys in OVERRIDE_KEYS order.
+ *
+ * @param {Object<string, *>} values Valid values (parseOverrides).
+ * @returns {string}
+ */
+function overridesText(values) {
+  /** @type {Object<string, *>} */
+  var out = {}
+  OVERRIDE_KEYS.forEach(function(k) { if (Object.prototype.hasOwnProperty.call(values, k)) out[k] = values[k] })
+  return JSON.stringify(out) + "\n"
+}
+
+/**
+ * A saved value as the commands and the printed config show it: `theme` for the theme's veil.
+ *
+ * @param {string} key The key.
+ * @param {*} value The value.
+ * @returns {string}
+ */
+function overrideLabel(key, value) {
+  return key === "dim" && value === null ? "theme" : inlineJson(value)
+}
+
+/**
+ * `set "<key> <value>"`: one key saved from a terminal, as the panel does. Values follow the
+ * key's type in ominous.json: true/false, seconds, or for `dim` 0-1 or `theme`.
+ *
+ * A value equal to the one `ominous.json` or the default gives is not kept: the key's panel
+ * value is dropped instead, so the panel offers Reset only where it differs from the file.
+ *
+ * @param {string} spec "<key> <value>".
+ * @param {Object<string, *>} values The values saved now (parseOverrides).
+ * @param {Object<string, *>=} fileConfig The values without the panel's (normalizeConfig).
+ * @returns {{ok: boolean, message: string, values?: Object<string, *>}} values, when ok, is
+ *     the new set to save.
+ */
+function setCommand(spec, values, fileConfig) {
+  // The key, then the rest as the value: a list is a JSON array, whose names may have spaces.
+  var text = String(spec || "")
+  if (text.length > MAX_OVERRIDES_CHARS) return { ok: false, message: "over " + MAX_OVERRIDES_CHARS + " characters; " + SET_USAGE }
+  var m = /^\s*(\S+)\s+(\S[\s\S]*?)\s*$/.exec(text)
+  if (!m) return { ok: false, message: SET_USAGE }
+  var key = m[1]
+  if (OVERRIDE_KEYS.indexOf(key) < 0) return { ok: false, message: "unknown key " + quoted(key) + "; " + SET_USAGE }
+  var word = m[2]
+  /** @type {*} */
+  var v = word
+  if (word === "true" || word === "false") v = word === "true"
+  else if (key === "dim" && word === "theme") v = null
+  else if (/^-?\d+(\.\d+)?$/.test(word)) v = Number(word)
+  else if (word.charAt(0) === "[") { try { v = JSON.parse(word) } catch (e) { v = word } }
+  var c = checkOverride(key, v)
+  if (!c.ok) return { ok: false, message: key + ": " + quoted(word) + " refused; " + CONFIG_FIELDS.filter(function(f) { return f.key === key })[0].description }
+  /** @type {Object<string, *>} */
+  var next = {}
+  for (var k in values) if (Object.prototype.hasOwnProperty.call(values, k)) next[k] = values[k]
+  if (fileConfig && JSON.stringify(fileConfig[key]) === JSON.stringify(c.value)) {
+    delete next[key]
+    return { ok: true, values: next, message: key + " " + overrideLabel(key, c.value) + " (as in ominous.json or the default; nothing kept from the panel); applies from the next alert" }
+  }
+  next[key] = c.value
+  // A file the reader would ignore whole is never written.
+  if (overridesText(next).length > MAX_OVERRIDES_CHARS) return { ok: false, message: key + ": the saved settings would pass " + MAX_OVERRIDES_CHARS + " characters; refused" }
+  return { ok: true, values: next, message: key + " " + overrideLabel(key, c.value) + " (from the panel); applies from the next alert" }
+}
+
+/**
+ * `reset "<key>"`: drops a key saved from the panel, so ominous.json's value (or the default)
+ * applies again.
+ *
+ * @param {string} spec The key.
+ * @param {Object<string, *>} values The values saved now.
+ * @returns {{ok: boolean, message: string, values?: Object<string, *>}} values, when ok and
+ *     changed, is the new set to save.
+ */
+function resetCommand(spec, values) {
+  var key = String(spec || "").trim()
+  if (OVERRIDE_KEYS.indexOf(key) < 0) return { ok: false, message: "unknown key " + quoted(key) + "; " + SET_USAGE }
+  if (!Object.prototype.hasOwnProperty.call(values || {}, key)) return { ok: true, message: key + " was not set from the panel" }
+  /** @type {Object<string, *>} */
+  var next = {}
+  for (var k in values) if (k !== key && Object.prototype.hasOwnProperty.call(values, k)) next[k] = values[k]
+  return { ok: true, values: next, message: key + " back to ominous.json or the default; applies from the next alert" }
+}
+
+/**
+ * `mode "<mode>"`: the mode saved for the next alerts, as the card's switch saves it.
+ *
+ * @param {string} spec "professional" or "playful".
+ * @returns {{mode: string, error: string}} mode is "" when refused.
+ */
+function modeCommand(spec) {
+  var m = String(spec || "").trim()
+  if (MODES.indexOf(/** @type {Mode} */ (m)) < 0) return { mode: "", error: 'usage: mode "professional" or mode "playful"' }
+  return { mode: m, error: "" }
+}
+
+/**
+ * Where each key's effective value comes from, for `status`: "panel" (overrides.json), "saved"
+ * (the mode or a theme saved by the card, the panel or the `theme` command), "ominous.json" or
+ * "default". Themes are keyed `themes.professional` and `themes.playful`.
+ *
+ * @param {string[]} setKeys The keys ominous.json sets (checkConfig).
+ * @param {Object<string, *>} values From parseOverrides.
+ * @param {boolean} savedMode Whether state.json holds a mode.
+ * @param {ThemeChoice} savedThemes The `theme` command's choice.
+ * @returns {Object<string, string>}
+ */
+function configSources(setKeys, values, savedMode, savedThemes) {
+  /** @type {Object<string, string>} */
+  var out = {}
+  /** @param {string} k @param {boolean} saved */
+  var one = function(k, saved) {
+    out[k] = Object.prototype.hasOwnProperty.call(values || {}, k) ? "panel" : saved ? "saved"
+           : setKeys.indexOf(k) >= 0 ? "ominous.json" : "default"
+  }
+  Object.keys(DEFAULTS).forEach(function(k) {
+    if (k === "themes") MODES.forEach(function(m) { one("themes." + m, !!(savedThemes && savedThemes[m])) })
+    else one(k, k === "mode" && savedMode)
+  })
+  return out
+}
+
 // ---------------------------------------------------------------- Agenda
 
 /**
@@ -880,8 +1253,8 @@ function isAlertable(ev, cfg) {
   // The same rule as the Join button: only an https conference link counts.
   if (cfg.onlyWithLink && safeUrl(ev.conference) === "") return false
   if (cfg.calendars.length === 0) return true
-  var name = String(ev.calendar || "").toLowerCase()
-  var id = String(ev.calendarId)
+  var name = calendarKey(String(ev.calendar || ""))
+  var id = calendarKey(String(ev.calendarId))
   return cfg.calendars.indexOf(name) >= 0 || cfg.calendars.indexOf(id) >= 0
 }
 
@@ -1018,6 +1391,59 @@ function utf8Over(text, max) {
     else bytes += 3
   }
   return bytes > max
+}
+
+/**
+ * How `calendars` holds a calendar name or id, and how a meeting's is compared with it: one
+ * cleaned line (cleanText), trimmed and lowercase. The menu, the file and the agenda agree on it.
+ *
+ * @param {string} name A name or id; untrusted.
+ * @returns {string}
+ */
+function calendarKey(name) {
+  return cleanText(name, 80).trim().toLowerCase()
+}
+
+/** The most OmaCal calendar-list output read, in bytes: far more than any real list. */
+var CALENDARS_MAX_BYTES = 65536
+
+/** The most calendars the panel offers. */
+var MAX_CALENDARS = 64
+
+/**
+ * OmaCal's calendar list for the bar panel: a fixed argument list, stopped after 10 s (killed 5 s
+ * later), and at most CALENDARS_MAX_BYTES and one byte of output reach the shell.
+ */
+var CALENDARS_COMMAND = ["timeout", "-k", "5", "10", "bash", "-c",
+                         "set -e -o pipefail; ulimit -d " + AGENDA_DATA_LIMIT_KIB + "; omacal calendars --json | head -c " + (CALENDARS_MAX_BYTES + 1)]
+
+/**
+ * The calendars the panel offers, from `omacal calendars --json`: untrusted, so each name is one
+ * cleaned line (cleanText), names are compared case-insensitively as checkConfig keeps them, and
+ * the list is capped. Anything unreadable gives an empty list.
+ *
+ * @param {string} text What the command printed.
+ * @returns {{name: string, value: string}[]} name as shown, value as `calendars` holds it
+ *     (lowercase); sorted by name.
+ */
+function parseCalendars(text) {
+  var s = String(text || "")
+  if (s.length > CALENDARS_MAX_BYTES) return []
+  /** @type {*} */
+  var raw
+  try { raw = JSON.parse(s) } catch (e) { return [] }
+  var list = raw && Array.isArray(raw.data) ? raw.data : []
+  /** @type {{name: string, value: string}[]} */
+  var out = []
+  list.forEach(function(/** @type {*} */ c) {
+    if (out.length >= MAX_CALENDARS || !c || typeof c !== "object") return
+    // The agenda names a meeting's calendar by its summary, so that is what `calendars` matches.
+    var name = cleanText(typeof c.summary === "string" ? c.summary : "", 80)
+    var value = calendarKey(name)
+    if (value === "" || out.some(function(o) { return o.value === value })) return
+    out.push({ name: name, value: value })
+  })
+  return out.sort(function(a, b) { return a.name.localeCompare(b.name) })
 }
 
 /**
@@ -1610,6 +2036,73 @@ function normalizeSprite(rawPalette, rawPhases) {
     }
   }
   return any ? { palette: palette, cols: cols, rows: rows, frames: frames } : null
+}
+
+/**
+ * The strategies by group, each group with the emoji the bar panel shows for its strategies.
+ * Every name of STRATEGY_NAMES is in one group; a new kind of strategy is a new group.
+ *
+ * @type {{id: string, emoji: string, names: string[]}[]}
+ */
+var STRATEGY_GROUPS = [
+  // Random picks: 🎲.
+  { id: "random", emoji: "\uD83C\uDFB2", names: ["shuffle", "daily"] }
+]
+
+/** The longest theme file parsed, in characters: a shipped theme is about 90 KiB. */
+var MAX_THEME_CHARS = 1048576
+
+/** The emoji the bar panel shows for a theme without a valid one of its own. */
+var FALLBACK_EMOJI = "\uD83D\uDC64"
+/** The longest `emoji` a theme may give, in UTF-16 units. */
+var MAX_EMOJI_UNITS = 8
+
+/**
+ * Whether a code point can start an emoji: the pictographic blocks, and the older symbol blocks
+ * that hold emoji. Skin tones, joiners and selectors only follow one.
+ *
+ * @param {number} c A code point.
+ * @returns {boolean}
+ */
+function isEmojiBase(c) {
+  return (c >= 0x1F000 && c <= 0x1FAFF && !(c >= 0x1F3FB && c <= 0x1F3FF) && !(c >= 0x1F1E6 && c <= 0x1F1FF))
+    || (c >= 0x2600 && c <= 0x27BF) || (c >= 0x2300 && c <= 0x23FF) || (c >= 0x2B00 && c <= 0x2BFF)
+}
+
+/**
+ * The emoji a theme file names for the bar panel, if it is exactly one: a base emoji with an
+ * optional variation selector and skin tone, further ones joined only by a zero-width joiner, or
+ * a flag (two regional indicators). Two emoji side by side, text or markup are refused. The
+ * card never uses it, and normalizeTheme drops it.
+ *
+ * @param {*} raw The parsed theme file; untrusted.
+ * @returns {string} The emoji, or "" (the panel then shows FALLBACK_EMOJI).
+ */
+function themeEmoji(raw) {
+  var e = raw && typeof raw === "object" && !Array.isArray(raw) ? raw.emoji : undefined
+  if (typeof e !== "string" || e.length === 0 || e.length > MAX_EMOJI_UNITS) return ""
+  /** @type {number[]} */
+  var cps = []
+  for (var i = 0; i < e.length; i++) {
+    var c = e.charCodeAt(i)
+    if (c >= 0xD800 && c <= 0xDBFF && i + 1 < e.length) {
+      var d = e.charCodeAt(i + 1)
+      if (d >= 0xDC00 && d <= 0xDFFF) { c = (c - 0xD800) * 0x400 + (d - 0xDC00) + 0x10000; i++ }
+    }
+    cps.push(c)
+  }
+  var ri = function(/** @type {number} */ x) { return x >= 0x1F1E6 && x <= 0x1F1FF }
+  if (cps.length === 2 && ri(cps[0]) && ri(cps[1])) return e
+  var k = 0
+  while (true) {
+    if (k >= cps.length || !isEmojiBase(cps[k])) return ""
+    k++
+    if (k < cps.length && cps[k] === 0xFE0F) k++
+    if (k < cps.length && cps[k] >= 0x1F3FB && cps[k] <= 0x1F3FF) k++
+    if (k === cps.length) return e
+    if (cps[k] !== 0x200D) return ""
+    k++
+  }
 }
 
 /**
@@ -2387,9 +2880,10 @@ function formatExclude(d) {
  * @param {string[]} setKeys Keys ominous.json sets (parseConfig).
  * @param {boolean} savedMode Whether state.json holds a mode.
  * @param {ThemeChoice} savedThemes The `theme` command's choice.
+ * @param {string[]=} panelKeys The keys saved from the bar panel (overrides.json).
  * @returns {{changes: {key: string, from: *, to: *}[], kept: {key: string, where: string, undo: string}[]}}
  */
-function defaultsDiff(from, to, setKeys, savedMode, savedThemes) {
+function defaultsDiff(from, to, setKeys, savedMode, savedThemes, panelKeys) {
   var a = /** @type {Object<string, *>} */ (/** @type {*} */ (defaultsFor(from)))
   var b = /** @type {Object<string, *>} */ (/** @type {*} */ (defaultsFor(to)))
   /** @type {{key: string, from: *, to: *}[]} */
@@ -2399,7 +2893,8 @@ function defaultsDiff(from, to, setKeys, savedMode, savedThemes) {
   /** @param {string} key @param {*} x @param {*} y @param {string} where @param {string} undo */
   var add = function(key, x, y, where, undo) {
     if (JSON.stringify(x) === JSON.stringify(y)) return
-    if (setKeys.indexOf(key) >= 0) kept.push({ key: key, where: "ominous.json", undo: "remove \"" + key + "\" from ominous.json" })
+    if ((panelKeys || []).indexOf(key) >= 0) kept.push({ key: key, where: "the panel", undo: "omarchy-shell ominous reset \"" + key + "\"" })
+    else if (setKeys.indexOf(key) >= 0) kept.push({ key: key, where: "ominous.json", undo: "remove \"" + key + "\" from ominous.json" })
     else if (where) kept.push({ key: key, where: where, undo: undo })
     else changes.push({ key: key, from: x, to: y })
   }
@@ -2420,7 +2915,7 @@ function defaultsDiff(from, to, setKeys, savedMode, savedThemes) {
  *
  * @param {string} verb "defaults" or "adopt".
  * @param {string} spec For "adopt": "latest" or an epoch number.
- * @param {{state: ServiceState, setKeys: string[], savedMode: boolean, savedThemes: ThemeChoice}} ctx The context.
+ * @param {{state: ServiceState, setKeys: string[], savedMode: boolean, savedThemes: ThemeChoice, panelKeys?: string[]}} ctx The context.
  * @returns {CommandResult & {epoch: number, latest: number, target: number, known: number[],
  *     changes: {key: string, from: *, to: *}[], kept: {key: string, where: string, undo: string}[]}}
  */
@@ -2438,7 +2933,7 @@ function defaultsCommand(verb, spec, ctx) {
   if (known.indexOf(target) < 0)
     return /** @type {*} */ ({ ok: false, action: "refuse", reason: "unknown-epoch", name: word, epoch: epoch, latest: LATEST_EPOCH,
                                known: known, target: target, changes: [], kept: [] })
-  var diff = defaultsDiff(epoch, target, ctx.setKeys || [], ctx.savedMode, ctx.savedThemes || {})
+  var diff = defaultsDiff(epoch, target, ctx.setKeys || [], ctx.savedMode, ctx.savedThemes || {}, ctx.panelKeys || [])
   /** @type {*} */
   var out = { ok: true, action: verb === "adopt" ? "set" : "show", changes: diff.changes, kept: diff.kept }
   for (var k in base) out[k] = /** @type {*} */ (base)[k]
@@ -2474,6 +2969,236 @@ function formatDefaults(d) {
   return lines.join("\n")
 }
 
+// ---------------------------------------------------------------- Bar panel
+// What the bar panel shows, built from the `status` object (Service.statusObject, or the JSON of
+// the `status` command on a bar without the service). Every string the panel shows comes from
+// here; terms follow docs/glossary.md.
+
+/**
+ * The panel's sections in order, and their rows. `control` says how a row is drawn: toggle,
+ * seconds, veil, list (read only), mode, playful, next or pool.
+ *
+ * @type {{title: string, rows: {key: string, label: string, control: string, tooltip?: string}[]}[]}
+ */
+var PANEL_ROWS = [
+  { title: "Meetings", rows: [
+    { key: "onlyWithLink", label: "Only meetings with a link", control: "toggle" },
+    { key: "calendars", label: "Calendars", control: "calendars" },
+    { key: "joinHosts", label: "Join hosts", control: "joinHosts" }] },
+  { title: "Character", rows: [
+    { key: "mode", label: "Mode", control: "mode" },
+    { key: "themes.playful", label: "Playful character", control: "playful" },
+    { key: "next", label: "Next character", control: "next" },
+    { key: "pool", label: "Pool", control: "pool" }] },
+  { title: "Timing", rows: [
+    { key: "leadSeconds", label: "Card appears", control: "seconds" },
+    { key: "tenseSeconds", label: "Turns tense", control: "seconds" },
+    { key: "fullTenseIntro", label: "Full tense intro", control: "toggle",
+      tooltip: "Turns tense earlier so the tense intro plays whole." }] },
+  { title: "Card", rows: [
+    { key: "dim", label: "Veil", control: "veil",
+      tooltip: "How dark the screen around the card gets." },
+    { key: "returnWhenStarted", label: "Come back when it starts", control: "toggle",
+      tooltip: "A card set aside comes back when its meeting starts." }] }
+]
+
+/** Every other string the panel shows. */
+var PANEL_TEXT = {
+  title: "Ominous",
+  nextMeeting: "Next meeting",
+  noMeeting: "No meeting ahead",
+  starting: "Ominous is starting",
+  allCalendars: "All calendars",
+  all: "All",
+  choose: "Choose",
+  builtIn: "Built-in list",
+  fileList: "Your list from ominous.json",
+  changes: "changes",
+  optional: "optional",
+  added: "added by you; untick to remove",
+  addHost: "Add host, such as meet.example.com",
+  badHost: "Not a host name: write only the host, such as meet.example.com",
+  resetGives: "Set here; Reset gives",
+  theme: "Theme",
+  custom: "Custom",
+  professional: "Professional",
+  playful: "Playful",
+  strategies: "Strategies",
+  characters: "Characters",
+  pin: "Pin",
+  exclude: "Exclude",
+  include: "Include",
+  reset: "Reset",
+  fromPanel: "Set here",
+  secondsBefore: "s before",
+  never: "Never",
+  testCard: "Test card",
+  openConfig: "Open config",
+  separator: " \u00b7 "
+}
+
+/**
+ * The emoji a playful choice shows: its group's for a strategy (STRATEGY_GROUPS), the theme's
+ * own, else 👤.
+ *
+ * @param {string} name A theme or strategy name.
+ * @param {Object<string, string>} emoji Emoji by theme name.
+ * @returns {string}
+ */
+function choiceEmoji(name, emoji) {
+  if (isStrategy(name)) {
+    var group = STRATEGY_GROUPS.filter(function(g) { return g.names.indexOf(name) >= 0 })[0]
+    return group ? group.emoji : FALLBACK_EMOJI
+  }
+  return emoji[name] || FALLBACK_EMOJI
+}
+
+/**
+ * The panel's content for a status: header, sections with their rows, and buttons. Never a
+ * meeting's title, place, calendar or link: the status has none, and only `nextStart` is read.
+ *
+ * @param {*} status Service.statusObject(), or the parsed `status` reply; null before any.
+ * @param {number} nowMs Now, epoch milliseconds.
+ * @returns {{ready: boolean, header: {title: string, line: string}, tooltip: string,
+ *     sections: {title: string, rows: Object<string, *>[]}[], buttons: {id: string, label: string}[]}}
+ */
+function panelModel(status, nowMs) {
+  var startMs = status && typeof status.nextStart === "string" ? Date.parse(status.nextStart) : NaN
+  var line = isFinite(startMs) ? PANEL_TEXT.nextMeeting + " " + clockLabel(startMs, nowMs) : PANEL_TEXT.noMeeting
+  if (!status || status.ready !== true || !status.config || typeof status.config !== "object")
+    return { ready: false, header: { title: PANEL_TEXT.title, line: PANEL_TEXT.starting }, tooltip: PANEL_TEXT.title,
+             sections: [], buttons: [] }
+  var cfg = status.config
+  var sources = status.sources && typeof status.sources === "object" ? status.sources : {}
+  // Without the panel's values: what Reset gives back. An older status has none: the effective.
+  var file = status.fileValues && typeof status.fileValues === "object" ? status.fileValues : cfg
+  /** @type {Object<string, string>} */
+  var emoji = {}
+  /** @type {string[]} */
+  var characters = []
+  ;(Array.isArray(status.characters) ? status.characters : []).forEach(function(/** @type {*} */ c) {
+    if (!c || !isThemeName(c.name) || isStrategy(c.name)) return
+    characters.push(c.name)
+    emoji[c.name] = themeEmoji({ emoji: c.emoji })
+  })
+  var excluded = (Array.isArray(status.excluded) ? status.excluded : []).filter(isThemeName)
+  var playful = status.themes && isThemeName(status.themes.playful) ? status.themes.playful : ""
+  var professional = status.themes && isThemeName(status.themes.professional) ? status.themes.professional : ""
+  var strategy = isStrategy(playful)
+  var inPool = characters.filter(function(n) { return n !== professional && excluded.indexOf(n) < 0 })
+  /** @param {string} key @param {*} value */
+  var base = function(key, value) {
+    return { key: key, value: value, source: sources[key] || "default", resettable: sources[key] === "panel" }
+  }
+  var sections = PANEL_ROWS.map(function(sec) {
+    /** @type {Object<string, *>[]} */
+    var rows = []
+    sec.rows.forEach(function(row) {
+      /** @type {Object<string, *>} */
+      var r
+      switch (row.control) {
+      case "toggle":
+        r = base(row.key, cfg[row.key] === true)
+        break
+      case "seconds":
+        var sec2 = Number(cfg[row.key]) || 0
+        r = base(row.key, sec2)
+        r.min = 0
+        r.max = 3600
+        r.display = row.key === "tenseSeconds" && sec2 === 0 ? PANEL_TEXT.never : sec2 + " " + PANEL_TEXT.secondsBefore
+        // Beside the number field, which shows the number itself.
+        r.unit = row.key === "tenseSeconds" && sec2 === 0 ? PANEL_TEXT.never : PANEL_TEXT.secondsBefore
+        break
+      case "veil":
+        var dim = typeof cfg.dim === "number" && cfg.dim >= 0 && cfg.dim <= 1 ? cfg.dim : null
+        r = base("dim", dim)
+        r.percent = dim === null ? null : Math.round(dim * 100)
+        r.display = dim === null ? PANEL_TEXT.theme : r.percent + " %"
+        r.options = [{ value: "theme", label: PANEL_TEXT.theme }, { value: "custom", label: PANEL_TEXT.custom }]
+        break
+      case "calendars":
+        var chosen = (Array.isArray(cfg.calendars) ? cfg.calendars : []).map(function(/** @type {*} */ v) { return cleanText(v, 80) })
+                                                                       .filter(function(/** @type {string} */ v) { return v !== "" })
+        // OmaCal's calendars, then any the config names that OmaCal no longer lists.
+        var known = (Array.isArray(status.calendarList) ? status.calendarList : []).filter(function(/** @type {*} */ c) {
+          return c && typeof c.value === "string" && typeof c.name === "string"
+        }).map(function(/** @type {*} */ c) { return { value: cleanText(c.value, 80), label: cleanText(c.name, 80) } })
+        chosen.forEach(function(/** @type {string} */ v) { if (!known.some(function(/** @type {{value: string}} */ k) { return k.value === v })) known.push({ value: v, label: v }) })
+        var fileCals = (Array.isArray(file.calendars) ? file.calendars : []).map(function(/** @type {*} */ v) { return cleanText(v, 80) })
+                                                                          .filter(function(/** @type {string} */ v) { return v !== "" })
+        fileCals.forEach(function(/** @type {string} */ v) { if (!known.some(function(/** @type {{value: string}} */ k) { return k.value === v })) known.push({ value: v, label: v }) })
+        /** @param {string[]} list */
+        var calText = function(list) { return list.length === 0 ? PANEL_TEXT.allCalendars : list.length + " / " + known.length }
+        r = base("calendars", chosen)
+        r.all = chosen.length === 0
+        r.display = calText(chosen)
+        // Choose starts from the file's calendars, else all of them ticked: unticking is a choice.
+        r.chooseStart = fileCals.length > 0 ? fileCals : known.map(function(/** @type {{value: string}} */ k) { return k.value })
+        if (r.resettable) r.note = PANEL_TEXT.resetGives + " " + calText(fileCals)
+        r.options = [{ value: "all", label: PANEL_TEXT.all }, { value: "choose", label: PANEL_TEXT.choose }]
+        r.menu = known
+        break
+      case "joinHosts":
+        var j = joinChoices(cfg)
+        var diff = (cfg.joinServicesRemove || []).length + (cfg.joinHostsAdd || []).length + (cfg.joinHostsRemove || []).length
+        var fromFile = JSON.stringify(cfg.joinHosts) !== JSON.stringify(DEFAULT_JOIN_HOSTS)
+        var fileDiff = ["joinServicesRemove", "joinHostsAdd", "joinHostsRemove"].reduce(function(n, k) {
+          return n + (Array.isArray(file[k]) ? file[k].length : 0)
+        }, 0)
+        r = { key: "joinHosts", value: j.ticked, menu: j.options,
+              // What joinDifferences reads, and the keys Reset clears.
+              base: { joinHosts: cfg.joinHosts, joinServicesRemove: cfg.joinServicesRemove || [],
+                      joinHostsAdd: cfg.joinHostsAdd || [], joinHostsRemove: cfg.joinHostsRemove || [] },
+              resetKeys: ["joinServicesRemove", "joinHostsAdd", "joinHostsRemove"],
+              resettable: ["joinServicesRemove", "joinHostsAdd", "joinHostsRemove"].some(function(k) { return sources[k] === "panel" }),
+              display: diff > 0 ? diff + " " + PANEL_TEXT.changes : fromFile ? PANEL_TEXT.fileList : PANEL_TEXT.builtIn }
+        if (r.resettable) {
+          r.note = PANEL_TEXT.resetGives + " " + (fileDiff > 0 ? fileDiff + " " + PANEL_TEXT.changes : fromFile ? PANEL_TEXT.fileList : PANEL_TEXT.builtIn)
+        }
+        break
+      case "mode":
+        r = { key: "mode", value: status.mode === "professional" ? "professional" : "playful",
+              options: [{ value: "professional", label: PANEL_TEXT.professional }, { value: "playful", label: PANEL_TEXT.playful }] }
+        break
+      case "playful":
+        /** @param {string} n */
+        var choice = function(n) { return { value: n, emoji: choiceEmoji(n, emoji), strategy: isStrategy(n) } }
+        // Two groups, characters then strategies: the panel shows one at a time, in a menu.
+        var groups = [{ kind: "character", title: PANEL_TEXT.characters,
+                        options: characters.filter(function(n) { return n !== professional }).map(choice) },
+                      { kind: "strategy", title: PANEL_TEXT.strategies, options: STRATEGY_NAMES.map(choice) }]
+        r = { key: "themes.playful", value: playful, kind: strategy ? "strategy" : "character",
+              emoji: playful ? choiceEmoji(playful, emoji) : FALLBACK_EMOJI,
+              groups: groups, options: groups[0].options.concat(groups[1].options) }
+        break
+      case "next":
+        if (!strategy) return
+        var next = isThemeName(status.next) ? status.next : ""
+        r = { key: "next", value: next, emoji: next ? choiceEmoji(next, emoji) : "",
+              options: inPool.map(function(n) { return { value: n, emoji: choiceEmoji(n, emoji) } }) }
+        break
+      case "pool":
+        if (!strategy) return
+        r = { key: "pool", items: characters.filter(function(n) { return n !== professional }).map(function(n) {
+          var out = excluded.indexOf(n) >= 0
+          // At least two stay in the pool (excludeCommand refuses the rest).
+          return { name: n, emoji: choiceEmoji(n, emoji), excluded: out, canToggle: out || inPool.length > 2 }
+        }) }
+        break
+      default:
+        return
+      }
+      r.label = row.label
+      r.control = row.control
+      if (row.tooltip) r.tooltip = row.tooltip
+      rows.push(r)
+    })
+    return { title: sec.title, rows: rows }
+  })
+  return { ready: true, header: { title: PANEL_TEXT.title, line: line }, tooltip: PANEL_TEXT.title + PANEL_TEXT.separator + line,
+           sections: sections, buttons: [{ id: "test", label: PANEL_TEXT.testCard }, { id: "openConfig", label: PANEL_TEXT.openConfig }] }
+}
+
 // ---------------------------------------------------------------- Payloads
 // What travels from Service.qml to Alert.qml through the shell's summon.
 
@@ -2500,7 +3225,40 @@ function eventPayload(ev) {
 function look(cfg, mode, themes) {
   return { dim: cfg.dim, leadSeconds: cfg.leadSeconds, tenseSeconds: cfg.tenseSeconds,
            fullTenseIntro: cfg.fullTenseIntro, returnWhenStarted: cfg.returnWhenStarted, mode: mode,
-           themes: themes, joinHosts: cfg.joinHosts }
+           themes: themes, joinHosts: resolveJoinHosts(cfg) }
+}
+
+/** The parts of a look a card keeps while it is open: its timing and its veil. */
+var CARD_TIMING_KEYS = ["leadSeconds", "tenseSeconds", "fullTenseIntro", "dim", "returnWhenStarted"]
+
+/**
+ * The timing and veil of a payload, kept by the service for the card on screen.
+ *
+ * @param {Object<string, *>} payload A payload or a look.
+ * @returns {Object<string, *>}
+ */
+function cardTiming(payload) {
+  /** @type {Object<string, *>} */
+  var out = {}
+  CARD_TIMING_KEYS.forEach(function(k) { if (payload && payload[k] !== undefined) out[k] = payload[k] })
+  return out
+}
+
+/**
+ * The look of an update to the card on screen: the timing and veil it opened with, over the
+ * mode, themes and join hosts in use at this agenda read, so a timing or veil changed meanwhile
+ * waits for the next card and a mode switched on the card stays.
+ *
+ * @param {Object<string, *>} lookNow The look built now (look()).
+ * @param {?Object<string, *>} timing The open card's cardTiming, or null to keep lookNow's.
+ * @returns {Object<string, *>} A new object.
+ */
+function followLook(lookNow, timing) {
+  /** @type {Object<string, *>} */
+  var out = {}
+  for (var k in lookNow) out[k] = lookNow[k]
+  if (timing) CARD_TIMING_KEYS.forEach(function(t) { if (timing[t] !== undefined) out[t] = timing[t] })
+  return out
 }
 
 /**

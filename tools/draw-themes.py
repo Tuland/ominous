@@ -124,6 +124,8 @@ except GridError as e:
     sys.exit(f"draw-themes: {e}")
 
 MARINE: Theme = {
+    # the bar panel's emoji for this character (Logic.themeEmoji); the card never shows it
+    "emoji": "\U0001FA96",
     "progress": False,
     "palette": MARINE_PALETTE,
     "phases": {
@@ -165,6 +167,8 @@ except GridError as e:
     sys.exit(f"draw-themes: {e}")
 
 SHIBA: Theme = {
+    # the bar panel's emoji for this character (Logic.themeEmoji); the card never shows it
+    "emoji": "\U0001F415",
     "progress": False,
     "palette": SHIBA_PALETTE,
     "phases": {
@@ -206,6 +210,8 @@ except GridError as e:
     sys.exit(f"draw-themes: {e}")
 
 BOSS: Theme = {
+    # the bar panel's emoji for this character (Logic.themeEmoji); the card never shows it
+    "emoji": "\U0001F454",
     "progress": False,
     "palette": BOSS_PALETTE,
     "phases": {

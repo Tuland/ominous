@@ -49,6 +49,15 @@
     // "doxy.me",
   ],
 
+  // Meeting services to take out of joinHosts, by name (Meet, Zoom, Teams...): all their hosts go.
+  "joinServicesRemove": [],
+
+  // Hosts to add to joinHosts, such as one of the commented ones above.
+  "joinHostsAdd": [],
+
+  // Single hosts to take out of joinHosts.
+  "joinHostsRemove": [],
+
   // Seconds before the start when the card appears (0-3600).
   "leadSeconds": 60,
 

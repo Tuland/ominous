@@ -41,7 +41,7 @@ describe("Logic.js", () => {
 })
 
 describe("QML", () => {
-  for (const file of ["Alert.qml", "Service.qml", ...list("components", ".qml")]) {
+  for (const file of ["Alert.qml", "Service.qml", "BarWidget.qml", ...list("components", ".qml")]) {
     const lines = read(file).split("\n")
 
     test(file + " starts its root object with a doc block", () => {
@@ -146,7 +146,7 @@ describe("theme colors", () => {
   // `Color` singleton when it is written bare; the marketplace's compatibility check flags it
   // (`qt612-unqualified-color`). Every reference goes through `Commons.Color`. Stricter than that
   // check, which knows only some members: any `Color.` not after `.`, a word character or `$`.
-  const qml = ["Alert.qml", "Service.qml", ...list("components", ".qml")]
+  const qml = ["Alert.qml", "Service.qml", "BarWidget.qml", ...list("components", ".qml")]
   // Code only: no block comments, no quoted strings, no `//` comments (strings first, so a `//`
   // inside a URL is not taken for a comment). Template literals stay, so a `${Color.x}` inside
   // one is still seen. ponytail: a `/*` inside a quoted string, or a `//` or `/*` inside a
@@ -301,7 +301,7 @@ describe("the journal", () => {
   // docs/development.md, "Security": a log line names an event by its id, never by its title,
   // place or calendar, which belong to whoever owns the calendar. A check of each log line,
   // not of the data flow: a value copied to a variable first would pass, so review still counts.
-  for (const file of ["Service.qml", "Alert.qml", ...list("components", ".qml")])
+  for (const file of ["Service.qml", "Alert.qml", "BarWidget.qml", ...list("components", ".qml")])
     test(file + " logs no title, place or calendar name", () => {
       read(file).split("\n").forEach((l, i) => {
         if (/\b(root\.log|console\.log)\(/.test(l))
@@ -309,7 +309,7 @@ describe("the journal", () => {
       })
     })
 
-  for (const file of ["Service.qml", "Alert.qml", ...list("components", ".qml")])
+  for (const file of ["Service.qml", "Alert.qml", "BarWidget.qml", ...list("components", ".qml")])
     test(file + " quotes every event id it logs (Logic.quoted)", () => {
       assert.deepEqual(bareEventIdLogs(read(file)), [], file + " logs an event id without Logic.quoted")
     })
@@ -393,7 +393,7 @@ describe("callbacks of a destroyed instance", () => {
   // The shell rebuilds plugins on a reload (`reloadPlugins`, which a marketplace update runs);
   // an instance destroyed while a process or a read runs still gets its callback, with
   // its root id null. Each such callback returns at once then.
-  for (const [file, rootId] of [["Service.qml", "root"], ["Alert.qml", "root"], ["components/ThemeFile.qml", "tf"]]) {
+  for (const [file, rootId] of [["Service.qml", "root"], ["Alert.qml", "root"], ["BarWidget.qml", "root"], ["components/ThemeFile.qml", "tf"]]) {
     test(file + " guards every Process and FileView callback", () => {
       const r = unguardedCallbacks(read(file), rootId)
       assert.ok(r.count >= 2, file + ": found the callbacks")
@@ -425,5 +425,59 @@ describe("lists written by hand that must not fall behind", () => {
       for (const doc of ["docs/development.md", "CLAUDE.md"])
         assert.ok(read(doc).includes("`" + name + "`"), doc + " does not name the component `" + name + "`")
     }
+  })
+})
+
+describe("the bar panel", () => {
+  // docs/development.md, "Security": calendar names reach the panel as free strings, and every
+  // label comes from Logic.PANEL_ROWS and PANEL_TEXT, so the glossary check sees all of them.
+  /** Each `Text {` block of a source, as [1-based line, block text]. */
+  const textBlocks = (src) => {
+    const lines = src.split("\n")
+    const out = []
+    lines.forEach((l, i) => {
+      if (!/(?:^\s*|[:{]\s*)Text\s*\{/.test(l)) return
+      let depth = 0, j = i, body = ""
+      do {
+        for (const ch of lines[j]) depth += ch === "{" ? 1 : ch === "}" ? -1 : 0
+        body += lines[j] + "\n"
+        j++
+      } while (depth > 0 && j < lines.length)
+      out.push([i + 1, body])
+    })
+    return out
+  }
+
+  for (const file of ["BarWidget.qml", "components/SettingsPanel.qml"])
+    test(file + ": every Text is one elided line", () => {
+      for (const [line, body] of textBlocks(read(file))) {
+        assert.match(body, /elide: Text\.Elide\w+/, file + ":" + line + " does not elide")
+        assert.match(body, /maximumLineCount: 1\b/, file + ":" + line + " is not one line")
+      }
+    })
+
+  test("SettingsPanel.qml writes no UI string of its own", () => {
+    read("components/SettingsPanel.qml").split("\n").forEach((l, i) => {
+      assert.doesNotMatch(l, /^\s*(text|label|description|tooltipText):[^\n]*"[^"]*[A-Za-z][^"]*"/,
+                          "components/SettingsPanel.qml:" + (i + 1) + " shows a string literal")
+    })
+  })
+
+  test("the widget starts processes from argument lists only", () => {
+    const src = read("BarWidget.qml")
+    assert.doesNotMatch(src, /command:\s*["'`]/, "a command written as one string")
+    assert.doesNotMatch(src, /\b(bash|sh)["']\s*,\s*["']-l?c["']/, "a shell parses a command")
+    assert.doesNotMatch(src, /Util\.execDetached|execDetached\(\s*[^\[\s]/, "execDetached with a string")
+    assert.match(src, /command = next\[1\] === "" \? \["omarchy-shell", "ominous", next\[0\]\] : \["omarchy-shell", "ominous", next\[0\], next\[1\]\]/)
+    assert.match(src, /execDetached\(\["omarchy-launch-editor", root\.configPath\]\)/)
+  })
+
+  test("a theme file is parsed only under the size cap", () => {
+    const src = read("components/ThemeFile.qml")
+    assert.match(src, /if \(body\.length <= Logic\.MAX_THEME_CHARS\) \{\s*try \{ raw = JSON\.parse\(body\) \}/)
+  })
+
+  test("the checks find what they look for", () => {
+    assert.equal(textBlocks("Text {\n  text: x\n}\n").length, 1)
   })
 })

@@ -1,0 +1,202 @@
+// The bar panel's content (Logic.panelModel): built from the status object, never a meeting title.
+import assert from "node:assert/strict"
+import { describe, test } from "node:test"
+import { L } from "./helpers.mjs"
+
+const plain = (v) => JSON.parse(JSON.stringify(v))
+const now = new Date(2026, 11, 9, 10, 0).getTime()   // a Wednesday, local time
+const status = (o = {}) => ({
+  ready: true,
+  config: L.normalizeConfig({ calendars: ["Work@Example.com"] }),
+  sources: { leadSeconds: "panel", tenseSeconds: "ominous.json" },
+  mode: "playful",
+  themes: { professional: "classic", playful: "shuffle" },
+  next: "shiba",
+  excluded: [],
+  characters: [{ name: "boss", emoji: "👔" }, { name: "marine", emoji: "🪖" }, { name: "shiba", emoji: "🐕" }, { name: "robot", emoji: "" }],
+  nextStart: new Date(2026, 11, 9, 14, 30).toISOString(),
+  ...o,
+})
+const row = (m, key) => m.sections.flatMap((s) => s.rows).find((r) => r.key === key)
+
+describe("bar panel model", () => {
+  test("sections in order, then the two buttons", () => {
+    const m = L.panelModel(status(), now)
+    assert.deepEqual(plain(m.sections.map((s) => s.title)), ["Meetings", "Character", "Timing", "Card"])
+    assert.deepEqual(plain(m.buttons.map((b) => b.label)), ["Test card", "Open config"])
+    assert.deepEqual(plain(m.sections[2].rows.map((r) => r.label)), ["Card appears", "Turns tense", "Full tense intro"])
+  })
+
+  test("each setting shows its value, its source and a reset only when set here", () => {
+    const m = L.panelModel(status({ config: L.withOverrides(L.normalizeConfig({}), { leadSeconds: 90 }) }), now)
+    const lead = row(m, "leadSeconds")
+    assert.equal(lead.value, 90)
+    assert.equal(lead.display, "90 s before")
+    assert.equal(lead.source, "panel")
+    assert.equal(lead.resettable, true)
+    assert.equal(row(m, "tenseSeconds").resettable, false)
+    assert.equal(row(m, "dim").resettable, false)
+    assert.ok(row(m, "fullTenseIntro").tooltip.length > 0)
+    assert.ok(row(m, "returnWhenStarted").tooltip.length > 0)
+  })
+
+  test("tense 0 reads never; the veil reads Theme or a percentage", () => {
+    assert.equal(row(L.panelModel(status({ config: L.normalizeConfig({ tenseSeconds: 0 }) }), now), "tenseSeconds").display, "Never")
+    assert.equal(row(L.panelModel(status(), now), "dim").display, "Theme")
+    const v = row(L.panelModel(status({ config: L.normalizeConfig({ dim: 0.7 }) }), now), "dim")
+    assert.equal(v.percent, 70)
+    assert.equal(v.display, "70 %")
+    assert.deepEqual(plain(v.options.map((o) => o.label)), ["Theme", "Custom"])
+    assert.ok(v.tooltip.length > 0, "the veil says what it does")
+  })
+
+  test("playful choices: characters with their emoji or 👤, then strategies with their group's 🎲, no professional theme", () => {
+    const m = L.panelModel(status({ characters: [...status().characters, { name: "classic", emoji: "💼" }] }), now)
+    const p = row(m, "themes.playful")
+    assert.equal(p.emoji, "🎲")
+    assert.deepEqual(plain(p.groups.map((g) => [g.title, g.options.map((o) => o.value + o.emoji)])),
+      [["Characters", ["boss👔", "marine🪖", "shiba🐕", "robot👤"]], ["Strategies", ["shuffle🎲", "daily🎲"]]])
+    assert.deepEqual(plain(p.options.map((o) => o.value)), ["boss", "marine", "shiba", "robot", "shuffle", "daily"])
+    assert.equal(p.kind, "strategy")
+    assert.equal(row(L.panelModel(status({ themes: { professional: "classic", playful: "shiba" } }), now), "themes.playful").kind, "character")
+  })
+
+  test("join hosts: one line, a menu of services, and only differences saved", () => {
+    const cfg = L.normalizeConfig({})
+    const hosts = row(L.panelModel(status({ config: cfg }), now), "joinHosts")
+    assert.equal(hosts.display, "Built-in list")
+    assert.equal(hosts.menu.filter((o) => o.value.startsWith("service:")).length, L.JOIN_SERVICE_NAMES.length)
+    assert.ok(hosts.menu.some((o) => o.value === "host:" + L.OPTIONAL_JOIN_HOSTS[0] && o.description === "optional"))
+    assert.equal(hosts.value.length, L.JOIN_SERVICE_NAMES.length, "every service ticked, no optional host")
+    // Untick Webex, tick one optional host: two differences, nothing else.
+    const ticked = hosts.value.filter((v) => v !== "service:Webex").concat(["host:" + L.OPTIONAL_JOIN_HOSTS[0]])
+    const d = plain(L.joinDifferences(ticked, cfg))
+    assert.deepEqual(d, { joinServicesRemove: ["Webex"], joinHostsAdd: [L.OPTIONAL_JOIN_HOSTS[0]], joinHostsRemove: [] })
+    const eff = L.withOverrides(cfg, d)
+    assert.equal(row(L.panelModel(status({ config: eff }), now), "joinHosts").display, "2 changes")
+    // The same ticks again give the same keys: the menu reads its own output back.
+    assert.deepEqual(plain(L.joinDifferences(L.joinChoices(eff).ticked, eff)), d)
+  })
+
+  test("an added host unticked is gone, so a typo can be undone", () => {
+    const cfg = L.normalizeConfig({ joinHostsAdd: ["zom.us"] })
+    const j = L.joinChoices(cfg)
+    assert.ok(j.options.some((o) => o.value === "host:zom.us" && o.description.includes("untick to remove")))
+    assert.deepEqual(plain(L.joinDifferences(j.ticked.filter((v) => v !== "host:zom.us"), cfg).joinHostsAdd), [])
+  })
+
+  test("a list set here says what Reset gives back; Choose starts from the file", () => {
+    const calendarList = [{ name: "Team", value: "team" }, { name: "Work", value: "work" }]
+    const file = L.normalizeConfig({ calendars: ["work"] })
+    const eff = L.withOverrides(file, { calendars: [] })
+    const r = row(L.panelModel(status({ calendarList, config: eff, fileValues: L.fileValues(file), sources: { calendars: "panel" } }), now), "calendars")
+    assert.equal(r.all, true)
+    assert.equal(r.note, "Set here; Reset gives 1 / 2")
+    assert.deepEqual(plain(r.chooseStart), ["work"])
+    const none = row(L.panelModel(status({ calendarList, config: L.normalizeConfig({}) }), now), "calendars")
+    assert.equal(none.note, undefined)
+    assert.deepEqual(plain(none.chooseStart), ["team", "work"], "no file list: all ticked")
+    const hosts = row(L.panelModel(status({ config: L.withOverrides(L.normalizeConfig({}), { joinServicesRemove: ["Webex"] }),
+                                            fileValues: L.fileValues(L.normalizeConfig({})), sources: { joinServicesRemove: "panel" } }), now), "joinHosts")
+    assert.equal(hosts.note, "Set here; Reset gives Built-in list")
+  })
+
+  test("join hosts: a single host removed by hand survives the menu", () => {
+    const cfg = L.normalizeConfig({ joinHostsRemove: ["zoomgov.com"] })
+    assert.deepEqual(plain(L.joinDifferences(L.joinChoices(cfg).ticked, cfg).joinHostsRemove), ["zoomgov.com"])
+    const file = L.normalizeConfig({ joinHosts: ["meet.google.com", "own.example"] })
+    const r = row(L.panelModel(status({ config: file }), now), "joinHosts")
+    assert.equal(r.display, "Your list from ominous.json")
+    assert.deepEqual(plain(L.joinDifferences(["service:Meet"], file).joinHostsRemove), ["own.example"])
+  })
+
+  test("with a strategy: the next character and the pool, which never drops below two", () => {
+    const m = L.panelModel(status({ excluded: ["robot"] }), now)
+    assert.equal(row(m, "next").value, "shiba")
+    assert.equal(row(m, "next").emoji, "🐕")
+    assert.deepEqual(plain(row(m, "next").options.map((o) => o.value)), ["boss", "marine", "shiba"])
+    const pool = row(m, "pool").items
+    assert.ok(pool.every((i) => i.canToggle))
+    const two = L.panelModel(status({ excluded: ["robot", "boss"] }), now)
+    const items = row(two, "pool").items
+    assert.equal(items.find((i) => i.name === "marine").canToggle, false)
+    assert.equal(items.find((i) => i.name === "boss").canToggle, true, "an excluded one can come back")
+  })
+
+  test("a fixed character: no next and no pool", () => {
+    const m = L.panelModel(status({ themes: { professional: "classic", playful: "shiba" } }), now)
+    assert.equal(row(m, "next"), undefined)
+    assert.equal(row(m, "pool"), undefined)
+    assert.equal(row(m, "themes.playful").emoji, "🐕")
+  })
+
+  test("header and tooltip: the next start, today or another day, or none", () => {
+    const m = L.panelModel(status(), now)
+    assert.equal(m.header.title, "Ominous")
+    assert.equal(m.header.line, "Next meeting 14:30")
+    assert.match(m.tooltip, /^Ominous .*14:30$/)
+    const tomorrow = L.panelModel(status({ nextStart: new Date(2026, 11, 10, 9, 0).toISOString() }), now)
+    assert.equal(tomorrow.header.line, "Next meeting Thu 09:00")
+    assert.equal(L.panelModel(status({ nextStart: null }), now).header.line, "No meeting ahead")
+  })
+
+  test("not ready: the starting line, no rows, no buttons", () => {
+    for (const s of [null, undefined, {}, { ready: false, config: {} }, "x"]) {
+      const m = L.panelModel(s, now)
+      assert.equal(m.ready, false)
+      assert.equal(m.header.line, "Ominous is starting")
+      assert.equal(m.sections.length, 0)
+      assert.equal(m.buttons.length, 0)
+    }
+  })
+
+  test("calendars: OmaCal's names and the config's, cleaned to one line; empty means all", () => {
+    const calendarList = [{ name: "Team\u202e", value: "team" }, { name: "Family", value: "family" }, { bad: 1 }]
+    const m = L.panelModel(status({ calendarList, config: { ...L.normalizeConfig({}), calendars: ["a\u202eb", "x\ny", '<img src="https://example.invalid/x">'] } }), now)
+    const cals = row(m, "calendars")
+    assert.ok(cals.menu.every((c) => !/[\u202e\n]/.test(c.label + c.value)), "no override or line break")
+    assert.ok(cals.menu.some((c) => c.label === '<img src="https://example.invalid/x">'), "markup stays as characters")
+    assert.equal(cals.menu.length, 5, "two from OmaCal, three only in the config")
+    assert.equal(cals.all, false)
+    assert.equal(cals.display, "3 / 5")
+    const all = row(L.panelModel(status({ calendarList, config: L.normalizeConfig({}) }), now), "calendars")
+    assert.equal(all.all, true)
+    assert.equal(all.display, "All calendars")
+  })
+
+  test("odd status values are dropped, not shown", () => {
+    const m = L.panelModel(status({ characters: [{ name: "Bad Name" }, { name: "ok", emoji: "<b>" }, null], next: "<x>", excluded: [5] }), now)
+    assert.deepEqual(plain(row(m, "themes.playful").options.map((o) => o.value)), ["ok", "shuffle", "daily"])
+    assert.equal(row(m, "themes.playful").options[0].emoji, "👤")
+    assert.equal(row(m, "next").value, "")
+  })
+
+  test("no meeting title can reach the model", () => {
+    const m = L.panelModel(status({ title: "SECRET_TITLE", events: [{ title: "SECRET_TITLE" }] }), now)
+    assert.ok(!JSON.stringify(m).includes("SECRET_TITLE"))
+  })
+})
+
+describe("join hosts menu: added hosts the base would not keep", () => {
+  const plain = (v) => JSON.parse(JSON.stringify(v))
+  const roundTrip = (raw) => {
+    const cfg = L.normalizeConfig(raw)
+    const j = L.joinChoices(cfg)
+    return { j, d: plain(L.joinDifferences(j.ticked, cfg)) }
+  }
+
+  test("a host of a removed service, added back, stays ticked and added", () => {
+    const { j, d } = roundTrip({ joinServicesRemove: ["Zoom"], joinHostsAdd: ["zoom.us"] })
+    assert.ok(j.ticked.includes("host:zoom.us"))
+    assert.deepEqual(d, { joinServicesRemove: ["Zoom"], joinHostsAdd: ["zoom.us"], joinHostsRemove: [] })
+    assert.ok(L.resolveJoinHosts(L.withOverrides(L.normalizeConfig({}), d)).includes("zoom.us"))
+  })
+
+  test("a host both removed and added ends added, not removed", () => {
+    const { d } = roundTrip({ joinHostsRemove: ["zoomgov.com"], joinHostsAdd: ["zoomgov.com"] })
+    assert.deepEqual(d.joinHostsRemove, [])
+    const { d: own } = roundTrip({ joinHosts: ["meet.google.com", "own.example"], joinHostsRemove: ["own.example"], joinHostsAdd: ["own.example"] })
+    assert.deepEqual(own.joinHostsRemove, [])
+    assert.ok(L.resolveJoinHosts(L.withOverrides(L.normalizeConfig({ joinHosts: ["meet.google.com", "own.example"] }), own)).includes("own.example"))
+  })
+})

@@ -15,7 +15,7 @@ describe("plugin ID", () => {
   })
 
   test("every plugin ID written in code, scripts and docs is the manifest's", () => {
-    const files = ["Alert.qml", "Service.qml", "README.md", "CLAUDE.md", "openspec/config.yaml",
+    const files = ["Alert.qml", "Service.qml", "BarWidget.qml", "README.md", "CLAUDE.md", "openspec/config.yaml",
                    ...listDir("components", ".qml"), ...listDir("tests", ".sh"), ...listMd("docs")]
     let seen = 0
     for (const f of files) {
@@ -25,6 +25,24 @@ describe("plugin ID", () => {
       }
     }
     assert.ok(seen >= 5, "found the places that name the plugin")
+  })
+})
+
+describe("manifest kinds", () => {
+  test("service, overlay and bar-widget, each with its entry file", () => {
+    assert.deepEqual(manifest.kinds, ["service", "overlay", "bar-widget"])
+    for (const [kind, file] of Object.entries(manifest.entryPoints)) {
+      assert.ok(read(file).length > 0, kind + " entry " + file + " exists")
+    }
+    assert.deepEqual(Object.keys(manifest.entryPoints).sort(), ["barWidget", "overlay", "service"])
+  })
+
+  test("the bar widget: one instance, named for the marketplace, suggested on the right", () => {
+    const w = manifest.barWidget
+    assert.equal(w.displayName, "Ominous Meeting")
+    assert.equal(w.allowMultiple, false)
+    assert.equal(w.defaultSection, "right")
+    assert.equal(w.schema, undefined, "settings live in Ominous's own files, not shell.json")
   })
 })
 

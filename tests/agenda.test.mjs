@@ -553,7 +553,7 @@ describe("holding alerts", () => {
 })
 
 describe("test and preview cards are not followed", () => {
-  // The body of IPC function `name` in Service.qml: from its `function` line to the next one.
+  // The body of function `name` in Service.qml: from its `function` line to the next one.
   const body = (qml, name) => {
     const start = qml.indexOf(`function ${name}(`)
     assert.ok(start >= 0, `no function ${name}`)
@@ -564,6 +564,36 @@ describe("test and preview cards are not followed", () => {
 
   // With nothing remembered, a refresh keeps the card on screen (Logic.followShown).
   test("test and preview forget the agenda card after a successful summon", () => {
-    for (const name of ["test", "preview"]) assert.match(body(service, name), /^\s*if \(ok\) \{\n\s*root\.shown = null$/m, name)
+    // The IPC handlers and the panel call cmdTest and cmdPreview.
+    for (const name of ["cmdTest", "cmdPreview"]) assert.match(body(service, name), /^\s*if \(ok\) \{\n\s*root\.shown = null$/m, name)
+  })
+})
+
+describe("calendars for the bar panel", () => {
+  const plain = (v) => JSON.parse(JSON.stringify(v))
+  const list = (data) => JSON.stringify({ data })
+
+  test("names from OmaCal, as calendars holds them, sorted, each once", () => {
+    const out = L.parseCalendars(list([{ id: 7, summary: "Work@Example.com" }, { id: 3, summary: "Family" },
+                                       { id: 8, summary: "work@example.com" }, { id: 9 }]))
+    assert.deepEqual(plain(out), [{ name: "Family", value: "family" }, { name: "Work@Example.com", value: "work@example.com" }])
+  })
+
+  test("a hostile name is one cleaned line", () => {
+    const [c] = L.parseCalendars(list([{ id: 1, summary: "a‮b\nc" + "x".repeat(200) }]))
+    assert.ok(!/[‮\n]/.test(c.name))
+    assert.ok(c.name.length <= 80)
+  })
+
+  test("unreadable or oversized output gives no list; the list is capped", () => {
+    for (const t of ["", "{", "[]", '{"data": 5}', "x".repeat(L.CALENDARS_MAX_BYTES + 1)])
+      assert.deepEqual(plain(L.parseCalendars(t)), [], t.slice(0, 10))
+    const many = Array.from({ length: 100 }, (_, i) => ({ id: i, summary: "cal" + i }))
+    assert.equal(L.parseCalendars(list(many)).length, L.MAX_CALENDARS)
+  })
+
+  test("the command is a fixed list, bounded in time and size", () => {
+    assert.deepEqual(plain(L.CALENDARS_COMMAND.slice(0, 4)), ["timeout", "-k", "5", "10"])
+    assert.match(L.CALENDARS_COMMAND[6], /^set -e -o pipefail; ulimit -d \d+; omacal calendars --json \| head -c \d+$/)
   })
 })

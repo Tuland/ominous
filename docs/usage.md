@@ -76,6 +76,35 @@ it is set aside, so you can keep working and still see the countdown:
 A change to the meeting in your calendar updates the card where it is, aside or not; only a new
 alert opens on the focused monitor.
 
+## Bar panel
+
+A click on the bomb in the bar opens the panel. Its header shows the next meeting's start
+("Next meeting 14:30", the weekday first when it is not today), never its title; the same line
+is the icon's tooltip. Then four sections:
+
+- **Meetings:** **Only meetings with a link**; **Calendars**, **All** or **Choose** and the
+  ones you tick in a menu of OmaCal's calendars; and **Join hosts**, "Built-in list" until you
+  change it: its menu has one entry per meeting service, the optional hosts, and a field to add
+  your own. Only the changes are saved (see [Join hosts](configuration.md#join-hosts)), so
+  services added to the defaults later still arrive. The ticks apply as the menu closes. **Choose**
+  starts from the calendars in `ominous.json`, else all of them ticked; a host you added and
+  untick is removed. While a list set here hides the one in `ominous.json`, a note under it says
+  what **Reset** gives back.
+- **Character:** **Mode** (Professional or Playful) and the **Playful character**, a character or
+  a strategy (🎲 for the random ones): a switch picks Characters or Strategies, and a menu lists that group. With a strategy, also the **Next character** and the **Pool**: a click
+  excludes a character, or brings it back; the last two cannot be excluded.
+- **Timing:** **Card appears** and **Turns tense**, in seconds before the start (Turns tense 0 =
+  never), and **Full tense intro**.
+- **Card:** the **Veil**, how dark the screen around the card gets: **Theme** for the theme's
+  own, or **Custom** and a slider from 0 (none) to 1 (black); and **Come back when it starts**.
+
+A setting changed here shows **Reset**, which brings back `ominous.json`'s value or the
+default; see [Settings from the panel](configuration.md#settings-from-the-panel). At the bottom,
+**Test card** shows a test card and **Open config** opens `ominous.json` in your editor. The
+words follow the [glossary](glossary.md).
+
+Before the service has read its files, the panel says "Ominous is starting".
+
 ## Commands
 
 ```bash
@@ -84,6 +113,7 @@ omarchy-shell ominous preview "tense playful"  # land in one phase and stay ther
 omarchy-shell shell hide io.github.tuland.ominous        # close the card from a terminal
 omarchy-shell ominous status                   # JSON: config, mode, themes, counts, next start, errors
 omarchy-shell ominous config                   # your complete config with comments, defaults filled in; writes nothing; see configuration.md
+omarchy-shell ominous calendars                # read OmaCal's calendar list again, for the bar panel's Calendars menu
 omarchy-shell ominous themes                   # the themes and which mode uses each; see themes.md
 omarchy-shell ominous theme shiba              # choose a theme, or a strategy (shuffle, daily); see themes.md
 omarchy-shell ominous next                     # the character the next card will show; see themes.md
@@ -93,6 +123,9 @@ omarchy-shell ominous exclude "boss"           # keep a character out of the poo
 omarchy-shell ominous include "boss"           # put it back
 omarchy-shell ominous defaults                 # what newer defaults would change for you; see configuration.md
 omarchy-shell ominous adopt "latest"           # take them ("1" goes back)
+omarchy-shell ominous set "leadSeconds 90"     # save one setting as the bar panel does; see configuration.md
+omarchy-shell ominous reset "leadSeconds"      # drop it: ominous.json's value, or the default, again
+omarchy-shell ominous mode "professional"      # the mode for the next cards, as the card's switch saves it
 omarchy-shell ominous hold 30                  # hold real alerts for 30 s (at most 60), for screenshots; hold 0 ends it
 ```
 

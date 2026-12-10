@@ -1,6 +1,6 @@
 # Ominous — agent notes
 
-An Omarchy shell plugin (`io.github.tuland.ominous`, kinds `service` + `overlay`). See `README.md` and
+An Omarchy shell plugin (`io.github.tuland.ominous`, kinds `service` + `overlay` + `bar-widget`). See `README.md` and
 `docs/` for what it does, `docs/development.md` for the layout and checks, `openspec/` for specs
 and changes. User-facing changes update the matching page in `docs/` (`tests/docs.test.mjs`
 checks config keys, IPC commands, themes and links).
@@ -12,9 +12,14 @@ never edit it): entry QML files at the top, one pure logic file, reusable pieces
 
 - `Service.qml` — polls `omacal agenda --json` every 60 s, checks the alert window every 5 s,
   summons the overlay through the injected `shell.summon(id, payloadJson)`; IPC target
-  `ominous` (`test`, `preview`, `status`, `config`, `themes`, `theme`). The mode lives in
-  `~/.local/state/ominous/state.json` (written only by the overlay), the `theme` choice in
-  `themes.json` beside it (written only by the service); `ominous.json` is never written (`config` only prints it).
+  `ominous` (`test`, `preview`, `status`, `config`, `themes`, `theme`, `set`, `reset`, `mode`...),
+  and `command()` / `statusObject()` for the bar panel, sharing the IPC handlers' functions. The
+  mode lives in `~/.local/state/ominous/state.json` (written by the overlay and the service, each
+  replacing it whole), the `theme` choice in `themes.json` and the panel's settings in
+  `overrides.json` beside it (both written only by the service); `ominous.json` is never written
+  (`config` only prints it).
+- `BarWidget.qml` — the bar icon (`md-bomb`) and its settings panel (`components/SettingsPanel.qml`):
+  reaches the service through `shell.serviceFor`, else through the same IPC commands.
 - `Alert.qml` — the overlay: `open(payloadJson)` / `close()`, a `PanelWindow` on
   `WlrLayer.Overlay`, theme tokens from `qs.Commons` (`Style`, `Util`, `Border`; colors always as
   `Commons.Color`, through `import qs.Commons as Commons`: Qt 6.12 shadows a bare `Color`).
@@ -24,7 +29,7 @@ never edit it): entry QML files at the top, one pure logic file, reusable pieces
 - `components/` — QML pieces with explicit properties in and signals out, never reaching into the
   file that uses them: `ActionButton`, `ModeSwitch`, `LinkNotice` (the "?" and its tooltip), `ProgressLine`, `PixelSprite`,
   `PhaseSprite` (frames and the angry jolt) for the card; `ThemeSlot` / `ThemeFile` (one mode's theme, watched)
-  for the service.
+  for the service; `SettingsPanel` (the bar panel's content) for `BarWidget.qml`.
 - `themes/` — the shipped themes. `marine`, `shiba` and `boss` are drawn by
   `tools/draw-themes.py`: change the art there and rerun it, never the JSON by hand
   (`tests/run.sh` fails if they differ). All three come from text grids in
@@ -37,6 +42,8 @@ never edit it): entry QML files at the top, one pure logic file, reusable pieces
 ## Rules
 
 - Everything in English: code, comments, UI strings, docs, commit messages.
+- UI strings and docs use the terms of `docs/glossary.md`; a change that adds or renames a
+  user-facing term updates it (`tests/docs.test.mjs` checks the panel labels and retired terms).
 - No personal or employer data anywhere: no real emails, calendar names, meeting links, home
   paths. Use placeholders such as `work@example.com`.
 - Calendar data is untrusted input: only `https://` URLs are ever opened (`Logic.safeUrl`), and Join is the default only for a host in `joinHosts` (`Logic.joinTarget`).

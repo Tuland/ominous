@@ -746,3 +746,44 @@ describe("fallback themes", () => {
     assert.match(r.error, /theme "gone" not found/)
   })
 })
+
+describe("theme emoji for the bar panel", () => {
+  const e = (v) => L.themeEmoji({ emoji: v })
+
+  test("one emoji is kept: plain, with a selector, a skin tone, a ZWJ sequence or a flag", () => {
+    for (const ok of ["🪖", "🐕", "👔", "💼", "☕", "❤️", "👍🏽", "🧑‍🚀", "🇮🇹"]) assert.equal(e(ok), ok, ok)
+  })
+
+  test("two emoji, text, markup, long or odd values are refused", () => {
+    for (const bad of ["🐕🐕", "a", "<b>x</b>", "🪖 ", " 🪖", "👨‍👩‍👧‍👦", "‍🪖", "🪖‍", "🏽", "‮🪖", "", 5, null, true, [], {}])
+      assert.equal(e(bad), "", JSON.stringify(bad))
+    assert.equal(L.themeEmoji(null), "")
+    assert.equal(L.themeEmoji([]), "")
+    assert.equal(L.themeEmoji({}), "")
+  })
+
+  test("every strategy is in exactly one group", () => {
+    for (const n of L.STRATEGY_NAMES)
+      assert.equal(L.STRATEGY_GROUPS.filter((g) => g.names.includes(n)).length, 1, n)
+    assert.deepEqual([...L.STRATEGY_GROUPS.flatMap((g) => g.names)].sort(), [...L.STRATEGY_NAMES].sort())
+  })
+
+  test("the card never sees it", () => {
+    assert.equal(L.normalizeTheme({ emoji: "🪖" }).emoji, undefined)
+  })
+
+  test("the strategy and fallback emoji are themselves valid", () => {
+    for (const g of L.STRATEGY_GROUPS) assert.equal(e(g.emoji), g.emoji, g.id)
+    assert.equal(L.STRATEGY_GROUPS.find((g) => g.id === "random").emoji, "🎲")
+    assert.equal(e(L.FALLBACK_EMOJI), "👤")
+  })
+})
+
+describe("shipped themes name their emoji", () => {
+  const expected = { marine: "🪖", shiba: "🐕", boss: "👔", classic: "💼" }
+  for (const [name, emoji] of Object.entries(expected))
+    test(name + " shows " + emoji + " in the panel", () => {
+      const raw = JSON.parse(readFileSync(new URL("../themes/" + name + ".json", import.meta.url), "utf8"))
+      assert.equal(L.themeEmoji(raw), emoji)
+    })
+})

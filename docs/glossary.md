@@ -1,0 +1,90 @@
+# Glossary
+
+The words Ominous uses, on the card, in the bar panel, in the commands and in these docs. One
+thing has one name: when a label and a config key differ, the table says which goes with which.
+
+## Card
+
+| Term | Meaning |
+|---|---|
+| **Card** | The alert in the middle of the screen before a meeting. |
+| **Veil** | The darkened screen around the card. Its opacity is `dim`: the theme's own (**Theme**), or one of yours (**Custom**). |
+| **Phase** | How close the meeting is: **relaxed** when the card appears, **tense** shortly before the start, **angry** once the meeting has started. |
+| **Countdown** | The time left to the start, or since it, in large figures. |
+| **Caption** | The one line under the countdown, from the theme. |
+| **Join**, **Dismiss** | The card's two buttons: open the meeting's link, or close the card. |
+| **Set aside** | The card moved to another monitor with **Next monitor** (`N`): no veil, no keyboard. **Back** brings it home. |
+| **Test card** | A synthetic meeting one minute away, with all three phases (`omarchy-shell ominous test`). |
+
+## Meetings
+
+| Term | Meaning |
+|---|---|
+| **Meeting** | A calendar event that can alert: not all-day, not declined. |
+| **Link** | The meeting's `https://` conference link from OmaCal. |
+| **Join host** | A meeting host where Join is selected first. |
+| **Alert window** | The time in which a meeting's card may open: from the moment the card appears until two minutes after the start. |
+
+## Modes and characters
+
+| Term | Meaning |
+|---|---|
+| **Mode** | **Professional** or **Playful**: which theme the card uses (`omarchy-shell ominous mode`). |
+| **Theme** | One file of colors, captions and, for a character, pixel art (`omarchy-shell ominous theme`). |
+| **Character** | A playful theme with pixel art: marine, shiba, boss, or one you add. |
+| **Playful character** | The playful mode's theme, or a strategy. |
+| **Strategy** | `shuffle` or `daily`: picks a different character for each card. |
+| **Next character** | The character the next card will show; with a strategy you can choose it (`omarchy-shell ominous pin`). |
+| **Pool** | The characters a strategy picks from (`omarchy-shell ominous exclude`, `omarchy-shell ominous include`). |
+| **Emoji** | The sign beside a character in the panel, from its theme; for a strategy, its group's: 🎲 for the random ones (`shuffle`, `daily`). |
+
+## Settings
+
+Each label of the bar panel, its key in `ominous.json`, and the command that sets it.
+
+| Label | Key | Command |
+|---|---|---|
+| Only meetings with a link | `onlyWithLink` | `omarchy-shell ominous set "onlyWithLink true"` |
+| Calendars | `calendars` | `omarchy-shell ominous set 'calendars ["work"]'` (`[]` = all) |
+| Join hosts | `joinServicesRemove`, `joinHostsAdd`, `joinHostsRemove` | `omarchy-shell ominous set 'joinServicesRemove ["Webex"]'` |
+| Card appears | `leadSeconds` | `omarchy-shell ominous set "leadSeconds 90"` |
+| Turns tense | `tenseSeconds` | `omarchy-shell ominous set "tenseSeconds 15"` (0 = never) |
+| Full tense intro | `fullTenseIntro` | `omarchy-shell ominous set "fullTenseIntro true"` |
+| Veil | `dim` | `omarchy-shell ominous set "dim 0.6"`, or `"dim theme"` for the theme's own |
+| Come back when it starts | `returnWhenStarted` | `omarchy-shell ominous set "returnWhenStarted true"` |
+| Mode | `mode` | `omarchy-shell ominous mode "playful"` |
+| Playful character | `themes` | `omarchy-shell ominous theme "shuffle playful"` |
+
+`omarchy-shell ominous reset "<key>"` drops a value set from the panel.
+
+## Panel
+
+| Term | Meaning |
+|---|---|
+| **Bar icon** | The bomb in the Omarchy bar; a click opens the panel. |
+| **Panel** | The settings under the bar icon, in four sections: **Meetings**, **Character**, **Timing** and **Card**. |
+| **Set here** | A value saved from the panel; it hides the same key in `ominous.json` until **Reset**. |
+| **Open config** | Opens `ominous.json` in your editor. |
+
+## Commands
+
+Every command is `omarchy-shell ominous <command>`; see [Usage](usage.md#commands).
+
+| Term | Meaning |
+|---|---|
+| **Preview** | One phase held on screen (`omarchy-shell ominous preview`). |
+| **Status** | What Ominous is doing, as JSON, never with a meeting title (`omarchy-shell ominous status`). |
+| **Defaults** | The defaults of a version; newer ones are taken with `omarchy-shell ominous adopt`. |
+| **Hold** | A short pause of real alerts, for screenshots (`omarchy-shell ominous hold`). |
+
+## Retired terms
+
+Older words for the same things, no longer used in the docs or the panel:
+
+| Retired | Use instead |
+|---|---|
+| sample | Test card |
+| notification | Card |
+| scrim | Veil |
+| skip | Never (Turns tense, 0) |
+| lead time | Card appears (`leadSeconds`) |

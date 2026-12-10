@@ -68,6 +68,8 @@ Item {
     sprite.shakeX = 0
     sprite.restartMs = nowMs
     sprite.frameIndex = sprite.firstFrame()
+    // A new frame 0 gets its full frameMs, not what was left of the running tick.
+    if (frameTimer.running) frameTimer.restart()
   }
 
   /** Jolts once on showing the phase, if the card is open and the phase asks for it (Logic.joltOnEnter). */
@@ -92,6 +94,7 @@ Item {
   }
 
   Timer {
+    id: frameTimer
     interval: sprite.spec.frameMs
     running: sprite.running && sprite.hasArt && sprite.spec.frames.length > 1
     repeat: true

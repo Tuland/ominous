@@ -39,7 +39,7 @@ lint_qml() {
   "$QMLLINT" -I "$imports" -I /usr/lib/qt6/qml -I . \
     --missing-property info --signal-handler-parameters info --uncreatable-type info \
     --unused-imports warning --max-warnings 0 \
-    Alert.qml Service.qml components/*.qml
+    Alert.qml Service.qml BarWidget.qml components/*.qml
   status=$?
   rm -rf "$imports"
   ((status == 0)) && echo "qmllint: clean" || echo "qmllint: FAILED"

@@ -66,6 +66,9 @@ ships it). Where codixel and this skill disagree, this skill wins:
   the standards of `tools/art/storyboard.schema.json`, not here (see Storyboard below). `loopFrom` makes the frames before it an intro that plays once, then the
   rest loops (the marine ignites, then burns); in angry with `shake`, the jolt lands at the loop
   start instead of the phase start.
+- **Emoji and glossary:** a new character gets its `emoji` (one emoji, shown only in the bar
+  panel) in `tools/draw-themes.py`, and any new user-facing term it brings goes in
+  `docs/glossary.md`.
 - **Captions:** one ironic line per phase, 80 characters at most, in the character's voice.
 - **Colors:** every playful character uses fixed hex colors only (skin, fur, hair, clothes, fire,
   smoke and the sweat drop's fixed light blues, see the standards), so it looks the same under

@@ -19,6 +19,8 @@ import "Logic.js" as Logic
  *
  * In: `shell` and `manifest` from the plugin host; a payload through open().
  * Out: hides itself through `shell.hide`; writes the mode to ~/.local/state/ominous/state.json.
+ *
+ * Terms follow docs/glossary.md.
  */
 Item {
   id: root
@@ -53,6 +55,7 @@ Item {
   // The card's monitor's name while Quickshell lists it, else "".
   readonly property string targetName: Quickshell.screens.indexOf(root.targetScreen) >= 0 ? String(root.targetScreen.name) : ""
   // Set aside on another monitor: no veil, no keyboard, only the card takes clicks (place()).
+  // "Set aside" in the docs: the card on another monitor, no veil, no keyboard.
   property bool aside: false
   // The screen place() puts the card on at the next event loop; null = the focused one then.
   property var pendingScreen: null
@@ -64,7 +67,7 @@ Item {
   readonly property bool canMove: Logic.nextScreen(Quickshell.screens.map(root.screenInfo), root.targetName) >= 0
   // Bring a card set aside back when its meeting starts (from the config, through the payload).
   property bool returnWhenStarted: false
-  // null = the theme's menu scrim; a number = that opacity over the theme background.
+  // The veil (glossary). null = the theme's own veil, its `menu.scrim` color; a number = that opacity over the theme background.
   property var dim: null
   property int leadSeconds: 60
   property int tenseSeconds: 15
@@ -314,8 +317,8 @@ Item {
   /** A time as HH:mm. */
   function formatTime(ms: real): string { return Qt.formatTime(new Date(ms), "HH:mm") }
 
-  // ---- The mode's state file: the service watches it, this overlay is its
-  // only writer. `ominous.json` is never touched.
+  // ---- The mode's state file: the service watches it; this overlay and the service (from the
+  // bar panel) both write it, each replacing it whole. `ominous.json` is never touched.
   Process {
     id: saveDir
     command: ["mkdir", "-p", root.stateDir]

@@ -3,18 +3,21 @@
 `~/.config/omarchy/ominous.json` is optional and re-read on save. Ominous only reads it, never
 writes it.
 
-| Key | Default | Meaning |
-|---|---|---|
-| `calendars` | `[]` | Calendar names or ids (as `omacal calendars` lists them) that alert. Empty = all. |
-| `onlyWithLink` | `false` | `true` = alert only for meetings with a join link (an `https://` conference link from OmaCal). A link written only in the location does not count. |
-| `joinHosts` | 17 meeting hosts, see below | The meeting hosts where Join is selected first (subdomains included). Your list **replaces** the default. |
-| `leadSeconds` | `60` | How long before the start the card appears (0–3600). |
-| `tenseSeconds` | `15` | How long before the start the card turns from relaxed to tense (0–3600). `0` skips the tense phase. |
-| `fullTenseIntro` | `false` | `true` = the card may turn tense earlier than `tenseSeconds`, while it is already open, so the tense intro plays whole. See [Tense timing](#tense-timing). |
-| `dim` | theme | Opacity of the veil over the rest of the monitor, `0`–`1`. Unset = the theme's menu scrim. |
-| `returnWhenStarted` | `false` | `true` = a card [set aside](usage.md#set-the-card-aside) on another monitor comes back, with the veil and the keyboard, when its meeting starts. A card counting down to close stays aside. |
-| `mode` | `"playful"` ([older installs](#defaults-across-versions): `"professional"`) | `"professional"` or `"playful"`: the mode used until you first flip the switch on the card. |
-| `themes` | `{ "professional": "classic", "playful": "shuffle" }` (older installs: `"playful": "marine"`) | Which [theme](themes.md) each mode uses. `playful` may also name a [strategy](themes.md#random-characters), `shuffle` or `daily`, that picks a different character for each card. Either key may be left out. |
+| Key | Panel | Default | Meaning |
+|---|---|---|---|
+| `calendars` | Calendars | `[]` | Calendar names or ids (as `omacal calendars` lists them) that alert, at most 64. Empty = all. |
+| `onlyWithLink` | Only meetings with a link | `false` | `true` = alert only for meetings with a join link (an `https://` conference link from OmaCal). A link written only in the location does not count. |
+| `joinHosts` | — | 17 meeting hosts, see below | The meeting hosts where Join is selected first (subdomains included). Your list **replaces** the default; to change it a little, use the three keys below. |
+| `joinServicesRemove` | Join hosts | `[]` | Meeting services to take out of `joinHosts`, by name: all their hosts go. See [Join hosts](#join-hosts). |
+| `joinHostsAdd` | Join hosts | `[]` | Hosts to add to `joinHosts`. |
+| `joinHostsRemove` | Join hosts | `[]` | Single hosts to take out of `joinHosts`. |
+| `leadSeconds` | Card appears | `60` | How long before the start the card appears (0–3600). |
+| `tenseSeconds` | Turns tense | `15` | How long before the start the card turns from relaxed to tense (0–3600). `0` = never. |
+| `fullTenseIntro` | Full tense intro | `false` | `true` = the card may turn tense earlier than `tenseSeconds`, while it is already open, so the tense intro plays whole. See [Tense timing](#tense-timing). |
+| `dim` | Veil | theme | Opacity of the veil over the rest of the monitor, `0`–`1`. Unset = the theme's own veil. |
+| `returnWhenStarted` | Come back when it starts | `false` | `true` = a card [set aside](usage.md#set-the-card-aside) on another monitor comes back, with the veil and the keyboard, when its meeting starts. A card counting down to close stays aside. |
+| `mode` | Mode | `"playful"` ([older installs](#defaults-across-versions): `"professional"`) | `"professional"` or `"playful"`: the mode used until you first flip the switch on the card. |
+| `themes` | Playful character | `{ "professional": "classic", "playful": "shuffle" }` (older installs: `"playful": "marine"`) | Which [theme](themes.md) each mode uses. `playful` may also name a [strategy](themes.md#random-characters), `shuffle` or `daily`, that picks a different character for each card. Either key may be left out. |
 
 ```json
 { "calendars": ["work@example.com"], "leadSeconds": 60, "themes": { "playful": "shiba" } }
@@ -106,8 +109,20 @@ your company's `acme.zoom.us`, and nothing else.
 - A host covers its **subdomains at any depth**, in any case: `zoom.us` covers
   `us02web.zoom.us`. Names that only look alike (`zoom.us.evil.example`, `evilzoom.us`) are not
   covered. Add the narrowest host that is yours, such as `meet.google.com`, not `google.com`.
-- The list you write is the whole list. To keep the default and add one, copy the default
-  (`omarchy-shell ominous config` prints it) and add yours. `[]` recognizes nothing.
+- To change the default list without restating it, list only the differences. The services
+  removed come back with a later version only if you remove the name; new services in the
+  default arrive on their own:
+
+  ```json
+  { "joinServicesRemove": ["FaceTime"], "joinHostsAdd": ["acme.zoom.us"], "joinHostsRemove": ["zoomgov.com"] }
+  ```
+
+  `joinServicesRemove` takes service names (Meet, Zoom, Teams, Webex, Jitsi, Whereby, GoTo,
+  RingCentral, 8x8, Proton Meet, FaceTime) and drops all their hosts; `joinHostsRemove` drops
+  single hosts; `joinHostsAdd` adds hosts. The bar panel's **Join hosts** menu saves the same
+  three keys. To be strict, take out every service and add only yours.
+- `joinHosts`, when you write it, replaces the default list: the differences then apply to your
+  list. `[]` recognizes nothing.
 - `omarchy-shell ominous config` and [`ominous.example.jsonc`](ominous.example.jsonc) also list
   other meeting hosts, commented out: remove the `//` in front of one to recognize it too.
 
@@ -172,11 +187,50 @@ What you choose while using Ominous is kept apart, in `~/.local/state/ominous/`,
 the config:
 
 | File | Written by | Holds |
-|---|---|---|
-| `state.json` | the card's switch (or `M`) | the mode |
+|---|---|---|---|
+| `state.json` | the card's switch (or `M`), the bar panel, `omarchy-shell ominous mode` | the mode |
 | `themes.json` | `omarchy-shell ominous theme` | the theme per mode |
+| `overrides.json` | the bar panel, `omarchy-shell ominous set` and `reset` | the [settings saved from the panel](#settings-from-the-panel) |
 | `service.json` | the service: `adopt`, `pin`, `exclude`, `include` and each card | your [defaults](#defaults-across-versions), the pinned and excluded characters, and where the [strategy](themes.md#random-characters) stands |
 
-Delete `state.json` or `themes.json`, or run `omarchy-shell ominous theme reset`, to go back to
-`ominous.json`. Deleting `service.json` forgets the pin, the exclusions and the strategy's place,
+Delete `state.json`, `themes.json` or `overrides.json`, or run `omarchy-shell ominous theme reset`
+or `reset "<key>"`, to go back to `ominous.json`. Deleting `service.json` forgets the pin, the exclusions and the strategy's place,
 and takes the older defaults.
+
+## Settings from the panel
+
+These keys can also be set from the bar panel, or from a terminal: `onlyWithLink`, `leadSeconds`,
+`tenseSeconds`, `fullTenseIntro`, `dim`, `returnWhenStarted`, `calendars`, `joinServicesRemove`,
+`joinHostsAdd` and `joinHostsRemove` (a list as a JSON array:
+`omarchy-shell ominous set 'joinServicesRemove ["Webex"]'`). They are saved in
+`~/.local/state/ominous/overrides.json`, never in `ominous.json`. Each key is resolved on its own,
+first match wins:
+
+1. a value saved from the panel (`overrides.json`);
+2. the value in `ominous.json`;
+3. the default of your [defaults](#defaults-across-versions).
+
+So a panel value hides the same key in `ominous.json` until you reset it, and the other keys keep
+the file's values. A value equal to the one `ominous.json` or the default gives is not kept as a
+panel value: choosing it drops the panel's, so **Reset** shows only where the panel differs. For `dim`, the panel's "Theme" choice is a value of its own: it uses the
+theme's veil even when `ominous.json` sets a number. A change applies from the next card. A card
+already on screen keeps its timing and veil; it takes the mode and the join hosts in use at the
+next agenda read (once a minute), as it does after `M`.
+
+```bash
+omarchy-shell ominous set "leadSeconds 90"    # true/false, whole seconds, or for dim 0-1 or theme
+omarchy-shell ominous set "dim theme"         # the theme's own veil
+omarchy-shell ominous reset "leadSeconds"     # back to ominous.json, or the default
+omarchy-shell ominous mode "professional"     # the mode, as the card's switch saves it
+```
+
+`overrides.json` is read with the same checks as `ominous.json`. A value it refuses, or a key the
+panel does not set, is ignored for that key and listed in `ignoredOverrides` in `status`.
+`status` also says where each key's value comes from, under `sources`: `panel`, `saved` (the mode
+or a theme saved by the card, the panel or `theme`), `ominous.json` or `default`; its `config`
+holds the values in use.
+
+`omarchy-shell ominous config` still prints `ominous.json`'s values and the defaults. The keys
+saved from the panel are named in a comment at the top, each with its value and the `reset`
+command that removes it. [`defaults`](#defaults-across-versions) counts a panel value as your own
+choice.

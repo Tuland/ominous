@@ -28,6 +28,15 @@ rules:
       code review and one security review per diff; their re-check rounds are part of them.
       Fix what it finds inside the change; a finding that needs a decision goes to the user.
       The change is done only when the Review group is ticked, and it is committed after it.
+    - >-
+      A change that adds or renames a user-facing term (a card or panel label, a setting, a
+      command word) updates docs/glossary.md in the same change, and retires the old word
+      there under "Retired terms".
+    - >-
+      A task verifies by a card screenshot (`tools/shoot-card.sh`) only what a still image can
+      show: layout, colors, art, text fit. Timing, animation length and behavior are verified
+      by unit or live tests, or by several timed shots when the effect itself is visual. A
+      change that alters nothing the card draws needs no shot.
 
 # Project context (optional)
 # This is shown to AI when creating artifacts.

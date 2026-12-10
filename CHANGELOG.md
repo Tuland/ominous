@@ -27,6 +27,24 @@ All notable changes to Ominous are listed here. The format follows
 - Defaults are versioned: a new default never changes the card of an existing install.
   `omarchy-shell ominous defaults` shows what the newer defaults would change for you, and
   `adopt "latest"` takes them. See [defaults across versions](docs/configuration.md#defaults-across-versions).
+- A bomb icon in the bar opens a settings panel: the next meeting's time, the settings most
+  people change, the playful character and its pool, **Test card** and **Open config**. A new
+  install puts it on the bar; an install that had Ominous before adds it with
+  `omarchy bar put io.github.tuland.ominous`. See [bar panel](docs/usage.md#bar-panel).
+- Turning Ominous off: on a fresh install, dragging the icon off the bar or one
+  `omarchy plugin disable io.github.tuland.ominous` stops the alerts too. An install that had
+  Ominous before keeps its older plugin record, so the drag or a first `disable` removes only
+  the icon, and a second `disable` stops the alerts.
+- `set`, `reset` and `mode` commands: save a setting as the panel does, drop it, or choose the
+  mode. Panel values are saved apart from `ominous.json`, which Ominous still never writes. See
+  [settings from the panel](docs/configuration.md#settings-from-the-panel).
+- Calendars and join hosts from the panel: choose the calendars that alert from OmaCal's list,
+  and tick meeting services or add hosts in a menu.
+- `joinServicesRemove`, `joinHostsAdd` and `joinHostsRemove` change the default join hosts
+  without copying the whole list, so services added to the defaults later still arrive. See
+  [join hosts](docs/configuration.md#join-hosts).
+- Each character has an emoji, shown beside it in the panel; a theme of your own may set one.
+- A [glossary](docs/glossary.md) of the words the card, the panel and the docs use.
 
 ### Changed
 - New installs open the card in playful mode with `shuffle`. Existing installs keep professional

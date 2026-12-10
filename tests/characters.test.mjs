@@ -457,3 +457,23 @@ describe("theme commands with a strategy", () => {
     assert.match(r.error, /^no theme "x\\u202ey"; available/)
   })
 })
+
+describe("defaults with values from the panel", () => {
+  const ctx = (o = {}) => ({ state: L.withState(L.parseServiceState(""), { epoch: 1 }), setKeys: [], savedMode: false, savedThemes: {}, ...o })
+
+  test("a panel key whose default changes is kept, with reset as the undo", () => {
+    L.EPOCH_DEFAULTS[1].leadSeconds = 30
+    try {
+      const d = L.defaultsCommand("defaults", "", ctx({ panelKeys: ["leadSeconds"] }))
+      const kept = d.kept.find((k) => k.key === "leadSeconds")
+      assert.ok(kept, "leadSeconds kept")
+      assert.equal(kept.where, "the panel")
+      assert.equal(kept.undo, 'omarchy-shell ominous reset "leadSeconds"')
+      assert.ok(!d.changes.some((c) => c.key === "leadSeconds"))
+      const without = L.defaultsCommand("defaults", "", ctx())
+      assert.ok(without.changes.some((c) => c.key === "leadSeconds"))
+    } finally {
+      delete L.EPOCH_DEFAULTS[1].leadSeconds
+    }
+  })
+})

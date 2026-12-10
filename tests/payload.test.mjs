@@ -193,3 +193,25 @@ describe("the note about a calendar change", () => {
     assert.equal(L.shouldClose(3000, 5000, 3000), true)      // the meeting ends first
   })
 })
+
+describe("an open card keeps its timing across updates", () => {
+  const cfg = (o) => L.normalizeConfig({ leadSeconds: 60, tenseSeconds: 15, ...o })
+  const themes = { professional: L.normalizeTheme({}), playful: L.normalizeTheme({}) }
+
+  test("timing and veil from the card on screen, mode and hosts from now", () => {
+    const opened = L.look(cfg({ dim: 0.4 }), "playful", themes)
+    const now = L.look(L.withOverrides(cfg({}), { leadSeconds: 90, dim: null, returnWhenStarted: true }), "professional", themes)
+    const out = L.followLook(now, L.cardTiming(opened))
+    assert.equal(out.leadSeconds, 60)
+    assert.equal(out.tenseSeconds, 15)
+    assert.equal(out.dim, 0.4)
+    assert.equal(out.returnWhenStarted, false)
+    assert.equal(out.mode, "professional", "a mode switched on the card stays")
+    assert.equal(now.leadSeconds, 90, "lookNow is unchanged")
+  })
+
+  test("no timing kept: the look built now", () => {
+    const now = L.look(cfg({}), "playful", themes)
+    assert.deepEqual(L.followLook(now, null), now)
+  })
+})

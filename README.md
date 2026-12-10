@@ -32,6 +32,24 @@ omarchy-shell ominous preview "angry playful"   # straight to the angry phase, p
 
 Press `Esc` to close the card, `M` to flip between the professional and the playful mode.
 
+## Bar icon
+
+A bomb in the bar opens the panel: the next meeting's time, the settings, the character and its
+pool, **Test card** and **Open config**. See [Using Ominous](docs/usage.md#bar-panel).
+
+A new install puts the icon on the bar. If you had Ominous before, add it with:
+
+```bash
+omarchy bar put io.github.tuland.ominous
+```
+
+Turning Ominous off depends on how it was installed:
+
+- **Installed with the icon:** dragging the icon off the bar, or one
+  `omarchy plugin disable io.github.tuland.ominous`, stops the alerts too.
+- **Installed before the icon:** Ominous keeps its older plugin record, so the drag or a first
+  `disable` removes only the icon and the alerts go on; a second `disable` stops them.
+
 ## Uninstall
 
 ```bash
@@ -44,12 +62,13 @@ folder. Delete these too if you are done with it:
 ```bash
 rm -f  ~/.config/omarchy/ominous.json   # your config, if you wrote one
 rm -rf ~/.config/omarchy/ominous        # your own themes (Ominous creates the folder, empty)
-rm -rf ~/.local/state/ominous           # the remembered mode, theme choice and defaults (a reinstall then starts with the latest defaults)
+rm -rf ~/.local/state/ominous           # the remembered mode, theme choice, panel settings and defaults (a reinstall then starts with the latest defaults)
 ```
 
 ## Documentation
 
 - [Using Ominous](docs/usage.md) — the phases, the keys, the commands, the limits
+- [Glossary](docs/glossary.md) — the words for the card, the panel and the settings
 - [Themes](docs/themes.md) — the shipped themes and how to choose one
 - [Configuration](docs/configuration.md) — `ominous.json` and where your choices are saved
 - [Making a theme](docs/custom-themes.md) — the theme file format

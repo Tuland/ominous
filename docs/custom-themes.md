@@ -28,6 +28,7 @@ its default theme and `omarchy-shell ominous status` reports the error in `theme
 
 | Key | Meaning |
 |---|---|
+| `emoji` | Optional. One emoji shown beside the theme's name in the [bar panel](usage.md#bar-panel), never on the card. One emoji only: a sequence joined by zero-width joiners or a flag counts as one, two side by side do not. Missing or invalid: the panel shows 👤. |
 | `progress` | `true` draws a thin progress bar along the card's bottom edge. |
 | `palette` | Sprite only. One character per color; characters not listed are transparent. |
 | `phases.<relaxed\|tense\|angry>.color` | Signal color of the countdown, the selected button and the bar. Unset: accent, a blend of accent and urgent, urgent. |

@@ -505,3 +505,228 @@ describe("values the config ignores", () => {
     assert.deepEqual(JSON.parse(JSON.stringify(back.config)), JSON.parse(JSON.stringify(r.config)))
   })
 })
+
+describe("overrides.json: settings saved from the panel", () => {
+  const plain = (v) => JSON.parse(JSON.stringify(v))
+  const file = L.normalizeConfig({ leadSeconds: 120, tenseSeconds: 20, dim: 0.4 })
+
+  test("a panel value wins over the file; other keys keep the file's", () => {
+    const o = L.parseOverrides('{"leadSeconds": 30}')
+    assert.deepEqual(plain(o), { values: { leadSeconds: 30 }, ignored: [] })
+    const eff = L.withOverrides(file, o.values)
+    assert.equal(eff.leadSeconds, 30)
+    assert.equal(eff.tenseSeconds, 20)
+    assert.equal(file.leadSeconds, 120, "the file layer is unchanged")
+  })
+
+  test("dim null is a value of its own: the theme's veil over the file's", () => {
+    const o = L.parseOverrides('{"dim": null}')
+    assert.ok(Object.prototype.hasOwnProperty.call(o.values, "dim"))
+    assert.equal(L.withOverrides(file, o.values).dim, null)
+    assert.equal(L.withOverrides(file, {}).dim, 0.4)
+  })
+
+  test("a refused value is listed and the key falls through", () => {
+    const o = L.parseOverrides('{"leadSeconds": 9999, "tenseSeconds": 25}')
+    assert.deepEqual(plain(o.values), { tenseSeconds: 25 })
+    assert.deepEqual([...o.ignored], ["leadSeconds: 9999"])
+    assert.equal(L.withOverrides(file, o.values).leadSeconds, 120)
+  })
+
+  test("keys the panel does not set, and odd names, are listed, never obeyed", () => {
+    const o = L.parseOverrides('{"joinHosts": ["x.example"], "mode": "playful", "__proto__": 1, "a\\nb": 2}')
+    assert.deepEqual(plain(o.values), {})
+    assert.equal(o.ignored.length, 4)
+    assert.ok(o.ignored.includes('joinHosts: ["x.example"]'), "the whole list is never set from the panel")
+    assert.ok(o.ignored.every((l) => !l.includes("\n")), "one line each")
+    assert.deepEqual(plain(L.withOverrides(file, o.values).joinHosts), plain(file.joinHosts))
+    assert.equal({}.polluted, undefined)
+  })
+
+  test("broken JSON, a non-object and a huge file are ignored whole", () => {
+    for (const text of ["{", "[]", "5", "null", '"x"', "{" + " ".repeat(70000) + "}"]) {
+      const o = L.parseOverrides(text)
+      assert.deepEqual(plain(o.values), {}, text.slice(0, 10))
+      assert.equal(o.ignored.length, 1, text.slice(0, 10))
+      assert.match(o.ignored[0], /^file: /)
+    }
+    assert.deepEqual(plain(L.parseOverrides("")), { values: {}, ignored: [] })
+  })
+
+  test("overridesText keeps the panel's key order and reads back", () => {
+    const t = L.overridesText({ dim: null, leadSeconds: 30 })
+    assert.equal(t, '{"leadSeconds":30,"dim":null}\n')
+    assert.deepEqual(plain(L.parseOverrides(t).values), { leadSeconds: 30, dim: null })
+  })
+
+  test("set: each value type, and the theme's veil", () => {
+    assert.deepEqual(plain(L.setCommand("tenseSeconds 20", {}).values), { tenseSeconds: 20 })
+    assert.deepEqual(plain(L.setCommand("onlyWithLink true", {}).values), { onlyWithLink: true })
+    assert.deepEqual(plain(L.setCommand("fullTenseIntro false", {}).values), { fullTenseIntro: false })
+    assert.deepEqual(plain(L.setCommand("dim 0.7", {}).values), { dim: 0.7 })
+    assert.deepEqual(plain(L.setCommand("dim theme", {}).values), { dim: null })
+    const r = L.setCommand("leadSeconds 90", { dim: null })
+    assert.equal(r.ok, true)
+    assert.deepEqual(plain(r.values), { dim: null, leadSeconds: 90 })
+    assert.match(r.message, /leadSeconds 90/)
+    assert.match(r.message, /next alert/)
+  })
+
+  test("set: a value equal to the file's or the default drops the panel value", () => {
+    const file = L.normalizeConfig({ dim: 0.6 })
+    const back = L.setCommand("dim 0.6", { dim: 0.3, leadSeconds: 90 }, file)
+    assert.equal(back.ok, true)
+    assert.deepEqual(plain(back.values), { leadSeconds: 90 })
+    assert.match(back.message, /nothing kept from the panel/)
+    // The theme's veil differs from the file's 0.6, so it is kept.
+    assert.deepEqual(plain(L.setCommand("dim theme", {}, file).values), { dim: null })
+    // With no dim in the file, the theme's veil is the default: nothing to keep.
+    assert.deepEqual(plain(L.setCommand("dim theme", { dim: 0.4 }, L.normalizeConfig({})).values), {})
+    assert.deepEqual(plain(L.setCommand("leadSeconds 60", {}, L.normalizeConfig({})).values), {})
+  })
+
+  test("set: refused values and keys save nothing and say why", () => {
+    for (const spec of ["leadSeconds soon", "leadSeconds 9999", "dim 2", "onlyWithLink yes", "joinHosts []", "mode playful", "leadSeconds", "", "leadSeconds 1 2",
+                        'joinHostsAdd ["not a host"]', 'joinServicesRemove ["Skype"]', "joinHostsAdd [", "calendars work"]) {
+      const r = L.setCommand(spec, { tenseSeconds: 20 })
+      assert.equal(r.ok, false, spec)
+      assert.equal(r.values, undefined, spec)
+      assert.ok(r.message.length > 0, spec)
+    }
+    assert.match(L.setCommand("joinHosts []", {}).message, /unknown key "joinHosts"/)
+    assert.match(L.setCommand("leadSeconds soon", {}).message, /leadSeconds: "soon" refused/)
+  })
+
+  test("reset drops one key; an unset key changes nothing", () => {
+    const r = L.resetCommand("leadSeconds", { leadSeconds: 30, dim: null })
+    assert.equal(r.ok, true)
+    assert.deepEqual(plain(r.values), { dim: null })
+    const none = L.resetCommand("tenseSeconds", { leadSeconds: 30 })
+    assert.equal(none.ok, true)
+    assert.equal(none.values, undefined)
+    assert.match(none.message, /was not set from the panel/)
+    assert.equal(L.resetCommand("joinHosts", {}).ok, false)
+  })
+
+  test("set: lists as JSON arrays, names with spaces, and each entry checked", () => {
+    const r = L.setCommand('joinServicesRemove ["Proton Meet", "Zoom"]', {})
+    assert.equal(r.ok, true)
+    assert.deepEqual(plain(r.values), { joinServicesRemove: ["Proton Meet", "Zoom"] })
+    assert.deepEqual(plain(L.setCommand('joinHostsAdd ["Acme.Example."]', {}).values), { joinHostsAdd: ["acme.example"] })
+    assert.deepEqual(plain(L.setCommand('calendars ["Work", "Team"]', {}).values), { calendars: ["work", "team"] })
+    // The empty list is the default: nothing kept.
+    assert.deepEqual(plain(L.setCommand("calendars []", { calendars: ["work"] }, L.normalizeConfig({})).values), {})
+    const many = JSON.stringify(Array.from({ length: 65 }, (_, i) => "h" + i + ".example"))
+    assert.equal(L.setCommand("joinHostsAdd " + many, {}).ok, false, "more than 64 entries")
+  })
+
+  test("the size cap holds the longest lists the panel can save", () => {
+    const hosts = Array.from({ length: 64 }, (_, i) => "a".repeat(60) + i + ".example")
+    const cals = Array.from({ length: 64 }, (_, i) => "c".repeat(80) + i)
+    const values = { onlyWithLink: true, leadSeconds: 3600, tenseSeconds: 3600, fullTenseIntro: true, dim: 0.55,
+                     returnWhenStarted: true, calendars: cals, joinServicesRemove: L.JOIN_SERVICE_NAMES,
+                     joinHostsAdd: hosts, joinHostsRemove: hosts }
+    const text = L.overridesText(values)
+    assert.ok(text.length < L.MAX_OVERRIDES_CHARS, text.length + " characters")
+    assert.equal(L.parseOverrides(text).ignored.length, 0)
+  })
+
+  test("mode: accepted and refused", () => {
+    assert.deepEqual(plain(L.modeCommand("playful")), { mode: "playful", error: "" })
+    assert.deepEqual(plain(L.modeCommand(" professional ")), { mode: "professional", error: "" })
+    const bad = L.modeCommand("loud")
+    assert.equal(bad.mode, "")
+    assert.match(bad.error, /professional.*playful/)
+  })
+
+  test("sources name the panel, a saved choice, the file or the default", () => {
+    const s = L.configSources(["tenseSeconds", "themes.professional"], { leadSeconds: 30 }, true, { playful: "shiba" })
+    assert.equal(s.leadSeconds, "panel")
+    assert.equal(s.tenseSeconds, "ominous.json")
+    assert.equal(s.dim, "default")
+    assert.equal(s.mode, "saved")
+    assert.equal(s["themes.playful"], "saved")
+    assert.equal(s["themes.professional"], "ominous.json")
+    assert.equal(s.themes, undefined)
+  })
+})
+
+describe("config printed with values from the panel", () => {
+  const r = L.parseConfig('{ "leadSeconds": 120 }')
+
+  test("the file's value stays; a comment names the panel's and how to reset it", () => {
+    const text = L.formatConfig(r.config, [], [], { leadSeconds: 30, dim: null })
+    assert.match(text, /\/\/ Set from the bar panel/)
+    assert.match(text, /\/\/   leadSeconds: 30  \(back to this file: omarchy-shell ominous reset "leadSeconds"\)/)
+    assert.match(text, /\/\/   dim: theme /)
+    assert.match(text, /"leadSeconds": 120,/)
+    const back = L.parseConfig(text)
+    assert.equal(back.error, "")
+    assert.deepEqual(JSON.parse(JSON.stringify(back.config)), JSON.parse(JSON.stringify(r.config)))
+  })
+
+  test("nothing from the panel: the same output as before", () => {
+    assert.equal(L.formatConfig(r.config, [], [], {}), L.formatConfig(r.config, [], []))
+  })
+})
+
+describe("join hosts by difference", () => {
+  const plain = (v) => JSON.parse(JSON.stringify(v))
+  const hosts = (raw) => plain(L.resolveJoinHosts(L.normalizeConfig(raw)))
+
+  test("no keys: the default list", () => {
+    assert.deepEqual(hosts({}), plain(L.DEFAULT_JOIN_HOSTS))
+  })
+
+  test("a removed service takes all its hosts, the others stay", () => {
+    const h = hosts({ joinServicesRemove: ["Zoom"] })
+    for (const z of ["zoom.us", "zoom.com", "zoomgov.com"]) assert.ok(!h.includes(z), z)
+    assert.equal(h.length, L.DEFAULT_JOIN_HOSTS.length - 3)
+  })
+
+  test("a single host removed, and one added", () => {
+    const h = hosts({ joinHostsRemove: ["zoomgov.com"], joinHostsAdd: ["acme.example"] })
+    assert.ok(!h.includes("zoomgov.com"))
+    assert.ok(h.includes("zoom.us"))
+    assert.ok(h.includes("acme.example"))
+  })
+
+  test("joinHosts in the file is the base the differences apply to", () => {
+    assert.deepEqual(hosts({ joinHosts: ["meet.google.com", "own.example"], joinHostsRemove: ["own.example"] }), ["meet.google.com"])
+  })
+
+  test("unknown service names and bad hosts are refused and named", () => {
+    const r = L.parseConfig('{"joinServicesRemove": ["Skype", "Zoom"], "joinHostsAdd": ["no host"]}')
+    assert.deepEqual(plain(r.config.joinServicesRemove), ["Zoom"])
+    assert.ok(r.ignored.includes('joinServicesRemove: "Skype"'))
+    assert.ok(r.ignored.includes('joinHostsAdd: "no host"'))
+  })
+
+  test("the card gets the hosts in use", () => {
+    const cfg = L.normalizeConfig({ joinServicesRemove: ["Webex"] })
+    const look = L.look(cfg, "playful", { professional: {}, playful: {} })
+    assert.ok(!look.joinHosts.includes("webex.com"))
+  })
+
+  test("a difference set from the panel applies over the file", () => {
+    const eff = L.withOverrides(L.normalizeConfig({}), { joinServicesRemove: ["Teams"] })
+    assert.ok(!L.resolveJoinHosts(eff).includes("teams.microsoft.com"))
+  })
+})
+
+describe("review caps", () => {
+  test("set refuses an argument or a result past the file cap, and a host past 253 characters", () => {
+    assert.equal(L.setCommand("joinHostsAdd " + " ".repeat(L.MAX_OVERRIDES_CHARS) + "[]", {}).ok, false)
+    assert.equal(L.setCommand('joinHostsAdd ["' + "a".repeat(250) + '.example"]', {}).ok, false)
+  })
+
+  test("calendars in ominous.json: cleaned, capped, and matched in the same form", () => {
+    const many = Array.from({ length: 100 }, (_, i) => "cal" + i)
+    assert.equal(L.normalizeConfig({ calendars: many }).calendars.length, L.MAX_CALENDARS)
+    const cfg = L.normalizeConfig({ calendars: ["Te\u202eam\nX"] })
+    const ev = { calendar: "Te\u202eam\nX", calendarId: 3, startMs: 1, endMs: 2, title: "t" }
+    assert.equal(cfg.calendars[0], L.calendarKey("Te\u202eam\nX"))
+    assert.ok(!/[\u202e\n]/.test(cfg.calendars[0]))
+    assert.equal(L.isAlertable(ev, cfg), true)
+  })
+})

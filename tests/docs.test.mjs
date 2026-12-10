@@ -99,3 +99,46 @@ describe("ominous skills", () => {
     })
   }
 })
+
+describe("glossary", () => {
+  // docs/glossary.md: one name for one thing, in the panel, the commands and the docs.
+  const glossary = read("docs/glossary.md")
+  const section = (title) => (glossary.split(/^## /m).find((s) => s.startsWith(title + "\n")) || "")
+  const retired = ["sample", "notification", "scrim", "skip", "lead time"]
+  // User docs: README and docs/ but the pages for contributors.
+  const userDocs = ["README.md", ...docs.filter((f) => !["development.md", "review-gates.md"].includes(f)).map((f) => "docs/" + f)]
+
+  test("names every label and section of the bar panel", () => {
+    for (const sec of L.PANEL_ROWS) {
+      assert.ok(glossary.includes("**" + sec.title + "**"), "the glossary does not name the section " + sec.title)
+      for (const row of sec.rows) assert.ok(glossary.includes(row.label), "the glossary does not name the label " + row.label)
+    }
+  })
+
+  test("names only keys that ominous.json has", () => {
+    const keys = [...section("Settings").matchAll(/^\| [^|]+ \| `(\w+)` \|/gm)].map((m) => m[1])
+    assert.ok(keys.length >= 8, "found the keys")
+    const known = L.CONFIG_FIELDS.map((f) => f.key)
+    for (const k of keys) assert.ok(known.includes(k), "the glossary names an unknown key " + k)
+  })
+
+  test("names only commands the service answers", () => {
+    const service = read("Service.qml")
+    const ipc = service.slice(service.indexOf("IpcHandler {"))
+    const handlers = [...ipc.matchAll(/^\s*function (\w+)\(/gm)].map((m) => m[1])
+    const used = [...glossary.matchAll(/omarchy-shell ominous (\w+)/g)].map((m) => m[1])
+    assert.ok(used.length >= 5, "found the commands")
+    for (const c of used) assert.ok(handlers.includes(c), "the glossary names an unknown command " + c)
+  })
+
+  test("retired terms appear only under Retired terms", () => {
+    for (const f of userDocs) {
+      let text = read(f)
+      if (f === "docs/glossary.md") text = text.replace(section("Retired terms"), "")
+      for (const term of retired) {
+        const m = new RegExp("\\b" + term.replace(" ", "\\s+") + "\\b", "i").exec(text)
+        assert.equal(m, null, f + " uses the retired term \"" + term + "\"" + (m ? " at: " + text.slice(m.index - 30, m.index + 30).replace(/\n/g, " ") : ""))
+      }
+    }
+  })
+})

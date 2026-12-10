@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import Quickshell
 import Quickshell.Io
 import QtQuick
@@ -12,7 +13,10 @@ import "Logic.js" as Logic
  *
  * In: `shell`, `manifest` and `pluginRegistry` from the plugin host; ominous.json, the state
  * files and the theme folders, all watched.
- * Out: `shell.summon` calls; the IPC target `ominous`; writes only themes.json and service.json.
+ * Out: `shell.summon` calls; the IPC target `ominous`, and `command()` and `statusObject()` for
+ * the bar panel; writes themes.json, service.json, overrides.json and the mode in state.json.
+ *
+ * Terms follow docs/glossary.md.
  */
 Item {
   id: root
@@ -27,8 +31,8 @@ Item {
 
   readonly property string userThemesDir: Quickshell.env("HOME") + "/.config/omarchy/ominous/themes"
   readonly property string shippedThemesDir: decodeURIComponent(Qt.resolvedUrl("themes").toString().replace(/^file:\/\//, ""))
-  // The overlay writes the mode here when the card's switch is toggled; this
-  // side only reads it, so there is exactly one writer.
+  // state.json holds the mode: the overlay writes it when the card's switch is toggled, this
+  // service when the panel or `mode` sets it. Both write the same shape, whole.
   readonly property string stateDir: Quickshell.env("HOME") + "/.local/state/ominous"
   // True once mkdir has run for the state and user themes folders (if it failed, the files
   // report themselves missing): the files inside them take their paths from it, so each one
@@ -58,7 +62,7 @@ Item {
   property bool serviceLoaded: false
   // Nothing alerts, and no command acts, before every file has been read with the right epoch.
   readonly property bool ready: root.epochKnown && root.configLoaded && root.stateLoaded && root.themesLoaded
-                                && root.serviceLoaded && userThemeFiles.status === FolderListModel.Ready
+                                && root.serviceLoaded && root.overridesLoaded && userThemeFiles.status === FolderListModel.Ready
                                 && shippedThemeFiles.status === FolderListModel.Ready
 
   property string configText: ""
@@ -71,7 +75,25 @@ Item {
   property var ignoredValues: []
   property string configError: ""
   property string stateText: ""
+  // The mode's saves still on their way, and their texts: a read that returns one of them (not
+  // the current text) is stale and skipped. Only one read runs at a time: a change notice during
+  // a read marks it stale, and the file is read again (reads can finish out of order).
+  property int stateSaving: 0
+  property var statePending: []
+  property bool stateReading: true
+  property bool stateStale: false
   readonly property string mode: Logic.resolveMode(root.stateText, root.config)
+
+  // overrides.json (written only here): the settings saved from the bar panel or `set`, each over
+  // ominous.json's. The echo guard of service.json, without its epoch handling.
+  // ponytail: two copies of that guard; extract a component when a third file needs one.
+  property string overridesText: ""
+  property int overridesSaving: 0
+  property var overridesSeen: []
+  property bool overridesLoaded: false
+  readonly property var overrides: Logic.parseOverrides(root.overridesText)
+  // What alerts use: ominous.json (`config`, the file layer) with the panel's values over it.
+  readonly property var effectiveConfig: Logic.withOverrides(root.config, root.overrides.values)
   // The `theme` command's choice (themes.json, written only here) over ominous.json's.
   property string themesStateText: ""
   readonly property var themeNames: Logic.resolveThemes(root.themesStateText, root.config)
@@ -81,6 +103,12 @@ Item {
   readonly property string strategy: Logic.isStrategy(root.themeNames.playful) ? root.themeNames.playful : ""
   // The counts make the folders' contents a dependency of the binding.
   readonly property var catalogNames: root.catalogNamesFor(userThemeFiles.count + shippedThemeFiles.count)
+  // The playful characters on disk for the panel and `status`: every theme but the professional
+  // one, with where it comes from.
+  readonly property var characters: root.characterList(userThemeFiles.count + shippedThemeFiles.count, root.themeNames.professional,
+                                                        root.emojiByName)
+  // Each playful character's emoji, by name (Logic.themeEmoji), from the watched files below.
+  property var emojiByName: ({})
   readonly property var pool: Logic.rotationPool(root.catalogNames, root.themeNames.professional, root.serviceState.exclude)
   property string nextName: ""
   // The time nextName was picked for (Logic.pickTime), so a real card consumes it for that day.
@@ -98,6 +126,11 @@ Item {
   // The agenda card on screen, so a refresh can follow its meeting (Logic.followShown), or
   // null. Set only when a summon succeeds; `test` and `preview` clear it.
   property var shown: null
+  // The timing and veil the agenda card on screen opened with (Logic.cardTiming), which its
+  // updates keep; null without one.
+  property var shownTiming: null
+  // OmaCal's calendars for the panel (Logic.parseCalendars): cleaned names, never read by an alert.
+  property var calendarList: []
   // When the countdown of the card on screen ends (epoch ms), 0 without one; set by summon().
   property real closingUntilMs: 0
   // When the hold of real alerts ends (epoch ms), 0 without one; set by the `hold` command, in
@@ -130,6 +163,58 @@ Item {
 
   // The epoch decides the defaults of the keys ominous.json leaves out: read it again.
   onEpochChanged: if (root.configLoaded) root.loadConfig(root.configText)
+
+  onOverridesChanged: if (root.overrides.ignored.length > 0) root.log("overrides.json values ignored: " + root.overrides.ignored.join("; "))
+
+  /**
+   * Saves overrides.json: memory first (it takes effect now), then the file.
+   *
+   * @param values The values (Logic.parseOverrides's shape).
+   */
+  function saveOverrides(values: var): void {
+    const text = Logic.overridesText(values)
+    if (text === root.overridesText) return
+    root.overridesText = text
+    root.overridesSaving++
+    root.overridesSeen = root.overridesSeen.concat([text]).slice(-8)
+    overridesFile.setText(text)
+  }
+
+  /**
+   * Saves the mode to state.json as the card's switch does: memory first, then the file.
+   *
+   * @param mode "professional" or "playful".
+   */
+  function saveMode(mode: string): void {
+    const text = JSON.stringify({ mode: mode }) + "\n"
+    root.stateText = text
+    root.stateSaving++
+    root.statePending = root.statePending.concat([text])
+    stateFile.setText(text)
+  }
+
+  /** Reads state.json again, or marks the read on its way stale (see stateReading). */
+  function readState(): void {
+    if (root.stateReading) {
+      root.stateStale = true
+      return
+    }
+    root.stateReading = true
+    stateFile.reload()
+  }
+
+  /**
+   * Ends a read of state.json: false when it was stale, and a new read has started instead.
+   *
+   * @returns Whether the result may be applied.
+   */
+  function stateReadDone(): bool {
+    root.stateReading = false
+    if (!root.stateStale) return true
+    root.stateStale = false
+    root.readState()
+    return false
+  }
 
   /**
    * Saves service.json: memory first (it takes effect now), then the file.
@@ -188,7 +273,7 @@ Item {
       root.rotationError = ""
       return
     }
-    const at = Logic.pickTime(root.events, Date.now(), root.config, root.fired)
+    const at = Logic.pickTime(root.events, Date.now(), root.effectiveConfig, root.fired)
     const p = Logic.nextCharacter(st, root.pool, root.strategy, at, Math.random)
     root.saveService(p.state)
     root.nextAtMs = at
@@ -217,7 +302,7 @@ Item {
    */
   function defaultsContext(): var {
     return { state: root.serviceState, setKeys: root.configSetKeys, savedMode: Logic.savedMode(root.stateText) !== "",
-             savedThemes: Logic.parseThemeOverrides(root.themesStateText) }
+             savedThemes: Logic.parseThemeOverrides(root.themesStateText), panelKeys: Object.keys(root.overrides.values) }
   }
 
   /** The playful character a card summoned now carries: the next one, or the fixed theme. */
@@ -243,10 +328,11 @@ Item {
    *
    * @param p The meeting part of a payload; changed in place.
    * @param playful The playful theme to send instead of the slot's (the card on screen's), or null.
+   * @param timing The timing and veil to keep (the card on screen's, Logic.cardTiming), or null.
    * @returns The same object.
    */
-  function withLook(p: var, playful: var): var {
-    var look = Logic.look(root.config, root.mode, { professional: professionalTheme.theme, playful: playful || playfulTheme.theme })
+  function withLook(p: var, playful: var, timing: var): var {
+    var look = Logic.followLook(Logic.look(root.effectiveConfig, root.mode, { professional: professionalTheme.theme, playful: playful || playfulTheme.theme }), timing)
     for (const k in look) p[k] = look[k]
     return p
   }
@@ -256,7 +342,7 @@ Item {
    *
    * @param ev The event.
    */
-  function payloadFor(ev: var): var { return root.withLook(Logic.eventPayload(ev), null) }
+  function payloadFor(ev: var): var { return root.withLook(Logic.eventPayload(ev), null, null) }
 
   /**
    * Opens the overlay with a payload, and notes when its countdown ends (Logic.closingUntil).
@@ -291,14 +377,16 @@ Item {
     // is not claimed, so the next tick opens it with the right character.
     root.refreshNext()
     if (playfulTheme.picked.pending) return
-    var ev = Logic.claimDue(root.events, Date.now(), root.config, root.fired)
+    var ev = Logic.claimDue(root.events, Date.now(), root.effectiveConfig, root.fired)
     if (!ev) return
     const character = root.playfulName()
     const shownCharacter = root.shownName()
     const playful = playfulTheme.theme
-    const ok = root.summon(root.payloadFor(ev))
+    const payload = root.payloadFor(ev)
+    const ok = root.summon(payload)
     if (ok) {
-      root.shown = Logic.shownFor(ev, root.config)
+      root.shown = Logic.shownFor(ev, root.effectiveConfig)
+      root.shownTiming = Logic.cardTiming(payload)
       root.shownPlayful = playful
       root.cardCharacter = shownCharacter
       // One save for the used-up character and the next pick, so no half-way state reaches the file.
@@ -326,7 +414,7 @@ Item {
     const now = Date.now()
     const r = Logic.followShown(root.shown, root.overlayOpen(), root.events, now, Logic.holdsAlerts(root.holdUntilMs, null, now))
     if (r.action === "keep") return
-    if (r.action === "update" && root.summon(root.withLook(r.payload, root.shownPlayful))) {
+    if (r.action === "update" && root.summon(root.withLook(r.payload, root.shownPlayful, root.shownTiming))) {
       root.shown = r.next
       return
     }
@@ -406,17 +494,70 @@ Item {
     id: stateFile
     path: root.dirsReady ? root.stateDir + "/state.json" : ""
     watchChanges: true
+    atomicWrites: true
     printErrors: false
-    onFileChanged: reload()
+    onFileChanged: root.readState()
+    // Another writer (the overlay) is applied at once; only a stale text of ours is skipped.
     onLoaded: {
       if (!root) return
-      root.stateText = text()
+      if (!root.stateReadDone()) return
+      const t = text()
       root.stateLoaded = true
+      if (t !== root.stateText && root.statePending.indexOf(t) >= 0) return
+      root.stateText = t
     }
+    // A failed read while a save is on its way is the save's swap, not a deleted file.
     onLoadFailed: {
       if (!root) return
-      root.stateText = ""
+      if (!root.stateReadDone()) return
       root.stateLoaded = true
+      if (root.stateSaving > 0) return
+      root.stateText = ""
+    }
+    onSaved: {
+      if (!root) return
+      root.stateSaving = Math.max(0, root.stateSaving - 1)
+      root.statePending = root.statePending.slice(1)
+    }
+    onSaveFailed: {
+      if (!root) return
+      root.stateSaving = Math.max(0, root.stateSaving - 1)
+      root.statePending = root.statePending.slice(1)
+      root.log("could not save the mode")
+    }
+  }
+
+  FileView {
+    id: overridesFile
+    path: root.dirsReady ? root.stateDir + "/overrides.json" : ""
+    watchChanges: true
+    atomicWrites: true
+    printErrors: false
+    onFileChanged: reload()
+    // A read of an older state of ours is skipped, as for service.json.
+    onLoaded: {
+      if (!root) return
+      const t = text()
+      root.overridesLoaded = true
+      if (t !== root.overridesText && (root.overridesSaving > 0 || root.overridesSeen.indexOf(t) >= 0)) return
+      root.overridesText = t
+    }
+    // A missing file is the normal case: no panel values. A failed read during a save is its swap.
+    onLoadFailed: {
+      if (!root) return
+      root.overridesLoaded = true
+      if (root.overridesSaving > 0) return
+      root.overridesText = ""
+    }
+    onSaved: {
+      if (!root) return
+      root.overridesSaving = Math.max(0, root.overridesSaving - 1)
+    }
+    // The value stays in memory for this run; only the file is behind.
+    onSaveFailed: {
+      if (!root) return
+      root.overridesSaving = Math.max(0, root.overridesSaving - 1)
+      root.log("could not save " + root.stateDir + "/overrides.json")
     }
   }
 
@@ -516,8 +657,56 @@ Item {
    */
   function catalogNamesFor(files: int): var { return root.themeCatalog().map(function(t) { return t.name }) }
 
+  /**
+   * The playful characters on disk, for a binding that passes the folders' file count.
+   *
+   * @param files The number of files in both folders; only read so the binding follows them.
+   * @param professional The professional theme, left out.
+   * @param emoji The emoji by name; "" or missing for none.
+   * @returns A list of { name, emoji, source }; strategy names are not characters.
+   */
+  function characterList(files: int, professional: string, emoji: var): var {
+    return root.themeCatalog().filter(function(t) { return t.name !== professional && !Logic.isStrategy(t.name) })
+                              .map(function(t) { return { name: t.name, emoji: emoji[t.name] || "", source: t.source } })
+  }
+
+  /**
+   * Records one character's emoji, as its file is read.
+   *
+   * @param name The theme name.
+   * @param emoji Its emoji, or "".
+   */
+  function setEmoji(name: string, emoji: string): void {
+    if ((root.emojiByName[name] || "") === emoji) return
+    var next = {}
+    for (const k in root.emojiByName) next[k] = root.emojiByName[k]
+    next[name] = emoji
+    root.emojiByName = next
+  }
+
+  /**
+   * The themes on disk, for a binding that passes the folders' file count.
+   *
+   * @param files The number of files in both folders; only read so the binding follows them.
+   * @returns The catalog (Logic.themeCatalog).
+   */
+  function catalogFor(files: int): var { return root.themeCatalog() }
+
   /** The themes on disk (see Logic.themeCatalog). */
   function themeCatalog(): var { return Logic.themeCatalog(root.fileNames(userThemeFiles), root.fileNames(shippedThemeFiles)) }
+
+  // One watched file per theme on disk, the user's where there is one, for the panel's emoji.
+  Repeater {
+    // The counts make the folders' contents a dependency of the model.
+    model: root.dirsReady ? root.catalogFor(userThemeFiles.count + shippedThemeFiles.count) : []
+    delegate: ThemeFile {
+      id: emojiFile
+      required property var modelData
+      path: (emojiFile.modelData.source.indexOf("user") === 0 ? root.userThemesDir : root.shippedThemesDir)
+            + "/" + emojiFile.modelData.name + ".json"
+      onEmojiChanged: root.setEmoji(emojiFile.modelData.name, emojiFile.emoji)
+    }
+  }
 
   ThemeSlot {
     id: professionalTheme
@@ -558,6 +747,22 @@ Item {
     }
   }
 
+  // OmaCal's calendars, for the panel's Calendars menu: read at start and when the panel asks.
+  Process {
+    id: calendarsProc
+    command: Logic.CALENDARS_COMMAND
+    running: true
+    stdout: StdioCollector { id: calendarsOut; waitForEnd: true }
+    onExited: function(exitCode) {
+      if (!root) return
+      if (exitCode !== 0) {
+        root.log("omacal calendars exited with " + exitCode)
+        return
+      }
+      root.calendarList = Logic.parseCalendars(calendarsOut.text)
+    }
+  }
+
   Timer {
     interval: 60000
     running: true
@@ -579,22 +784,246 @@ Item {
     onTriggered: root.tick()
   }
 
+  // ---- Commands: the IPC handlers below and the bar panel (command()) call the same functions.
+
+  /** `test`: a synthetic meeting 60 s out, no calendar needed; shows the next character without using it up. */
+  function cmdTest(): string {
+    if (!root.cardReady()) return "not ready yet, try again"
+    var now = Date.now()
+    const ok = root.summon(root.withLook({ title: "Ominous test meeting", startMs: now + 60000, endMs: now + 30 * 60000,
+                                           location: "Nowhere in particular", calendar: "test",
+                                           url: "https://meet.google.com/" }, null, null))
+    if (ok) {
+      root.shown = null
+      root.cardCharacter = root.shownName()
+    }
+    return ok ? "ok" : "failed"
+  }
+
+  /**
+   * `preview`: holds the card in one phase (Logic.previewPayload).
+   *
+   * @param spec "<phase> [mode] [title...]".
+   */
+  function cmdPreview(spec: string): string {
+    if (!root.cardReady()) return "not ready yet, try again"
+    var r = Logic.previewPayload(spec, Date.now())
+    if (r.error) return r.error
+    var p = root.withLook(r.payload, null, null)
+    for (const k in r.overrides) p[k] = r.overrides[k]
+    const ok = root.summon(p)
+    if (ok) {
+      root.shown = null
+      root.cardCharacter = root.shownName()
+    }
+    return ok ? "ok" : "failed"
+  }
+
+  /** `themes`: every theme on disk, where it comes from, which mode uses it, and the pool. */
+  function cmdThemes(): string {
+    if (!root.ready) return "not ready yet, try again"
+    return Logic.formatThemeList(root.themeCatalog(), root.themeNames, { exclude: root.serviceState.exclude, next: root.nextName })
+  }
+
+  /** `next`: the playful character the next real card will show (with a strategy). */
+  function cmdNext(): string {
+    if (!root.ready) return "not ready yet, try again"
+    root.refreshNext()
+    return Logic.formatNext(Logic.nextCommand("next", "", root.rotationContext()), root.themeNames.playful)
+  }
+
+  /**
+   * `pin`: a character for the next real card; a repeat is allowed.
+   *
+   * @param spec A theme name.
+   */
+  function cmdPin(spec: string): string {
+    if (!root.ready) return "not ready yet, try again"
+    root.refreshNext()
+    const d = Logic.nextCommand("pin", spec, root.rotationContext())
+    if (d.state) {
+      root.saveService(d.state)
+      root.refreshNext()
+    }
+    return Logic.formatNext(d, root.themeNames.playful)
+  }
+
+  /**
+   * `excluded`, `exclude` and `include`: the themes kept out of the pool; at least two stay in.
+   *
+   * @param verb "excluded", "exclude" or "include".
+   * @param spec A theme name, or "" for `excluded`.
+   */
+  function cmdExclude(verb: string, spec: string): string {
+    if (!root.ready) return "not ready yet, try again"
+    const d = Logic.excludeCommand(verb, spec, root.rotationContext())
+    if (d.state) root.saveService(d.state)
+    return Logic.formatExclude(d)
+  }
+
+  /**
+   * `defaults` and `adopt`: what newer defaults would change, and moving to an epoch.
+   *
+   * @param verb "defaults" or "adopt".
+   * @param spec For "adopt": "latest" or an epoch number.
+   */
+  function cmdDefaults(verb: string, spec: string): string {
+    if (!root.ready) return "not ready yet, try again"
+    const d = Logic.defaultsCommand(verb, spec, root.defaultsContext())
+    if (d.state) root.saveService(d.state)
+    return Logic.formatDefaults(d)
+  }
+
+  /**
+   * `theme`: a theme or strategy per mode, saved to themes.json; applies from the next alert.
+   *
+   * @param spec "<name> [mode]" or "reset [mode]".
+   */
+  function cmdTheme(spec: string): string {
+    // Before the folders are ready the state file has no path, so a write would be lost, and
+    // the theme folders may not be listed yet, so a theme would be "not found". A folder that
+    // does not exist ends Ready too, so this never waits forever.
+    if (!root.ready) return "not ready yet, try again"
+    var names = root.themeCatalog().map(function(t) { return t.name })
+    var r = Logic.themeCommand(spec, Logic.parseThemeOverrides(root.themesStateText), names, root.mode)
+    if (r.error) return r.error
+    var text = JSON.stringify(r.overrides) + "\n"
+    root.themesStateText = text   // takes effect now; the file catches up
+    themesFile.setText(text)
+    return r.message
+  }
+
+  /**
+   * `set`: one setting saved from a terminal, as the panel saves it (Logic.setCommand).
+   *
+   * @param spec "<key> <value>".
+   */
+  function cmdSet(spec: string): string {
+    if (!root.ready) return "not ready yet, try again"
+    const r = Logic.setCommand(spec, root.overrides.values, root.config)
+    if (r.values) root.saveOverrides(r.values)
+    return r.message
+  }
+
+  /**
+   * `reset`: drops a setting saved from the panel (Logic.resetCommand).
+   *
+   * @param spec The key.
+   */
+  function cmdReset(spec: string): string {
+    if (!root.ready) return "not ready yet, try again"
+    const r = Logic.resetCommand(spec, root.overrides.values)
+    if (r.values) root.saveOverrides(r.values)
+    return r.message
+  }
+
+  /**
+   * `mode`: the mode for the next alerts, saved to state.json as the card's switch saves it.
+   *
+   * @param spec "professional" or "playful".
+   */
+  function cmdMode(spec: string): string {
+    if (!root.ready) return "not ready yet, try again"
+    const r = Logic.modeCommand(spec)
+    if (r.error) return r.error
+    if (r.mode !== root.mode || Logic.savedMode(root.stateText) !== r.mode) root.saveMode(r.mode)
+    return "mode: " + r.mode + "; applies from the next alert"
+  }
+
+  /**
+   * `hold`: holds real alerts for a while, for development captures (Logic.holdCommand).
+   *
+   * @param spec The seconds.
+   */
+  function cmdHold(spec: string): string {
+    const r = Logic.holdCommand(spec, Date.now())
+    if (r.error) return r.error
+    root.holdUntilMs = r.untilMs
+    if (r.untilMs === 0) root.follow()
+    return r.message
+  }
+
+  /** `config`: ominous.json's values with the defaults filled in; panel values named at the top. */
+  function cmdConfig(): string {
+    if (!root.ready) return "not ready yet, try again"
+    return Logic.formatConfig(root.config, root.unknownKeys, root.ignoredValues, root.overrides.values)
+  }
+
+  /**
+   * `calendars`: reads OmaCal's calendar list again, for the panel's menu; status has it after.
+   *
+   * @returns What happens.
+   */
+  function cmdCalendars(): string {
+    if (!calendarsProc.running) calendarsProc.running = true
+    return "reading the calendars"
+  }
+
+
+  /**
+   * What `status` prints, as an object: the bar panel binds to it. Never a meeting title.
+   *
+   * @returns The status.
+   */
+  function statusObject(): var {
+    var s = Logic.statusSnapshot(root.events, root.effectiveConfig, Date.now())
+    return {
+      ready: root.ready,
+      config: root.effectiveConfig,
+      sources: Logic.configSources(root.configSetKeys, root.overrides.values, Logic.savedMode(root.stateText) !== "",
+                                   Logic.parseThemeOverrides(root.themesStateText)),
+      overrides: root.overrides.values,
+      fileValues: Logic.fileValues(root.config),
+      ignoredOverrides: root.overrides.ignored,
+      unknownKeys: root.unknownKeys,
+      ignoredValues: root.ignoredValues,
+      configError: root.configError,
+      mode: root.mode,
+      themes: root.themeNames,
+      themeError: root.themeError,
+      defaults: { epoch: root.epoch, latest: Logic.LATEST_EPOCH, known: root.epochKnown },
+      strategy: root.strategy,
+      next: root.nextName,
+      excluded: root.serviceState.exclude,
+      characters: root.characters,
+      calendarList: root.calendarList,
+      cardCharacter: root.cardCharacter,
+      events: s.events,
+      upcomingAlertable: s.upcomingAlertable,
+      nextStart: s.nextStart,
+      lastFetch: root.lastFetchMs ? new Date(root.lastFetchMs).toISOString() : null,
+      lastError: root.lastError,
+      holdSeconds: Logic.holdLeft(root.holdUntilMs, Date.now())
+    }
+  }
+
+  /**
+   * The commands the bar panel sends, by name: the same functions as the IPC handlers.
+   *
+   * @param verb One of set, reset, mode, theme, pin, exclude, include, test.
+   * @param spec Its argument.
+   * @returns The command's reply.
+   */
+  function command(verb: string, spec: string): string {
+    switch (verb) {
+    case "set": return root.cmdSet(spec)
+    case "reset": return root.cmdReset(spec)
+    case "mode": return root.cmdMode(spec)
+    case "theme": return root.cmdTheme(spec)
+    case "pin": return root.cmdPin(spec)
+    case "exclude": return root.cmdExclude("exclude", spec)
+    case "include": return root.cmdExclude("include", spec)
+    case "test": return root.cmdTest()
+    case "calendars": return root.cmdCalendars()
+    }
+    return "unknown command " + Logic.quoted(verb)
+  }
+
   IpcHandler {
     target: "ominous"
 
     /** IPC: a synthetic meeting 60 s out, no calendar needed; shows the next character without using it up. */
-    function test(): string {
-      if (!root.cardReady()) return "not ready yet, try again"
-      var now = Date.now()
-      const ok = root.summon(root.withLook({ title: "Ominous test meeting", startMs: now + 60000, endMs: now + 30 * 60000,
-                                             location: "Nowhere in particular", calendar: "test",
-                                             url: "https://meet.google.com/" }, null))
-      if (ok) {
-        root.shown = null
-        root.cardCharacter = root.shownName()
-      }
-      return ok ? "ok" : "failed"
-    }
+    function test(): string { return root.cmdTest() }
 
     /**
      * IPC: holds the card in one phase, to look at a theme: `preview "angry playful"`. Without a
@@ -603,97 +1032,48 @@ Item {
      *
      * @param spec "<phase> [mode] [title...]".
      */
-    function preview(spec: string): string {
-      if (!root.cardReady()) return "not ready yet, try again"
-      var r = Logic.previewPayload(spec, Date.now())
-      if (r.error) return r.error
-      var p = root.withLook(r.payload, null)
-      for (const k in r.overrides) p[k] = r.overrides[k]
-      const ok = root.summon(p)
-      if (ok) {
-        root.shown = null
-        root.cardCharacter = root.shownName()
-      }
-      return ok ? "ok" : "failed"
-    }
+    function preview(spec: string): string { return root.cmdPreview(spec) }
 
     /** IPC: every theme on disk, where it comes from, which mode uses it, and the pool with a strategy. */
-    function themes(): string {
-      if (!root.ready) return "not ready yet, try again"
-      return Logic.formatThemeList(root.themeCatalog(), root.themeNames, { exclude: root.serviceState.exclude, next: root.nextName })
-    }
+    function themes(): string { return root.cmdThemes() }
 
     /** IPC: the playful character the next real card will show (with a strategy). */
-    function next(): string {
-      if (!root.ready) return "not ready yet, try again"
-      root.refreshNext()
-      return Logic.formatNext(Logic.nextCommand("next", "", root.rotationContext()), root.themeNames.playful)
-    }
+    function next(): string { return root.cmdNext() }
 
     /**
      * IPC: pins a character for the next real card, e.g. `pin "boss"`; a repeat is allowed.
      *
      * @param spec A theme name.
      */
-    function pin(spec: string): string {
-      if (!root.ready) return "not ready yet, try again"
-      root.refreshNext()
-      const d = Logic.nextCommand("pin", spec, root.rotationContext())
-      if (d.state) {
-        root.saveService(d.state)
-        root.refreshNext()
-      }
-      return Logic.formatNext(d, root.themeNames.playful)
-    }
+    function pin(spec: string): string { return root.cmdPin(spec) }
 
     /** IPC: the themes kept out of the pool, and the pool. */
-    function excluded(): string {
-      if (!root.ready) return "not ready yet, try again"
-      return Logic.formatExclude(Logic.excludeCommand("excluded", "", root.rotationContext()))
-    }
+    function excluded(): string { return root.cmdExclude("excluded", "") }
 
     /**
      * IPC: keeps a theme out of the pool, e.g. `exclude "boss"`; at least two stay in.
      *
      * @param spec A theme name.
      */
-    function exclude(spec: string): string {
-      if (!root.ready) return "not ready yet, try again"
-      const d = Logic.excludeCommand("exclude", spec, root.rotationContext())
-      if (d.state) root.saveService(d.state)
-      return Logic.formatExclude(d)
-    }
+    function exclude(spec: string): string { return root.cmdExclude("exclude", spec) }
 
     /**
      * IPC: puts an excluded theme back in the pool, e.g. `include "boss"`.
      *
      * @param spec A theme name.
      */
-    function include(spec: string): string {
-      if (!root.ready) return "not ready yet, try again"
-      const d = Logic.excludeCommand("include", spec, root.rotationContext())
-      if (d.state) root.saveService(d.state)
-      return Logic.formatExclude(d)
-    }
+    function include(spec: string): string { return root.cmdExclude("include", spec) }
 
     /** IPC: what moving to the latest defaults would change, and what stays because you chose it. Changes nothing. */
-    function defaults(): string {
-      if (!root.ready) return "not ready yet, try again"
-      return Logic.formatDefaults(Logic.defaultsCommand("defaults", "", root.defaultsContext()))
-    }
+    function defaults(): string { return root.cmdDefaults("defaults", "") }
 
     /**
      * IPC: moves to a set of defaults: `adopt "latest"` or `adopt "1"`. Choices made in
-     * ominous.json, with the switch or with `theme` are never changed.
+     * ominous.json, with the switch, the panel or `theme` are never changed.
      *
      * @param spec "latest" or an epoch number.
      */
-    function adopt(spec: string): string {
-      if (!root.ready) return "not ready yet, try again"
-      const d = Logic.defaultsCommand("adopt", spec, root.defaultsContext())
-      if (d.state) root.saveService(d.state)
-      return Logic.formatDefaults(d)
-    }
+    function adopt(spec: string): string { return root.cmdDefaults("adopt", spec) }
 
     /**
      * IPC: chooses a theme, e.g. `theme "shiba"`, `theme "marine professional"`,
@@ -702,19 +1082,29 @@ Item {
      *
      * @param spec "<name> [mode]" or "reset [mode]".
      */
-    function theme(spec: string): string {
-      // Before the folders are ready the state file has no path, so a write would be lost, and
-      // the theme folders may not be listed yet, so a theme would be "not found". A folder that
-      // does not exist ends Ready too, so this never waits forever.
-      if (!root.ready) return "not ready yet, try again"
-      var names = root.themeCatalog().map(function(t) { return t.name })
-      var r = Logic.themeCommand(spec, Logic.parseThemeOverrides(root.themesStateText), names, root.mode)
-      if (r.error) return r.error
-      var text = JSON.stringify(r.overrides) + "\n"
-      root.themesStateText = text   // takes effect now; the file catches up
-      themesFile.setText(text)
-      return r.message
-    }
+    function theme(spec: string): string { return root.cmdTheme(spec) }
+
+    /**
+     * IPC: saves one setting as the bar panel does, e.g. `set "leadSeconds 90"`, `set "dim theme"`.
+     * Saved to overrides.json, never to ominous.json; applies from the next alert.
+     *
+     * @param spec "<key> <value>".
+     */
+    function set(spec: string): string { return root.cmdSet(spec) }
+
+    /**
+     * IPC: drops a setting saved from the panel, e.g. `reset "leadSeconds"`.
+     *
+     * @param spec The key.
+     */
+    function reset(spec: string): string { return root.cmdReset(spec) }
+
+    /**
+     * IPC: the mode for the next alerts, e.g. `mode "professional"`, saved as the card's switch saves it.
+     *
+     * @param spec "professional" or "playful".
+     */
+    function mode(spec: string): string { return root.cmdMode(spec) }
 
     /**
      * IPC: holds real alerts for a while, for development captures: `hold 30` (whole seconds, at
@@ -722,47 +1112,20 @@ Item {
      *
      * @param spec The seconds.
      */
-    function hold(spec: string): string {
-      const r = Logic.holdCommand(spec, Date.now())
-      if (r.error) return r.error
-      root.holdUntilMs = r.untilMs
-      if (r.untilMs === 0) root.follow()
-      return r.message
-    }
+    function hold(spec: string): string { return root.cmdHold(spec) }
 
     /**
-     * IPC: the complete effective config as text for ominous.json: your values, the defaults for
-     * the rest, each key under a one-line comment, and the unknown keys and refused values of
-     * your file named at the top. Prints only; no file is written.
+     * IPC: the complete config as text for ominous.json: your values, the defaults for the rest,
+     * each key under a one-line comment, and at the top the unknown keys and refused values of
+     * your file and the keys set from the panel. Prints only; no file is written.
      */
-    function config(): string {
-      if (!root.ready) return "not ready yet, try again"
-      return Logic.formatConfig(root.config, root.unknownKeys, root.ignoredValues)
-    }
+    function config(): string { return root.cmdConfig() }
 
-    /** IPC: the config and what is wrong with the file, counts and times, and the last error; never titles. */
-    function status(): string {
-      var s = Logic.statusSnapshot(root.events, root.config, Date.now())
-      return JSON.stringify({
-        config: root.config,
-        unknownKeys: root.unknownKeys,
-        ignoredValues: root.ignoredValues,
-        configError: root.configError,
-        mode: root.mode,
-        themes: root.themeNames,
-        themeError: root.themeError,
-        defaults: { epoch: root.epoch, latest: Logic.LATEST_EPOCH, known: root.epochKnown },
-        strategy: root.strategy,
-        next: root.nextName,
-        excluded: root.serviceState.exclude,
-        cardCharacter: root.cardCharacter,
-        events: s.events,
-        upcomingAlertable: s.upcomingAlertable,
-        nextStart: s.nextStart,
-        lastFetch: root.lastFetchMs ? new Date(root.lastFetchMs).toISOString() : null,
-        lastError: root.lastError,
-        holdSeconds: Logic.holdLeft(root.holdUntilMs, Date.now())
-      })
-    }
+    /** IPC: reads OmaCal's calendar list again, for the bar panel's Calendars menu. */
+    function calendars(): string { return root.cmdCalendars() }
+
+
+    /** IPC: the config in use and where each key comes from, counts and times, and the last error; never titles. */
+    function status(): string { return JSON.stringify(root.statusObject()) }
   }
 }
