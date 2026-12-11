@@ -458,7 +458,7 @@ describe("the bar panel", () => {
 
   test("SettingsPanel.qml writes no UI string of its own", () => {
     read("components/SettingsPanel.qml").split("\n").forEach((l, i) => {
-      assert.doesNotMatch(l, /^\s*(text|label|description|tooltipText):[^\n]*"[^"]*[A-Za-z][^"]*"/,
+      assert.doesNotMatch(l, /^\s*(text|label|description|tooltipText|tip|message|confirmText|cancelText):[^\n]*"[^"]*[A-Za-z][^"]*"/,
                           "components/SettingsPanel.qml:" + (i + 1) + " shows a string literal")
     })
   })
@@ -470,6 +470,8 @@ describe("the bar panel", () => {
     assert.doesNotMatch(src, /Util\.execDetached|execDetached\(\s*[^\[\s]/, "execDetached with a string")
     assert.match(src, /command = next\[1\] === "" \? \["omarchy-shell", "ominous", next\[0\]\] : \["omarchy-shell", "ominous", next\[0\], next\[1\]\]/)
     assert.match(src, /execDetached\(\["omarchy-launch-editor", root\.configPath\]\)/)
+    // The launcher joins its words into one bash -c line: only these fixed words, nothing from the panel.
+    assert.match(src, /execDetached\(\["omarchy-launch-floating-terminal-with-presentation", "omarchy-shell", "ominous", "help;", "exec", "bash"\]\)/)
   })
 
   test("a theme file is parsed only under the size cap", () => {

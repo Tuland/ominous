@@ -24,7 +24,44 @@ describe("bar panel model", () => {
     const m = L.panelModel(status(), now)
     assert.deepEqual(plain(m.sections.map((s) => s.title)), ["Meetings", "Character", "Timing", "Card"])
     assert.deepEqual(plain(m.buttons.map((b) => b.label)), ["Test card", "Open config"])
+    assert.match(m.buttons[0].tooltip, /one minute/)
+    for (const b of [...m.buttons, ...m.moreButtons]) assert.ok(b.tooltip.length > 0, b.label + " has a tooltip")
     assert.deepEqual(plain(m.sections[2].rows.map((r) => r.label)), ["Card appears", "Turns tense", "Full tense intro"])
+  })
+
+  test("always-visible rows, with and without a strategy; the rest behind More settings", () => {
+    const always = (m) => m.sections.flatMap((s) => s.rows).filter((r) => r.always).map((r) => r.key)
+    assert.deepEqual(plain(always(L.panelModel(status(), now))),
+      ["onlyWithLink", "calendars", "mode", "themes.playful", "next", "leadSeconds"])
+    const fixed = L.panelModel(status({ themes: { professional: "classic", playful: "boss" } }), now)
+    assert.deepEqual(plain(always(fixed)), ["onlyWithLink", "calendars", "mode", "themes.playful", "leadSeconds"])
+    // The Card section has no always-visible row: closed, it shows nothing, not even its title.
+    assert.ok(!fixed.sections.find((s) => s.title === "Card").rows.some((r) => r.always))
+    assert.deepEqual(plain(fixed.moreButtons.map((b) => b.label)), ["Save to config file", "Reset settings", "Terminal commands"])
+  })
+
+  test("the hint on More settings: a hidden value set here, Join hosts, an exclusion; else none", () => {
+    assert.equal(L.panelModel(status(), now).moreHint, "", "leadSeconds set here is always visible")
+    const tense = L.panelModel(status({ sources: { tenseSeconds: "panel" } }), now)
+    assert.ok(tense.moreHint.length > 0)
+    const webex = L.panelModel(status({ config: L.withOverrides(L.normalizeConfig({}), { joinServicesRemove: ["Webex"] }),
+                                        sources: { joinServicesRemove: "panel" } }), now)
+    assert.ok(webex.moreHint.length > 0)
+    assert.ok(L.panelModel(status({ excluded: ["boss"] }), now).moreHint.length > 0)
+    assert.equal(L.panelModel(status({ sources: { tenseSeconds: "ominous.json", dim: "default" } }), now).moreHint, "")
+  })
+
+  test("the pool reads Picked from, with how many are in play and what a click does", () => {
+    const pool = row(L.panelModel(status({ excluded: ["boss"] }), now), "pool")
+    assert.equal(pool.label, "Picked from")
+    assert.equal(pool.display, "3 / 4")
+    assert.ok(pool.caption.length > 0)
+  })
+
+  test("every row explains itself in a tooltip", () => {
+    for (const r of L.panelModel(status(), now).sections.flatMap((s) => s.rows))
+      assert.ok((r.tooltip || "").length > 0, r.key)
+    assert.equal(row(L.panelModel(status(), now), "returnWhenStarted").label, "Back from another monitor at start")
   })
 
   test("each setting shows its value, its source and a reset only when set here", () => {
@@ -115,12 +152,20 @@ describe("bar panel model", () => {
     assert.equal(row(m, "next").value, "shiba")
     assert.equal(row(m, "next").emoji, "🐕")
     assert.deepEqual(plain(row(m, "next").options.map((o) => o.value)), ["boss", "marine", "shiba"])
-    const pool = row(m, "pool").items
-    assert.ok(pool.every((i) => i.canToggle))
     const two = L.panelModel(status({ excluded: ["robot", "boss"] }), now)
     const items = row(two, "pool").items
-    assert.equal(items.find((i) => i.name === "marine").canToggle, false)
-    assert.equal(items.find((i) => i.name === "boss").canToggle, true, "an excluded one can come back")
+    assert.deepEqual(plain(L.poolCommands(["shiba"], items)), [], "marine cannot go: two stay")
+    assert.deepEqual(plain(L.poolCommands(["boss", "marine", "shiba"], items)), [["include", "boss"]], "an excluded one can come back")
+  })
+
+  test("the pool is a menu of ticks; ticking and unticking gives include, then exclude, never below two", () => {
+    const pool = row(L.panelModel(status({ excluded: ["robot"] }), now), "pool")
+    assert.deepEqual(plain(pool.menu.map((o) => o.label)), ["👔 boss", "🪖 marine", "🐕 shiba", "👤 robot"])
+    assert.deepEqual(plain(pool.value), ["boss", "marine", "shiba"])
+    assert.deepEqual(plain(L.poolCommands(["marine", "shiba", "robot"], pool.items)), [["include", "robot"], ["exclude", "boss"]])
+    assert.deepEqual(plain(L.poolCommands(["marine"], pool.items)), [], "one left: nothing")
+    assert.deepEqual(plain(L.poolCommands(["marine", "ghost"], pool.items)), [], "an unknown name does not count")
+    assert.deepEqual(plain(L.poolCommands(["boss", "marine", "shiba"], pool.items)), [])
   })
 
   test("a fixed character: no next and no pool", () => {

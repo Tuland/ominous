@@ -730,3 +730,112 @@ describe("review caps", () => {
     assert.equal(L.isAlertable(ev, cfg), true)
   })
 })
+
+describe("save to the config file", () => {
+  const plain = (v) => JSON.parse(JSON.stringify(v))
+  // What the service does: parse the file with its epoch, lay the saved values over it, save.
+  const save = (text, values = {}, state = "", themes = "", epoch = 2) => {
+    const parsed = L.parseConfig(text, epoch)
+    const inUse = L.inUseConfig(parsed.config, values, state, themes)
+    const doc = L.saveDocument(text, parsed.config, inUse)
+    return { ...doc, object: plain(doc.object), changed: plain(doc.changed), inUse, text: L.savedConfigText(doc.object) }
+  }
+  // The saved text read back with the epoch and nothing else saved.
+  const readBack = (text, epoch = 2) => L.inUseConfig(L.parseConfig(text, epoch).config, {}, "", "")
+
+  test("a panel value is written; a key at its default the file lacks stays absent", () => {
+    const r = save("", { leadSeconds: 90 })
+    assert.deepEqual(r.object, { leadSeconds: 90 })
+    assert.deepEqual(r.changed, ["leadSeconds"])
+    assert.deepEqual(save("").object, {})
+  })
+
+  test("a file value set back to the default is written as the default", () => {
+    assert.deepEqual(save('{"leadSeconds": 120}', { leadSeconds: 60 }).object, { leadSeconds: 60 })
+  })
+
+  test("join hosts travel as differences: no joinHosts added, the file's own kept", () => {
+    const r = save("", { joinServicesRemove: ["Webex"] })
+    assert.deepEqual(r.object, { joinServicesRemove: ["Webex"] })
+    const own = save('{"joinHosts": ["meet.google.com", "acme.example"]}', { joinHostsAdd: ["zoom.us"] })
+    assert.deepEqual(own.object, { joinHosts: ["meet.google.com", "acme.example"], joinHostsAdd: ["zoom.us"] })
+  })
+
+  test("the saved mode and character are written, the file's other theme kept", () => {
+    const r = save('{"themes": {"professional": "classic"}}', {}, '{"mode":"professional"}', '{"playful":"shiba"}')
+    assert.deepEqual(r.object, { themes: { professional: "classic", playful: "shiba" }, mode: "professional" })
+    assert.deepEqual(r.changed, ["mode", "themes.playful"])
+  })
+
+  test("an epoch 1 user with no choice writes no mode or themes", () => {
+    const r = save("", {}, "", "", 1)
+    assert.deepEqual(r.object, {})
+    assert.equal(L.parseConfig(r.text, 1).config.mode, "professional")
+  })
+
+  test("unknown keys and the file's values stay; comments go", () => {
+    const r = save('// mine\n{"myNote": "x", "dim": 0.5, "$schema": "s",}', { tenseSeconds: 20 })
+    assert.deepEqual(r.object, { myNote: "x", dim: 0.5, $schema: "s", tenseSeconds: 20 })
+    assert.ok(!r.text.includes("mine"))
+  })
+
+  test("the saved text parses back to the same config, and the same values give the same text", () => {
+    const r = save('{"leadSeconds": 120}', { leadSeconds: 90, calendars: ["work"] })
+    const back = L.parseConfig(r.text, 2)
+    assert.equal(back.error, "")
+    assert.equal(back.config.leadSeconds, 90)
+    assert.deepEqual(plain(back.config.calendars), ["work"])
+    assert.equal(r.text, save('{"leadSeconds": 120}', { leadSeconds: 90, calendars: ["work"] }).text)
+    assert.match(r.text, /^\/\/ .*ominous\.json\.bak\n\{/)
+  })
+
+  test("refusals: broken JSON, an ignored value, a file that is no object; a good file passes", () => {
+    assert.match(L.saveRefusal(L.parseConfig("{ nope")), /not valid JSON/)
+    assert.match(L.saveRefusal(L.parseConfig('{"leadSeconds": 9999}')), /fix leadSeconds in ominous\.json first/)
+    assert.match(L.saveRefusal(L.parseConfig("[1]")), /fix file in ominous\.json first/)
+    assert.equal(L.saveRefusal(L.parseConfig('// c\n{"leadSeconds": 90, "other": 1}')), "")
+    assert.equal(L.saveRefusal(L.parseConfig("")), "")
+    assert.match(L.saveRefusal(L.parseConfig("{}"), 1048577), /over 1 MiB/)
+    const long = "k".repeat(200)
+    const r = L.saveRefusal(L.parseConfig(JSON.stringify({ themes: { [long]: "x" } })))
+    assert.ok(r.length < 200, "a long key is cut: " + r)
+  })
+
+  test("round trip at epochs 1 and 2: the saved text alone gives the settings in use", () => {
+    const cases = [
+      ["", { leadSeconds: 90, dim: null, joinServicesRemove: ["Webex"], joinHostsAdd: ["tuple.app"] }, "", ""],
+      ['{"leadSeconds": 120, "dim": 0.4}', { leadSeconds: 60, dim: null }, '{"mode":"playful"}', ""],
+      ['{"joinHosts": ["meet.google.com", "acme.example"]}', { joinHostsRemove: ["acme.example"] }, "", '{"playful":"daily","professional":"classic"}'],
+      ["", {}, '{"mode":"professional"}', '{"playful":"boss"}']
+    ]
+    for (const epoch of [1, 2]) for (const [text, values, state, themes] of cases) {
+      const r = save(text, values, state, themes, epoch)
+      assert.deepEqual(plain(L.settingsDiff(readBack(r.text, epoch), r.inUse)), [], `${epoch} ${text} ${JSON.stringify(values)}`)
+    }
+  })
+
+  test("settingsDiff names what differs, the join hosts by what they give", () => {
+    const base = L.inUseConfig(L.normalizeConfig({}), {}, "", "")
+    assert.deepEqual(plain(L.settingsDiff(base, base)), [])
+    const other = L.inUseConfig(L.normalizeConfig({}), { leadSeconds: 90, joinServicesRemove: ["Zoom"] }, '{"mode":"professional"}', "")
+    assert.deepEqual(plain(L.settingsDiff(base, other)), ["leadSeconds", "mode", "joinHosts"])
+    // The same hosts written as a full list or as the defaults read the same.
+    const full = L.inUseConfig(L.normalizeConfig({ joinHosts: L.DEFAULT_JOIN_HOSTS }), {}, "", "")
+    assert.deepEqual(plain(L.settingsDiff(base, full)), [])
+  })
+
+  test("reset all clears every value; a key still resets alone", () => {
+    const r = L.resetCommand("all", { leadSeconds: 30, dim: null })
+    assert.equal(r.ok, true)
+    assert.equal(r.all, true)
+    assert.deepEqual(plain(r.values), {})
+    assert.equal(L.resetCommand("leadSeconds", { leadSeconds: 30 }).all, undefined)
+    assert.match(L.SET_USAGE, /reset "all"/)
+  })
+
+  test("the help text names the commands and no meeting field", () => {
+    for (const c of ["status", "config", "save", "mode", "theme", "set", "reset", "test"])
+      assert.match(L.HELP_TEXT, new RegExp("^  " + c + "\\b", "m"), c)
+    assert.doesNotMatch(L.HELP_TEXT, /title|location|organizer/i)
+  })
+})

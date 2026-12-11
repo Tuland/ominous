@@ -1,7 +1,8 @@
 # Configuration
 
-`~/.config/omarchy/ominous.json` is optional and re-read on save. Ominous only reads it, never
-writes it.
+`~/.config/omarchy/ominous.json` is optional and re-read on save. Ominous reads it, and writes it
+only when you ask it to: **Save to config file** in the bar panel, or `omarchy-shell ominous save`
+(see [Saving to the file](#saving-to-the-file)).
 
 | Key | Panel | Default | Meaning |
 |---|---|---|---|
@@ -15,7 +16,7 @@ writes it.
 | `tenseSeconds` | Turns tense | `15` | How long before the start the card turns from relaxed to tense (0–3600). `0` = never. |
 | `fullTenseIntro` | Full tense intro | `false` | `true` = the card may turn tense earlier than `tenseSeconds`, while it is already open, so the tense intro plays whole. See [Tense timing](#tense-timing). |
 | `dim` | Veil | theme | Opacity of the veil over the rest of the monitor, `0`–`1`. Unset = the theme's own veil. |
-| `returnWhenStarted` | Come back when it starts | `false` | `true` = a card [set aside](usage.md#set-the-card-aside) on another monitor comes back, with the veil and the keyboard, when its meeting starts. A card counting down to close stays aside. |
+| `returnWhenStarted` | Back from another monitor at start | `false` | `true` = a card [set aside](usage.md#set-the-card-aside) on another monitor comes back, with the veil and the keyboard, when its meeting starts. A card counting down to close stays aside. |
 | `mode` | Mode | `"playful"` ([older installs](#defaults-across-versions): `"professional"`) | `"professional"` or `"playful"`: the mode used until you first flip the switch on the card. |
 | `themes` | Playful character | `{ "professional": "classic", "playful": "shuffle" }` (older installs: `"playful": "marine"`) | Which [theme](themes.md) each mode uses. `playful` may also name a [strategy](themes.md#random-characters), `shuffle` or `daily`, that picks a different character for each card. Either key may be left out. |
 
@@ -148,7 +149,8 @@ mv ~/.config/omarchy/ominous.json.new ~/.config/omarchy/ominous.json  # only if 
 ```
 
 The output has your values, the defaults for the rest and Ominous's comments, not yours: compare
-before you replace your file. Ominous never writes `ominous.json` itself.
+before you replace your file. `config` itself writes nothing; only [`save`](#saving-to-the-file)
+writes `ominous.json`.
 
 ## Unknown keys and errors
 
@@ -181,20 +183,29 @@ If your editor underlines the `//` comments, tell it that the file is JSON with 
 vim.filetype.add({ filename = { ["ominous.json"] = "jsonc" } })
 ```
 
+## Where settings live
+
+- `ominous.json`: what you write, by hand or with **Save to config file**.
+- The bar panel and `set`: `overrides.json`, over the file until you save or reset them.
+- The mode chosen on the card and the character chosen in the panel or with `theme`:
+  `state.json` and `themes.json`, over the file too.
+- The character pool (pin, exclusions) and your defaults: `service.json`; they have no key in
+  `ominous.json`, and saving or resetting leaves them.
+
 ## Choices made while using it
 
 What you choose while using Ominous is kept apart, in `~/.local/state/ominous/`, and wins over
-the config:
+the config until you [save it to the file](#saving-to-the-file) or reset it:
 
 | File | Written by | Holds |
 |---|---|---|---|
-| `state.json` | the card's switch (or `M`), the bar panel, `omarchy-shell ominous mode` | the mode |
-| `themes.json` | `omarchy-shell ominous theme` | the theme per mode |
-| `overrides.json` | the bar panel, `omarchy-shell ominous set` and `reset` | the [settings saved from the panel](#settings-from-the-panel) |
+| `state.json` | the card's switch (or `M`), the bar panel, `omarchy-shell ominous mode`; cleared by `save` and `reset "all"` | the mode |
+| `themes.json` | the bar panel, `omarchy-shell ominous theme`; cleared by `save` and `reset "all"` | the theme per mode |
+| `overrides.json` | the bar panel, `omarchy-shell ominous set` and `reset`; cleared by `save` and `reset "all"` | the [settings saved from the panel](#settings-from-the-panel) |
 | `service.json` | the service: `adopt`, `pin`, `exclude`, `include` and each card | your [defaults](#defaults-across-versions), the pinned and excluded characters, and where the [strategy](themes.md#random-characters) stands |
 
-Delete `state.json`, `themes.json` or `overrides.json`, or run `omarchy-shell ominous theme reset`
-or `reset "<key>"`, to go back to `ominous.json`. Deleting `service.json` forgets the pin, the exclusions and the strategy's place,
+Delete `state.json`, `themes.json` or `overrides.json`, or run `omarchy-shell ominous theme reset`,
+`reset "<key>"` or `reset "all"` (**Reset settings** in the panel), to go back to `ominous.json`. Deleting `service.json` forgets the pin, the exclusions and the strategy's place,
 and takes the older defaults.
 
 ## Settings from the panel
@@ -203,8 +214,8 @@ These keys can also be set from the bar panel, or from a terminal: `onlyWithLink
 `tenseSeconds`, `fullTenseIntro`, `dim`, `returnWhenStarted`, `calendars`, `joinServicesRemove`,
 `joinHostsAdd` and `joinHostsRemove` (a list as a JSON array:
 `omarchy-shell ominous set 'joinServicesRemove ["Webex"]'`). They are saved in
-`~/.local/state/ominous/overrides.json`, never in `ominous.json`. Each key is resolved on its own,
-first match wins:
+`~/.local/state/ominous/overrides.json`, not in `ominous.json` until you
+[save them there](#saving-to-the-file). Each key is resolved on its own, first match wins:
 
 1. a value saved from the panel (`overrides.json`);
 2. the value in `ominous.json`;
@@ -221,6 +232,7 @@ next agenda read (once a minute), as it does after `M`.
 omarchy-shell ominous set "leadSeconds 90"    # true/false, whole seconds, or for dim 0-1 or theme
 omarchy-shell ominous set "dim theme"         # the theme's own veil
 omarchy-shell ominous reset "leadSeconds"     # back to ominous.json, or the default
+omarchy-shell ominous reset "all"             # every panel setting, the saved mode and characters
 omarchy-shell ominous mode "professional"     # the mode, as the card's switch saves it
 ```
 
@@ -234,3 +246,37 @@ holds the values in use.
 saved from the panel are named in a comment at the top, each with its value and the `reset`
 command that removes it. [`defaults`](#defaults-across-versions) counts a panel value as your own
 choice.
+
+## Saving to the file
+
+**Save to config file** (under **More settings** in the panel) or `omarchy-shell ominous save`
+moves what you chose in the panel, the mode chosen on the card and the saved characters into
+`ominous.json`, then clears `overrides.json`, the mode in `state.json` and `themes.json`. The
+card stays the same. The character pool stays in `service.json`.
+
+- Before writing, the file as it was goes to `ominous.json.bak` beside it, comments included
+  (with no `ominous.json` yet, there is no backup). It is the only copy of your comments: the
+  saved file has only a first line saying it was saved by Ominous, and the next save replaces
+  the backup.
+- A file over 1 MiB, or one Ominous cannot read in full (broken JSON, a value it ignores), is
+  not saved: the reply says what to fix.
+- Only real choices are written: a key whose value is what the file or the default already
+  gives stays as it is, or absent. A choice is written even when it is the default (a file
+  value of 120 set back to 60 in the panel writes 60).
+- The join hosts are saved as `joinServicesRemove`, `joinHostsAdd` and `joinHostsRemove`, never
+  as a full `joinHosts`, so a service added to the defaults later still arrives. A `joinHosts`
+  of your own stays as it is.
+- Keys Ominous does not use stay, with their values.
+- If `ominous.json` is a link (a dotfiles folder), the file it points to is written and the
+  link stays.
+
+Nothing is written when `ominous.json` is not valid JSON, holds a value Ominous ignores (fix it
+first: the save would drop it), or changed since Ominous read it (close it in your editor
+without saving, then save again). After writing, the file is read back: only when it gives the
+same settings are the panel's values cleared; otherwise the old file is put back. The reply,
+in the panel and in the terminal, says what was saved or why nothing was.
+
+```bash
+omarchy-shell ominous save     # panel values, mode and characters into ominous.json
+omarchy-shell ominous help     # every command, one line each
+```

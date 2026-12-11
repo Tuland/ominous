@@ -6,22 +6,31 @@ import qs.Ui
 import "../Logic.js" as Logic
 
 /**
- * The bar panel's content: header, the sections of Logic.PANEL_ROWS, and the two buttons.
- * Every string comes from the model (Logic.panelModel) or Logic.PANEL_TEXT; every Text is
- * plain, one line and elided, since calendar names are free strings.
+ * The bar panel's content: header, the line about ominous.json and the last save or reset
+ * reply, the always-visible rows of Logic.PANEL_ROWS by section, "More settings" with the other
+ * rows and three buttons, then the two buttons. Every string comes from the model
+ * (Logic.panelModel) or Logic.PANEL_TEXT; every Text is plain, one line and elided, since
+ * calendar names are free strings.
  *
  * Laid out as the shell's own panels: one left edge for everything, a PanelSectionHeader per
  * section, and each setting on one line (name left, control right, Reset between them when
- * the value was set here), with a caption, a menu or a list under it only when needed.
+ * the value was set here), with a menu or a list under it only when needed; what a setting
+ * does is the tooltip of its name. Rows behind a closed "More settings" are not created, so
+ * the keyboard never reaches them. Save and Reset settings ask first, in a ConfirmDialog laid
+ * over the panel that takes every key while it is open.
  *
- * In: `model` (Logic.panelModel), `bar`.
- * Out: `command(verb, spec)` for the service, `openConfig()`.
+ * In: `model` (Logic.panelModel), `bar`, `reply` (the last save or reset reply), `viewTop` and
+ * `viewHeight` (the part on screen, inside a scroll view).
+ * Out: `command(verb, spec)` for the service, `openConfig()`, `terminalCommands()`.
  */
-Column {
+Item {
   id: panel
 
   property var model: Logic.panelModel(null, 0)
   property QtObject bar: null
+  // The part of the panel on screen, when a scroll view holds it: the confirmation sits there.
+  property real viewTop: 0
+  property real viewHeight: height
 
   // The playful group the user switched to, before choosing in it; "" = the one in use.
   property string playfulKind: ""
@@ -31,8 +40,28 @@ Column {
   // seconds (the header's time), and rebuilding the rows would close an open menu.
   property var sections: []
   property string sectionsText: ""
+  // "More settings" is open; closed each time the panel opens (forget).
+  property bool moreOpen: false
+  // The last reply of a save or a reset of every setting, shown under the line about the file.
+  property string reply: ""
+  // The confirmation open: "save", "reset", or "" for none.
+  property string confirming: ""
+  // Where "More settings" sits, for the scroll that brings what it opens into view.
+  readonly property real moreY: content.y + moreButton.y
+  readonly property bool askingSave: panel.confirming === "save"
+
+  implicitHeight: content.implicitHeight
+  // While a confirmation is open it takes every key: Esc cancels it and leaves the panel open.
+  Keys.priority: Keys.BeforeItem
+  Keys.onPressed: function(event) {
+    if (!confirm.opened) return
+    confirm.handleKey(event)
+    // Every key stops here while it is open: Space or a digit never reach a row below.
+    event.accepted = true
+  }
 
   signal command(string verb, string spec)
+  signal terminalCommands()
   // The user chose "Choose" for the calendars and has not ticked one yet.
   property bool calendarsChoose: false
 
@@ -43,6 +72,23 @@ Column {
     panel.playfulKind = ""
     panel.veilCustom = false
     panel.calendarsChoose = false
+    panel.moreOpen = false
+    panel.reply = ""
+    panel.confirming = ""
+  }
+
+  /**
+   * The sections with only their always-visible rows, or only the others; a section left with
+   * none is dropped, title included.
+   *
+   * @param sections The model's sections.
+   * @param always Which rows to keep.
+   * @returns The sections to show.
+   */
+  function blocks(sections: var, always: bool): var {
+    return sections.map(function(s) {
+      return { title: s.title, rows: s.rows.filter(function(r) { return (r.always === true) === always }) }
+    }).filter(function(s) { return s.rows.length > 0 })
   }
 
   /**
@@ -70,9 +116,52 @@ Column {
   }
 
   /**
+   * The panel's one tooltip: wrapped past 320 px, hidden when its text is "".
+   *
+   * In: `text`, `shown` (the pointer rests on its item).
+   */
+  component Tip: PanelToolTip {
+    property bool shown: false
+    width: Math.min(implicitWidth, Style.space(320))
+    // Kept inside the panel's window, and hidden while a confirmation covers the panel.
+    margins: Style.spacing.sm
+    visible: shown && text !== "" && panel.confirming === ""
+  }
+
+  /**
+   * A Button whose tooltip is a Tip: the Button's own does not wrap. It follows the Button's
+   * hover, so no second mouse area takes it away.
+   *
+   * In: `tip`, and the Button's own properties.
+   */
+  component TipButton: Button {
+    id: tipButton
+    property string tip: ""
+    property bool pointed: false
+    onHovered: function(isHovered) { tipButton.pointed = isHovered }
+
+    Tip { shown: tipButton.pointed; text: tipButton.tip }
+  }
+
+  /**
+   * A Tip on the item it fills, for an item that tracks no hover of its own. Takes no clicks.
+   *
+   * In: `tip`.
+   */
+  component HoverTip: MouseArea {
+    id: hover
+    property string tip: ""
+    anchors.fill: parent
+    hoverEnabled: true
+    acceptedButtons: Qt.NoButton
+
+    Tip { shown: hover.containsMouse; text: hover.tip }
+  }
+
+  /**
    * Two or three choices side by side, sharing the width equally.
    *
-   * In: `options` ({ value, label }), `value`. Out: `picked(value)`.
+   * In: `options` ({ value, label, tooltip? }), `value`. Out: `picked(value)`.
    */
   component Choices: Row {
     id: choices
@@ -83,8 +172,9 @@ Column {
 
     Repeater {
       model: choices.options
-      delegate: Button {
+      delegate: TipButton {
         required property var modelData
+        tip: modelData.tooltip || ""
         width: choices.options.length > 0
           ? (choices.width - choices.spacing * (choices.options.length - 1)) / choices.options.length : 0
         text: modelData.label
@@ -95,6 +185,9 @@ Column {
     }
   }
 
+  Column {
+  id: content
+  width: panel.width
   spacing: Style.space(12)
 
   // The header, at the scale of the shell's PanelHero: the name, then the next start, quieter.
@@ -127,10 +220,121 @@ Column {
     }
   }
 
-  Repeater {
-    model: panel.sections
+  Column {
+    width: panel.width
+    spacing: Style.space(2)
 
-    delegate: Column {
+    Text {
+      width: parent.width
+      text: Logic.PANEL_TEXT.fileLine
+      textFormat: Text.PlainText
+      elide: Text.ElideRight
+      maximumLineCount: 1
+      color: Commons.Color.foreground
+      opacity: 0.7
+      font.family: Style.font.family
+      font.pixelSize: Style.font.caption
+
+      HoverTip { tip: Logic.PANEL_TEXT.fileLine }
+    }
+
+    // The last save or reset: one line, the whole reply in its tooltip.
+    Text {
+      visible: panel.reply !== ""
+      width: parent.width
+      text: panel.reply
+      textFormat: Text.PlainText
+      elide: Text.ElideRight
+      maximumLineCount: 1
+      color: Commons.Color.accent
+      font.family: Style.font.family
+      font.pixelSize: Style.font.caption
+
+      HoverTip { tip: panel.reply }
+    }
+  }
+
+  Repeater {
+    model: panel.blocks(panel.sections, true)
+    delegate: sectionBlock
+  }
+
+  // One click or key opens and closes it; closed, a hint says when a row behind it was set here.
+  TipButton {
+    id: moreButton
+    tip: Logic.PANEL_TEXT.moreTip
+    width: panel.width
+    focusable: true
+    leftAlign: true
+    text: (panel.moreOpen ? Logic.PANEL_TEXT.moreOpenMark : Logic.PANEL_TEXT.moreClosedMark) + " " + Logic.PANEL_TEXT.more
+      + (!panel.moreOpen && panel.model.moreHint !== "" ? Logic.PANEL_TEXT.separator + panel.model.moreHint : "")
+    onClicked: panel.moreOpen = !panel.moreOpen
+  }
+
+  Repeater {
+    model: panel.moreOpen ? panel.blocks(panel.sections, false) : []
+    delegate: sectionBlock
+  }
+
+  Column {
+    visible: panel.moreOpen
+    width: panel.width
+    spacing: Style.spacing.xs
+
+    PanelSeparator { width: panel.width }
+
+    Repeater {
+      model: panel.moreOpen ? panel.model.moreButtons : []
+      delegate: TipButton {
+        required property var modelData
+        tip: modelData.tooltip
+        width: panel.width
+        focusable: true
+        leftAlign: true
+        bordered: true
+        text: modelData.label
+        onClicked: {
+          if (modelData.id === "terminal") panel.terminalCommands()
+          else panel.confirming = modelData.id
+        }
+      }
+    }
+  }
+
+  Choices {
+    width: panel.width
+    options: panel.model.buttons.map(function(b) { return { value: b.id, label: b.label, tooltip: b.tooltip || "" } })
+    onPicked: function(v) {
+      if (v === "openConfig") panel.openConfig()
+      else panel.command("test", "")
+    }
+  }
+  }
+
+  ConfirmDialog {
+    id: confirm
+    y: panel.viewTop
+    width: panel.width
+    height: Math.min(panel.viewHeight, panel.height)
+    opened: panel.confirming !== ""
+    message: panel.askingSave ? Logic.PANEL_TEXT.saveConfirm : Logic.PANEL_TEXT.resetConfirm
+    cancelText: Logic.PANEL_TEXT.cancel
+    confirmText: panel.askingSave ? Logic.PANEL_TEXT.save : Logic.PANEL_TEXT.reset
+    onCanceled: panel.confirming = ""
+    onConfirmed: {
+      const what = panel.confirming
+      panel.confirming = ""
+      if (what === "save") panel.command("save", "")
+      else panel.command("reset", "all")
+    }
+  }
+
+  // One section's title and rows, for both lists: the always-visible rows and those behind
+  // "More settings".
+  Component {
+    id: sectionBlock
+
+    Column {
       id: section
       required property var modelData
       width: panel.width
@@ -170,7 +374,7 @@ Column {
               anchors.rightMargin: Style.spacing.sm
               anchors.verticalCenter: parent.verticalCenter
               text: row.modelData.label
-                + (row.control === "veil" && row.modelData.percent !== null || row.control === "calendars" || row.control === "joinHosts"
+                + (row.control === "veil" && row.modelData.percent !== null || row.control === "calendars" || row.control === "joinHosts" || row.control === "pool"
                    ? Logic.PANEL_TEXT.separator + row.modelData.display : "")
               textFormat: Text.PlainText
               elide: Text.ElideRight
@@ -178,16 +382,19 @@ Column {
               color: Commons.Color.foreground
               font.family: Style.font.family
               font.pixelSize: Style.font.body
+
+              // What the setting does, on the name.
+              HoverTip { tip: row.modelData.tooltip || "" }
             }
 
-            Button {
+            TipButton {
               id: resetButton
               visible: row.modelData.resettable === true
               anchors.right: lineControl.left
               anchors.rightMargin: lineControl.implicitWidth > 0 ? Style.spacing.sm : 0
               anchors.verticalCenter: parent.verticalCenter
               text: Logic.PANEL_TEXT.reset
-              tooltipText: Logic.PANEL_TEXT.fromPanel
+              tip: Logic.PANEL_TEXT.resetTip
               onClicked: {
                 if (row.control === "veil") panel.veilCustom = false
                 if (row.control === "calendars") panel.calendarsChoose = false
@@ -232,20 +439,6 @@ Column {
                 font.pixelSize: Style.font.caption
               }
             }
-          }
-
-          // What the setting does, in one line, when the name alone does not say it.
-          Text {
-            visible: (row.modelData.tooltip || "") !== ""
-            width: row.width
-            text: row.modelData.tooltip || ""
-            textFormat: Text.PlainText
-            elide: Text.ElideRight
-            maximumLineCount: 1
-            color: Commons.Color.foreground
-            opacity: 0.7
-            font.family: Style.font.family
-            font.pixelSize: Style.font.caption
           }
 
           // Calendars: all of them, or the ones ticked in a menu of OmaCal's (and the config's).
@@ -403,21 +596,41 @@ Column {
             onChanged: function(v) { panel.command("pin", v) }
           }
 
-          Flow {
+          // The pool: ticked = in play. The ticks apply as the menu closes; fewer than two ticked
+          // applies nothing, and the ticks in use come back.
+          MultiSelect {
+            id: poolMenu
+            property var picked: null
             visible: row.control === "pool"
             width: row.width
-            spacing: Style.spacing.xs
-            Repeater {
-              model: row.control === "pool" ? row.modelData.items : []
-              delegate: Button {
-                required property var modelData
-                text: modelData.emoji + " " + modelData.name
-                selected: !modelData.excluded
-                enabled: modelData.canToggle
-                tooltipText: modelData.excluded ? Logic.PANEL_TEXT.include : Logic.PANEL_TEXT.exclude
-                onClicked: panel.command(modelData.excluded ? "include" : "exclude", modelData.name)
+            showLabel: false
+            options: row.control === "pool" ? row.modelData.menu : []
+            values: row.control === "pool" ? row.modelData.value : []
+            onChanged: function(v) { poolMenu.picked = v }
+            onPopupOpenChanged: {
+              if (poolMenu.popupOpen || poolMenu.picked === null) return
+              const commands = Logic.poolCommands(poolMenu.picked, row.modelData.items)
+              poolMenu.picked = null
+              if (commands.length === 0) {
+                poolMenu.values = Qt.binding(function() { return row.control === "pool" ? row.modelData.value : [] })
+                return
               }
+              commands.forEach(function(c) { panel.command(c[0], c[1]) })
             }
+          }
+
+          // A word on how to use a row's menu, where it needs one (the pool).
+          Text {
+            visible: (row.modelData.caption || "") !== ""
+            width: row.width
+            text: row.modelData.caption || ""
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            maximumLineCount: 1
+            color: Commons.Color.foreground
+            opacity: 0.7
+            font.family: Style.font.family
+            font.pixelSize: Style.font.caption
           }
 
           // The veil: the theme's own, or an opacity of the user's (the slider, only then).
@@ -454,12 +667,4 @@ Column {
     }
   }
 
-  Choices {
-    width: panel.width
-    options: panel.model.buttons.map(function(b) { return { value: b.id, label: b.label } })
-    onPicked: function(v) {
-      if (v === "openConfig") panel.openConfig()
-      else panel.command("test", "")
-    }
-  }
 }

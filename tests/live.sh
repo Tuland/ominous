@@ -73,6 +73,14 @@ overlay_closed() { ! overlay_open; }
 # The user files the checks change, and their names inside the backup folder.
 USER_FILES=("$STATE" "$THEME_CHOICE" "$SERVICE" "$OVERRIDES" "$THEMES/marine.json")
 BACKUP_NAMES=(state.json themes.json service.json overrides.json marine.json)
+# The save checks write ominous.json and its backup: they run only when neither is a link, so
+# they never write through one into a dotfiles folder.
+SAVE_CHECKS=0
+if [[ ! -L $CONFIG && ! -L $CONFIG.bak ]]; then
+  SAVE_CHECKS=1
+  USER_FILES+=("$CONFIG" "$CONFIG.bak")
+  BACKUP_NAMES+=(ominous.json ominous.json.bak)
+fi
 BK=$(mktemp -d) || exit 1
 #######################################
 # Copies one user file into the backup folder, if it exists. A failed copy, or a symlink
@@ -268,6 +276,62 @@ status_new_fields() {
   jsonget "isinstance(d['sources'], dict) and isinstance(d['overrides'], dict) and isinstance(d['ignoredOverrides'], list) and isinstance(d['characters'], list) and d['ready'] is True" | grep -qx True
 }
 check "status reports sources, overrides, ignoredOverrides, characters and ready" status_new_fields
+
+# ---- save to the config file, and reset all (they rewrite ominous.json, put back after each)
+#######################################
+# Puts ominous.json and its backup back as they were before the run, and lets the service read it.
+# Globals:
+#   BK, CONFIG
+#######################################
+config_back() {
+  if [[ -f $BK/ominous.json ]]; then cp -p "$BK/ominous.json" "$CONFIG"; else rm -f "$CONFIG"; fi
+  if [[ -f $BK/ominous.json.bak ]]; then cp -p "$BK/ominous.json.bak" "$CONFIG.bak"; else rm -f "$CONFIG.bak"; fi
+  settle
+}
+# Prints the md5 of a file, empty when it is missing.
+sum_of() { md5sum "$1" 2>/dev/null | cut -d' ' -f1; }
+save_moves_value() {
+  local v r
+  v=$(jsonget "91 if d['config']['leadSeconds'] != 91 else 92")
+  omarchy-shell ominous set "leadSeconds $v" >/dev/null || return 1
+  [[ $(omarchy-shell ominous save) == "saved to ominous.json: leadSeconds"* ]] || { config_back; return 1; }
+  r=0
+  [[ $(jsonget "(d['config']['leadSeconds'], d['sources']['leadSeconds'])") == "($v, 'ominous.json')" ]] || r=1
+  grep -q leadSeconds "$OVERRIDES" && r=1
+  config_back; return $r
+}
+save_refuses_range() {
+  local before r
+  rm -f "$CONFIG.bak"; echo '{"leadSeconds": 9999}' > "$CONFIG"; settle
+  omarchy-shell ominous set "tenseSeconds 21" >/dev/null
+  before=$(sum_of "$CONFIG")
+  r=0
+  [[ $(omarchy-shell ominous save) == *"fix leadSeconds in ominous.json first"* ]] || r=1
+  [[ $before == "$(sum_of "$CONFIG")" && ! -e $CONFIG.bak ]] || r=1
+  [[ $(jsonget "d['sources']['tenseSeconds']") == panel ]] || r=1
+  omarchy-shell ominous reset "tenseSeconds" >/dev/null
+  config_back; return $r
+}
+reset_all() {
+  local service r
+  omarchy-shell ominous set "leadSeconds 93" >/dev/null && omarchy-shell ominous mode "professional" >/dev/null || return 1
+  settle; service=$(sum_of "$SERVICE")
+  [[ $(omarchy-shell ominous reset "all") == "every panel setting"* ]] || return 1
+  settle
+  r=0
+  [[ $(jsonget "(d['sources']['leadSeconds'], d['sources']['mode'])") != *panel* ]] || r=1
+  [[ $(jsonget "d['sources']['mode']") != saved && $service == "$(sum_of "$SERVICE")" ]] || r=1
+  return $r
+}
+help_answers() { [[ $(omarchy-shell ominous help) == *"save "* ]]; }
+if ((SAVE_CHECKS)); then
+  check "save moves a set value into ominous.json; status then names ominous.json" save_moves_value
+  check "save refuses a file with an out-of-range value: no file, no backup, the panel value stays" save_refuses_range
+else
+  echo "SKIP save checks: ominous.json or its backup is a link"
+fi
+check "reset all clears a set value and a saved mode, and leaves service.json (the pin) as it was" reset_all
+check "help answers with the commands" help_answers
 
 # ---- user themes
 # These checks break and fix a user marine.json, so playful must use marine: forget a saved

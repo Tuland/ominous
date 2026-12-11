@@ -66,6 +66,12 @@ Item {
                                 && shippedThemeFiles.status === FolderListModel.Ready
 
   property string configText: ""
+  // While the save or `reset "all"` clears the saved files, their writes block (clearSaved).
+  property bool clearing: false
+  property var clearFailures: []
+  property bool saveReadMissing: false
+  property bool saveReadFailed: false
+  property bool saveWriteFailed: false
   property var config: Logic.normalizeConfig(null, 1)
   // What the last read of ominous.json found wrong: keys Ominous does not use, values it refused,
   // or why the file could not be read. Shown by `status` and in the log, never on the card.
@@ -77,11 +83,9 @@ Item {
   property string stateText: ""
   // The mode's saves still on their way, and their texts: a read that returns one of them (not
   // the current text) is stale and skipped. Only one read runs at a time: a change notice during
-  // a read marks it stale, and the file is read again (reads can finish out of order).
+  // a read marks it stale, and the file is read again (stateGate: reads can finish out of order).
   property int stateSaving: 0
   property var statePending: []
-  property bool stateReading: true
-  property bool stateStale: false
   readonly property string mode: Logic.resolveMode(root.stateText, root.config)
 
   // overrides.json (written only here): the settings saved from the bar panel or `set`, each over
@@ -96,6 +100,8 @@ Item {
   readonly property var effectiveConfig: Logic.withOverrides(root.config, root.overrides.values)
   // The `theme` command's choice (themes.json, written only here) over ominous.json's.
   property string themesStateText: ""
+  // themes.json texts this run wrote: a late read of one is skipped, as for overrides.json.
+  property var themesSeen: []
   readonly property var themeNames: Logic.resolveThemes(root.themesStateText, root.config)
   readonly property string themeError: [professionalTheme.picked.error, playfulTheme.picked.error, root.rotationError]
                                          .filter(function(e) { return e !== "" }).join("; ")
@@ -185,35 +191,135 @@ Item {
    *
    * @param mode "professional" or "playful".
    */
-  function saveMode(mode: string): void {
-    const text = JSON.stringify({ mode: mode }) + "\n"
+  function saveMode(mode: string): void { root.saveStateText(JSON.stringify({ mode: mode }) + "\n") }
+
+  /**
+   * Saves state.json's text: memory first, then the file, guarded against a late read.
+   *
+   * @param text The new text.
+   */
+  function saveStateText(text: string): void {
     root.stateText = text
     root.stateSaving++
     root.statePending = root.statePending.concat([text])
     stateFile.setText(text)
   }
 
-  /** Reads state.json again, or marks the read on its way stale (see stateReading). */
-  function readState(): void {
-    if (root.stateReading) {
-      root.stateStale = true
-      return
-    }
-    root.stateReading = true
-    stateFile.reload()
+  /**
+   * Saves themes.json's text: memory first (it takes effect now), then the file.
+   *
+   * @param text The new text.
+   */
+  function saveThemesText(text: string): void {
+    root.themesStateText = text
+    root.themesSeen = root.themesSeen.concat([text]).slice(-8)
+    themesFile.setText(text)
   }
 
   /**
-   * Ends a read of state.json: false when it was stale, and a new read has started instead.
+   * Clears the panel's values, the saved mode and the saved themes, each through its guarded
+   * path, with the writes blocking so a failure is known before this returns.
    *
-   * @returns Whether the result may be applied.
+   * @returns The files that could not be cleared.
    */
-  function stateReadDone(): bool {
-    root.stateReading = false
-    if (!root.stateStale) return true
-    root.stateStale = false
-    root.readState()
-    return false
+  function clearSaved(): var {
+    root.clearFailures = []
+    root.clearing = true
+    root.saveOverrides({})
+    if (Logic.savedMode(root.stateText) !== "") root.saveStateText("{}\n")
+    if (Object.keys(Logic.parseThemeOverrides(root.themesStateText)).length > 0) root.saveThemesText("{}\n")
+    root.clearing = false
+    return root.clearFailures
+  }
+
+  /**
+   * Reads a file at once through the save's own FileView.
+   *
+   * @param path The file.
+   * @returns {exists, text, ok}: a missing file is ok, with no text.
+   */
+  function readNow(path: string): var {
+    root.saveReadMissing = false
+    root.saveReadFailed = false
+    saveFile.path = ""
+    saveFile.path = path
+    saveFile.reload()
+    saveFile.waitForJob()
+    const missing = root.saveReadMissing
+    return { exists: !missing && !root.saveReadFailed, ok: !root.saveReadFailed, text: missing || root.saveReadFailed ? "" : saveFile.text() }
+  }
+
+  /**
+   * Writes a file at once through the save's own FileView: with blockWrites, setText returns
+   * after the write and its failure (design decision 3, measured).
+   *
+   * @param path The file; a link is followed.
+   * @param text The new text.
+   * @returns Whether it was written.
+   */
+  function writeNow(path: string, text: string): bool {
+    saveFile.path = path
+    root.saveWriteFailed = false
+    saveFile.setText(text)
+    saveFile.waitForJob()
+    return !root.saveWriteFailed
+  }
+
+  /**
+   * Puts a text in ominous.json for the save, and into the service at once. A watcher read
+   * that started before the write is read again (configGate).
+   *
+   * @param text The new text.
+   * @returns Whether it was written.
+   */
+  function putConfig(text: string): bool {
+    if (!root.writeNow(root.configPath, text)) return false
+    root.loadConfig(text)
+    return true
+  }
+
+  /**
+   * `save`: moves the panel's values, the saved mode and the saved themes into ominous.json,
+   * keeping the file as it was in ominous.json.bak, and clears them only once the file reads
+   * back with the same settings (design decision 3).
+   *
+   * @returns What was saved, or why nothing was.
+   */
+  function cmdSave(): string {
+    if (!root.ready) return "not ready yet, try again"
+    const now = root.readNow(root.configPath)
+    if (!now.ok) return "nothing saved: ominous.json cannot be read"
+    if (now.text !== root.configText) return "nothing saved: ominous.json changed since Ominous read it; try again"
+    // Too big to parse on the shell's thread: refused before parsing.
+    const big = Logic.saveRefusal({ error: "", ignored: [] }, now.text.length)
+    if (big !== "") return big
+    const parsed = Logic.parseConfig(now.text, root.epoch)
+    const refusal = Logic.saveRefusal(parsed, now.text.length)
+    if (refusal !== "") return refusal
+    const inUse = Logic.inUseConfig(parsed.config, root.overrides.values, root.stateText, root.themesStateText)
+    const doc = Logic.saveDocument(now.text, parsed.config, inUse)
+    if (doc.changed.length === 0) {
+      const none = root.clearSaved()
+      return "nothing to save: ominous.json already gives the settings in use" + (none.length > 0 ? "; could not clear " + none.join(", ") : "")
+    }
+    if (now.exists && !root.writeNow(root.configPath + ".bak", now.text)) return "nothing saved: could not write ominous.json.bak"
+    // An atomic write that fails leaves the old file in place (task 1.1).
+    const saved = Logic.savedConfigText(doc.object)
+    if (!root.putConfig(saved)) return "nothing saved: could not write ominous.json"
+    const back = root.readNow(root.configPath)
+    const backParsed = Logic.parseConfig(back.text, root.epoch)
+    // A file gone, broken or with ignored values does not count as read back.
+    const diff = back.exists && Logic.saveRefusal(backParsed, back.text.length) === ""
+      ? Logic.settingsDiff(Logic.inUseConfig(backParsed.config, {}, "", ""), inUse) : ["the file"]
+    if (diff.length > 0) {
+      const restored = root.putConfig(now.exists ? now.text : "{}\n")
+      return "nothing saved: ominous.json read back different (" + diff.join(", ") + "); "
+        + (restored ? "the old file is back" : "could not put the old file back: it is in ominous.json.bak")
+    }
+    root.loadConfig(back.text)
+    const failed = root.clearSaved()
+    return "saved to ominous.json: " + doc.changed.join(", ") + (now.exists ? "; the file as it was is in ominous.json.bak" : "")
+      + (failed.length > 0 ? "; could not clear " + failed.join(", ") : "")
   }
 
   /**
@@ -425,26 +531,85 @@ Item {
   /** Forgets alerts older than a day. */
   function prune(): void { Logic.pruneFired(root.fired, Date.now()) }
 
+  ReadGate { id: configGate; view: configFile }
+
+  /**
+   * One read of a watched file at a time: a change notice during a read marks it stale, and the
+   * file is read again once it ends. Reads can finish out of order: a read that started before a
+   * write never has the last word (the save, the overlay's mode, the theme choice).
+   *
+   * In: `view`, the FileView it reads; it starts reading as its path is set.
+   */
+  component ReadGate: QtObject {
+    property FileView view: null
+    property bool reading: true
+    property bool stale: false
+
+    /** Reads the file again, or marks the read on its way stale. */
+    function read(): void {
+      if (reading) {
+        stale = true
+        return
+      }
+      reading = true
+      view.reload()
+    }
+
+    /**
+     * Ends a read: false when it was stale, and a new read has started instead.
+     *
+     * @returns Whether the result may be applied.
+     */
+    function done(): bool {
+      reading = false
+      if (!stale) return true
+      stale = false
+      read()
+      return false
+    }
+  }
+
   FileView {
+    id: configFile
     path: root.configPath
     watchChanges: true
     printErrors: false
-    onFileChanged: reload()
+    onFileChanged: configGate.read()
     onLoaded: {
       if (!root) return
-      root.loadConfig(text())
+      if (!configGate.done()) return
       root.configLoaded = true
+      root.loadConfig(text())
     }
     // A missing file is the normal case: the defaults, silently. Any other failure
     // (permissions, a directory) is reported, as a broken file is.
     onLoadFailed: function(error) {
       if (!root) return
+      if (!configGate.done()) return
       root.loadConfig("")
       root.configLoaded = true
       if (error !== FileViewError.FileNotFound) {
         root.configError = "config cannot be read, using defaults"
         root.log(root.configError)
       }
+    }
+  }
+
+  // The save's own reads and writes of ominous.json and its backup, all blocking (cmdSave).
+  FileView {
+    id: saveFile
+    blockAllReads: true
+    blockWrites: true
+    atomicWrites: true
+    printErrors: false
+    onLoadFailed: function(error) {
+      if (!root) return
+      if (error === FileViewError.FileNotFound) root.saveReadMissing = true
+      else root.saveReadFailed = true
+    }
+    onSaveFailed: {
+      if (!root) return
+      root.saveWriteFailed = true
     }
   }
 
@@ -490,17 +655,20 @@ Item {
     }
   }
 
+  ReadGate { id: stateGate; view: stateFile }
+
   FileView {
     id: stateFile
     path: root.dirsReady ? root.stateDir + "/state.json" : ""
     watchChanges: true
     atomicWrites: true
+    blockWrites: root.clearing
     printErrors: false
-    onFileChanged: root.readState()
+    onFileChanged: stateGate.read()
     // Another writer (the overlay) is applied at once; only a stale text of ours is skipped.
     onLoaded: {
       if (!root) return
-      if (!root.stateReadDone()) return
+      if (!stateGate.done()) return
       const t = text()
       root.stateLoaded = true
       if (t !== root.stateText && root.statePending.indexOf(t) >= 0) return
@@ -509,7 +677,7 @@ Item {
     // A failed read while a save is on its way is the save's swap, not a deleted file.
     onLoadFailed: {
       if (!root) return
-      if (!root.stateReadDone()) return
+      if (!stateGate.done()) return
       root.stateLoaded = true
       if (root.stateSaving > 0) return
       root.stateText = ""
@@ -524,6 +692,7 @@ Item {
       root.stateSaving = Math.max(0, root.stateSaving - 1)
       root.statePending = root.statePending.slice(1)
       root.log("could not save the mode")
+      if (root.clearing) root.clearFailures = root.clearFailures.concat(["state.json"])
     }
   }
 
@@ -532,6 +701,7 @@ Item {
     path: root.dirsReady ? root.stateDir + "/overrides.json" : ""
     watchChanges: true
     atomicWrites: true
+    blockWrites: root.clearing
     printErrors: false
     onFileChanged: reload()
     // A read of an older state of ours is skipped, as for service.json.
@@ -558,29 +728,39 @@ Item {
       if (!root) return
       root.overridesSaving = Math.max(0, root.overridesSaving - 1)
       root.log("could not save " + root.stateDir + "/overrides.json")
+      if (root.clearing) root.clearFailures = root.clearFailures.concat(["overrides.json"])
     }
   }
+
+  ReadGate { id: themesGate; view: themesFile }
 
   FileView {
     id: themesFile
     path: root.dirsReady ? root.stateDir + "/themes.json" : ""
     watchChanges: true
     atomicWrites: true
+    blockWrites: root.clearing
     printErrors: false
-    onFileChanged: reload()
+    onFileChanged: themesGate.read()
+    // A read of an older text of ours is skipped, as for overrides.json.
     onLoaded: {
       if (!root) return
-      root.themesStateText = text()
+      if (!themesGate.done()) return
+      const t = text()
       root.themesLoaded = true
+      if (t !== root.themesStateText && root.themesSeen.indexOf(t) >= 0) return
+      root.themesStateText = t
     }
     onLoadFailed: {
       if (!root) return
+      if (!themesGate.done()) return
       root.themesStateText = ""
       root.themesLoaded = true
     }
     onSaveFailed: {
       if (!root) return
       root.log("could not save the theme choice")
+      if (root.clearing) root.clearFailures = root.clearFailures.concat(["themes.json"])
     }
   }
 
@@ -887,9 +1067,7 @@ Item {
     var names = root.themeCatalog().map(function(t) { return t.name })
     var r = Logic.themeCommand(spec, Logic.parseThemeOverrides(root.themesStateText), names, root.mode)
     if (r.error) return r.error
-    var text = JSON.stringify(r.overrides) + "\n"
-    root.themesStateText = text   // takes effect now; the file catches up
-    themesFile.setText(text)
+    root.saveThemesText(JSON.stringify(r.overrides) + "\n")
     return r.message
   }
 
@@ -906,13 +1084,18 @@ Item {
   }
 
   /**
-   * `reset`: drops a setting saved from the panel (Logic.resetCommand).
+   * `reset`: drops a setting saved from the panel (Logic.resetCommand); `reset "all"` clears the
+   * panel's values, the saved mode and the saved themes.
    *
-   * @param spec The key.
+   * @param spec The key, or "all".
    */
   function cmdReset(spec: string): string {
     if (!root.ready) return "not ready yet, try again"
     const r = Logic.resetCommand(spec, root.overrides.values)
+    if (r.all) {
+      const failed = root.clearSaved()
+      return failed.length > 0 ? "could not clear " + failed.join(", ") + "; the rest is " + r.message : r.message
+    }
     if (r.values) root.saveOverrides(r.values)
     return r.message
   }
@@ -1000,7 +1183,7 @@ Item {
   /**
    * The commands the bar panel sends, by name: the same functions as the IPC handlers.
    *
-   * @param verb One of set, reset, mode, theme, pin, exclude, include, test.
+   * @param verb One of set, reset, save, mode, theme, pin, exclude, include, test.
    * @param spec Its argument.
    * @returns The command's reply.
    */
@@ -1008,6 +1191,7 @@ Item {
     switch (verb) {
     case "set": return root.cmdSet(spec)
     case "reset": return root.cmdReset(spec)
+    case "save": return root.cmdSave()
     case "mode": return root.cmdMode(spec)
     case "theme": return root.cmdTheme(spec)
     case "pin": return root.cmdPin(spec)
@@ -1093,9 +1277,10 @@ Item {
     function set(spec: string): string { return root.cmdSet(spec) }
 
     /**
-     * IPC: drops a setting saved from the panel, e.g. `reset "leadSeconds"`.
+     * IPC: drops a setting saved from the panel, e.g. `reset "leadSeconds"`; `reset "all"` drops
+     * every one, the saved mode and the saved characters.
      *
-     * @param spec The key.
+     * @param spec The key, or "all".
      */
     function reset(spec: string): string { return root.cmdReset(spec) }
 
@@ -1117,9 +1302,18 @@ Item {
     /**
      * IPC: the complete config as text for ominous.json: your values, the defaults for the rest,
      * each key under a one-line comment, and at the top the unknown keys and refused values of
-     * your file and the keys set from the panel. Prints only; no file is written.
+     * your file and the keys set from the panel. Prints only; `save` writes the file.
      */
     function config(): string { return root.cmdConfig() }
+
+    /**
+     * IPC: moves the panel's settings, the saved mode and the saved characters into ominous.json,
+     * keeping the file as it was in ominous.json.bak.
+     */
+    function save(): string { return root.cmdSave() }
+
+    /** IPC: the terminal commands, one line each. */
+    function help(): string { return Logic.HELP_TEXT }
 
     /** IPC: reads OmaCal's calendar list again, for the bar panel's Calendars menu. */
     function calendars(): string { return root.cmdCalendars() }

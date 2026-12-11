@@ -10,6 +10,7 @@
 //   Values and links ......... numberOrNaN, quoted, cleanText, isThemeName, safeUrl, hostOf, linkHost, displayHost, shortHost, checkHostList, resolveJoinHosts, joinChoices, joinDifferences, hostList, hostIn, joinTarget, unknownLinkTip
 //   Config and saved state ... knownEpoch, defaultsFor, isStrategy, checkConfig, normalizeConfig, stripJsonc, parseConfig, inlineJson, formatConfig, configSchema, resolveMode, savedMode, parseThemeOverrides, resolveThemes
 //   Panel settings ........... checkOverride, parseOverrides, fileValues, withOverrides, overridesText, overrideLabel, setCommand, resetCommand, modeCommand, configSources
+//   Saving to the file ....... inUseConfig, saveRefusal, saveDocument, savedConfigText, settingsDiff
 //   Agenda ................... calendarKey, parseCalendars, isAlertable, isConfirmed, eventKey, nextDue, isDueNow, claimDue, pruneFired, statusSnapshot, utf8Over, readAgenda
 //   The open card ............ validEventId, shownFor, changedFields, closingFollow, calendarFollow, followShown, closingUntil, holdsAlerts, holdCommand, holdLeft
 //   Timing on the card ....... phase, tenseIntroMs, tenseThresholdMs, tenseWindowMs, tenseStartFrame, latchedTenseThresholdMs, isNewCard, progress, countdown, countdownSample, unusedDescent, isOver, shouldClose, clockLabel, noticeText
@@ -17,7 +18,7 @@
 //   Themes ................... isEmojiBase, themeEmoji, normalizeSprite, normalizeTheme, pickTheme, frameAt, nextFrame, joltOnEnter, joltOnStep, sameArt, spriteTop
 //   Theme commands ........... themeCatalog, formatThemeList, themeCommand
 //   Characters ............... isCharacterName, cleanNames, parseServiceState, serviceStateText, withState, initialEpoch, rotationPool, randomIndex, dealRound, reconcileBag, fnv1a, localDay, dailyOrder, dailyPick, dailyAfterCard, nextCharacter, consumeCharacter, pickTime, nextCommand, formatNext, excludeCommand, formatExclude, defaultsDiff, defaultsCommand, formatDefaults
-//   Bar panel ................ choiceEmoji, panelModel
+//   Bar panel ................ choiceEmoji, poolCommands, panelModel (PANEL_ROWS, PANEL_ALWAYS, PANEL_TEXT)
 //   Payloads ................. eventPayload, look, cardTiming, followLook, normalizeNotice, normalizePayload, previewPayload
 
 // ---------------------------------------------------------------- Constants
@@ -1027,7 +1028,26 @@ var OVERRIDE_KEYS = ["onlyWithLink", "leadSeconds", "tenseSeconds", "fullTenseIn
 var MAX_OVERRIDES_CHARS = 65536
 
 /** What `set` and `reset` answer when their argument cannot be read. */
-var SET_USAGE = 'usage: set "<key> <value>" (a list as a JSON array) or reset "<key>", key one of: ' + OVERRIDE_KEYS.join(", ")
+var SET_USAGE = 'usage: set "<key> <value>" (a list as a JSON array), reset "<key>" or reset "all", key one of: ' + OVERRIDE_KEYS.join(", ")
+
+/**
+ * The cheat sheet of `help`, shown by the panel's Terminal commands button. Data only: every
+ * command it names is an IPC function (tests/docs.test.mjs checks it).
+ */
+var HELP_TEXT = [
+  "Ominous: terminal commands (omarchy-shell ominous <command> [argument])",
+  "",
+  "  status                   the settings in use, where each comes from, the next start",
+  "  config                   ominous.json as Ominous reads it",
+  "  save                     move the panel's settings into ominous.json (backup: ominous.json.bak)",
+  "  mode <mode>              professional or playful, for the next cards",
+  "  theme \"<name> [mode]\"    the character of a mode; themes lists them",
+  "  set \"<key> <value>\"      one setting, as the panel does (leadSeconds, dim...)",
+  "  reset \"<key>\"            one panel setting back to ominous.json; reset \"all\" for every one",
+  "  test                     a test card now",
+  "",
+  "Settings live in ~/.config/omarchy/ominous.json; docs/usage.md has every command."
+].join("\n")
 
 /** The most entries a list saved from the panel may hold. */
 var MAX_OVERRIDE_LIST = 64
@@ -1180,15 +1200,18 @@ function setCommand(spec, values, fileConfig) {
 
 /**
  * `reset "<key>"`: drops a key saved from the panel, so ominous.json's value (or the default)
- * applies again.
+ * applies again. `reset "all"` drops every panel value, the saved mode and the saved themes: the
+ * service clears the three files (`all` is true), and its reply names a clear that failed.
  *
- * @param {string} spec The key.
+ * @param {string} spec The key, or "all".
  * @param {Object<string, *>} values The values saved now.
- * @returns {{ok: boolean, message: string, values?: Object<string, *>}} values, when ok and
- *     changed, is the new set to save.
+ * @returns {{ok: boolean, message: string, values?: Object<string, *>, all?: boolean}} values,
+ *     when ok and changed, is the new set to save.
  */
 function resetCommand(spec, values) {
   var key = String(spec || "").trim()
+  if (key === "all")
+    return { ok: true, all: true, values: {}, message: "every panel setting, the saved mode and the saved characters back to ominous.json or the default; applies from the next alert" }
   if (OVERRIDE_KEYS.indexOf(key) < 0) return { ok: false, message: "unknown key " + quoted(key) + "; " + SET_USAGE }
   if (!Object.prototype.hasOwnProperty.call(values || {}, key)) return { ok: true, message: key + " was not set from the panel" }
   /** @type {Object<string, *>} */
@@ -1232,6 +1255,116 @@ function configSources(setKeys, values, savedMode, savedThemes) {
     if (k === "themes") MODES.forEach(function(m) { one("themes." + m, !!(savedThemes && savedThemes[m])) })
     else one(k, k === "mode" && savedMode)
   })
+  return out
+}
+
+// ---------------------------------------------------------------- Saving to the file
+// The `save` command: the panel's values, the saved mode and the saved themes moved into
+// ominous.json, checked by reading the result back before anything is cleared.
+
+/**
+ * The settings in use: the panel's values over the file's, with the mode and the themes the
+ * card uses.
+ *
+ * @param {Config} cfg The config from ominous.json and the epoch's defaults.
+ * @param {Object<string, *>} values From parseOverrides.
+ * @param {*} stateRaw state.json's text or object; untrusted.
+ * @param {*} themesRaw themes.json's text or object; untrusted.
+ * @returns {Config} A new object.
+ */
+function inUseConfig(cfg, values, stateRaw, themesRaw) {
+  var out = withOverrides(cfg, values)
+  out.mode = resolveMode(stateRaw, cfg)
+  out.themes = resolveThemes(themesRaw, cfg)
+  return out
+}
+
+/**
+ * Why the save must not rewrite ominous.json, or "": a file over 1 MiB (read and written on the
+ * shell's thread), one that does not parse, is no object, or holds a value Ominous ignores.
+ * Saving would drop those values, so the user fixes them first. A long key is cut (quoted).
+ *
+ * @param {{error: string, ignored: string[]}} parsed From parseConfig.
+ * @param {number=} length The file's length in characters.
+ * @returns {string}
+ */
+function saveRefusal(parsed, length) {
+  if ((length || 0) > MAX_THEME_CHARS) return "nothing saved: ominous.json is over 1 MiB; make it smaller first"
+  if (parsed.error !== "") return "nothing saved: ominous.json is not valid JSON; fix it first"
+  if (parsed.ignored.length > 0) {
+    /** @type {string[]} */
+    var keys = []
+    parsed.ignored.forEach(function(e) {
+      var k = e.split(":")[0]
+      if (k.length > 40) k = quoted(k)
+      if (keys.indexOf(k) < 0) keys.push(k)
+    })
+    return "nothing saved: ominous.json holds values Ominous ignores; fix " + keys.join(", ") + " in ominous.json first"
+  }
+  return ""
+}
+
+/**
+ * The object to save as ominous.json: the file's own object, with each setting whose value in
+ * use differs from what the file (or the epoch's default) gives. Such a value is written even
+ * when it equals the default. `joinHosts` is never added or rewritten: the join hosts travel as
+ * their three difference keys.
+ *
+ * @param {string} text ominous.json's text; it must pass saveRefusal.
+ * @param {Config} fileConfig parseConfig's config for that text, with the service's epoch.
+ * @param {Config} inUse inUseConfig.
+ * @returns {{object: Object<string, *>, changed: string[]}} changed lists the keys written,
+ *     `themes.<mode>` for a theme.
+ */
+function saveDocument(text, fileConfig, inUse) {
+  var stripped = stripJsonc(text || "")
+  var obj = /** @type {Object<string, *>} */ (stripped.trim() === "" ? {} : JSON.parse(stripped))
+  var file = /** @type {Object<string, *>} */ (/** @type {*} */ (fileConfig))
+  var use = /** @type {Object<string, *>} */ (/** @type {*} */ (inUse))
+  /** @type {string[]} */
+  var changed = []
+  OVERRIDE_KEYS.concat(["mode"]).forEach(function(k) {
+    if (JSON.stringify(use[k]) === JSON.stringify(file[k])) return
+    obj[k] = JSON.parse(JSON.stringify(use[k]))
+    changed.push(k)
+  })
+  MODES.forEach(function(m) {
+    if (use.themes[m] === file.themes[m]) return
+    if (!obj.themes || typeof obj.themes !== "object" || Array.isArray(obj.themes)) obj.themes = {}
+    obj.themes[m] = use.themes[m]
+    changed.push("themes." + m)
+  })
+  return { object: obj, changed: changed }
+}
+
+/**
+ * ominous.json's text for a saved object: a header comment, then the object as indented JSON.
+ * No date, so saving the same values twice gives the same text.
+ *
+ * @param {Object<string, *>} object From saveDocument.
+ * @returns {string}
+ */
+function savedConfigText(object) {
+  return "// Saved by Ominous (Save to config file). The file as it was before: ominous.json.bak\n"
+    + JSON.stringify(object, null, 2) + "\n"
+}
+
+/**
+ * The settings that differ between two configs in use, compared by what the card does: the
+ * join hosts as resolveJoinHosts gives them, every other key by value.
+ *
+ * @param {Config} a A config in use (inUseConfig).
+ * @param {Config} b Another.
+ * @returns {string[]} The keys that differ, `joinHosts` for the hosts; empty when the same.
+ */
+function settingsDiff(a, b) {
+  var x = /** @type {Object<string, *>} */ (/** @type {*} */ (a))
+  var y = /** @type {Object<string, *>} */ (/** @type {*} */ (b))
+  var joinKeys = ["joinHosts", "joinServicesRemove", "joinHostsAdd", "joinHostsRemove"]
+  var out = Object.keys(DEFAULTS).filter(function(k) {
+    return joinKeys.indexOf(k) < 0 && JSON.stringify(x[k]) !== JSON.stringify(y[k])
+  })
+  if (JSON.stringify(resolveJoinHosts(a).sort()) !== JSON.stringify(resolveJoinHosts(b).sort())) out.push("joinHosts")
   return out
 }
 
@@ -2982,25 +3115,40 @@ function formatDefaults(d) {
  */
 var PANEL_ROWS = [
   { title: "Meetings", rows: [
-    { key: "onlyWithLink", label: "Only meetings with a link", control: "toggle" },
-    { key: "calendars", label: "Calendars", control: "calendars" },
-    { key: "joinHosts", label: "Join hosts", control: "joinHosts" }] },
+    { key: "onlyWithLink", label: "Only meetings with a link", control: "toggle",
+      tooltip: "Cards only for meetings that have a join link." },
+    { key: "calendars", label: "Calendars", control: "calendars",
+      tooltip: "The calendars whose meetings get a card." },
+    { key: "joinHosts", label: "Join hosts", control: "joinHosts",
+      tooltip: "Meeting sites where Join is the first choice on the card." }] },
   { title: "Character", rows: [
-    { key: "mode", label: "Mode", control: "mode" },
-    { key: "themes.playful", label: "Playful character", control: "playful" },
-    { key: "next", label: "Next character", control: "next" },
-    { key: "pool", label: "Pool", control: "pool" }] },
+    { key: "mode", label: "Mode", control: "mode",
+      tooltip: "Professional or playful card; M on the card switches it too." },
+    { key: "themes.playful", label: "Playful character", control: "playful",
+      tooltip: "The playful character, or a strategy that picks one for each card." },
+    { key: "next", label: "Next character", control: "next",
+      tooltip: "The character of the next playful card." },
+    { key: "pool", label: "Picked from", control: "pool",
+      tooltip: "The characters the strategy picks from: the pool." }] },
   { title: "Timing", rows: [
-    { key: "leadSeconds", label: "Card appears", control: "seconds" },
-    { key: "tenseSeconds", label: "Turns tense", control: "seconds" },
+    { key: "leadSeconds", label: "Card appears", control: "seconds",
+      tooltip: "How long before the start the card appears." },
+    { key: "tenseSeconds", label: "Turns tense", control: "seconds",
+      tooltip: "The card has three phases: relaxed when it appears, tense near the start, angry once the meeting has begun. This is when tense starts." },
     { key: "fullTenseIntro", label: "Full tense intro", control: "toggle",
-      tooltip: "Turns tense earlier so the tense intro plays whole." }] },
+      tooltip: "Lets the tense phase (the second of three: relaxed, tense, angry) start a little earlier, so the character's tense animation plays from its beginning." }] },
   { title: "Card", rows: [
     { key: "dim", label: "Veil", control: "veil",
       tooltip: "How dark the screen around the card gets." },
-    { key: "returnWhenStarted", label: "Come back when it starts", control: "toggle",
-      tooltip: "A card set aside comes back when its meeting starts." }] }
+    { key: "returnWhenStarted", label: "Back from another monitor at start", control: "toggle",
+      tooltip: "A card you moved to another monitor comes back to yours when the meeting starts." }] }
 ]
+
+/**
+ * The rows the panel always shows; every other one waits behind "More settings". `next` shows
+ * only with a strategy.
+ */
+var PANEL_ALWAYS = ["onlyWithLink", "calendars", "mode", "themes.playful", "next", "leadSeconds"]
 
 /** Every other string the panel shows. */
 var PANEL_TEXT = {
@@ -3029,11 +3177,33 @@ var PANEL_TEXT = {
   exclude: "Exclude",
   include: "Include",
   reset: "Reset",
-  fromPanel: "Set here",
   secondsBefore: "s before",
   never: "Never",
   testCard: "Test card",
   openConfig: "Open config",
+  testCardTip: "A made-up meeting one minute away: all three phases in a minute. Card appears is for real meetings.",
+  openConfigTip: "Opens ominous.json in your editor. Choices made here still win over it until you save them.",
+  moreTip: "The other settings, and the buttons to save, reset and list the terminal commands.",
+  saveConfigTip: "Moves the choices made here into ominous.json, keeping the old file as ominous.json.bak. Asks first.",
+  resetSettingsTip: "Brings every setting back to ominous.json or the default, the mode too; the pool stays. Asks first.",
+  terminalCommandsTip: "Opens a terminal with every Ominous command, and a prompt to try them.",
+  resetTip: "Set here: Reset brings back the value of ominous.json or the default.",
+  fileLine: "Choices made here win over ominous.json until you save them to it.",
+  more: "More settings",
+  moreOpenMark: "\u25be",
+  moreClosedMark: "\u25b8",
+  moreHint: "some changed here",
+  poolCaption: "Untick a character to leave it out; two always stay in.",
+  saveConfig: "Save to config file",
+  resetSettings: "Reset settings",
+  terminalCommands: "Terminal commands",
+  cancel: "Cancel",
+  save: "Save",
+  saveConfirm: "Save the choices made here into ominous.json?\n\nThe old file is kept as ominous.json.bak, "
+    + "the only copy of its comments, until the next save. Close ominous.json in your editor first, without "
+    + "saving. The card's mode moves into the file; the character pool stays in the panel.",
+  resetConfirm: "Reset every setting made here? Each goes back to ominous.json or the default, and the mode "
+    + "chosen on the card goes back to the file's. The character pool stays.",
   separator: " \u00b7 "
 }
 
@@ -3054,20 +3224,42 @@ function choiceEmoji(name, emoji) {
 }
 
 /**
+ * The commands for the pool menu's ticks: `include` for each name ticked again, then `exclude`
+ * for each unticked, so the pool never drops below two on the way. Fewer than two ticked gives
+ * none: the menu goes back to the pool in use.
+ *
+ * @param {*} ticked The menu's ticked names; untrusted.
+ * @param {{name: string, excluded: boolean}[]} items The pool row's items (panelModel).
+ * @returns {string[][]} [verb, name] pairs, in order.
+ */
+function poolCommands(ticked, items) {
+  var on = (Array.isArray(ticked) ? ticked : []).map(String)
+  var known = items.filter(function(i) { return on.indexOf(i.name) >= 0 })
+  if (known.length < 2) return []
+  var include = items.filter(function(i) { return i.excluded && on.indexOf(i.name) >= 0 }).map(function(i) { return ["include", i.name] })
+  var exclude = items.filter(function(i) { return !i.excluded && on.indexOf(i.name) < 0 }).map(function(i) { return ["exclude", i.name] })
+  return include.concat(exclude)
+}
+
+/**
  * The panel's content for a status: header, sections with their rows, and buttons. Never a
  * meeting's title, place, calendar or link: the status has none, and only `nextStart` is read.
  *
  * @param {*} status Service.statusObject(), or the parsed `status` reply; null before any.
  * @param {number} nowMs Now, epoch milliseconds.
+ * Each row is marked `always` (PANEL_ALWAYS); `moreHint` is "" unless a row behind "More settings"
+ * was set here or the pool has an exclusion.
+ *
  * @returns {{ready: boolean, header: {title: string, line: string}, tooltip: string,
- *     sections: {title: string, rows: Object<string, *>[]}[], buttons: {id: string, label: string}[]}}
+ *     sections: {title: string, rows: Object<string, *>[]}[], buttons: {id: string, label: string, tooltip?: string}[],
+ *     moreButtons: {id: string, label: string, tooltip: string}[], moreHint: string}}
  */
 function panelModel(status, nowMs) {
   var startMs = status && typeof status.nextStart === "string" ? Date.parse(status.nextStart) : NaN
   var line = isFinite(startMs) ? PANEL_TEXT.nextMeeting + " " + clockLabel(startMs, nowMs) : PANEL_TEXT.noMeeting
   if (!status || status.ready !== true || !status.config || typeof status.config !== "object")
     return { ready: false, header: { title: PANEL_TEXT.title, line: PANEL_TEXT.starting }, tooltip: PANEL_TEXT.title,
-             sections: [], buttons: [] }
+             sections: [], buttons: [], moreButtons: [], moreHint: "" }
   var cfg = status.config
   var sources = status.sources && typeof status.sources === "object" ? status.sources : {}
   // Without the panel's values: what Reset gives back. An older status has none: the effective.
@@ -3180,23 +3372,37 @@ function panelModel(status, nowMs) {
       case "pool":
         if (!strategy) return
         r = { key: "pool", items: characters.filter(function(n) { return n !== professional }).map(function(n) {
-          var out = excluded.indexOf(n) >= 0
-          // At least two stay in the pool (excludeCommand refuses the rest).
-          return { name: n, emoji: choiceEmoji(n, emoji), excluded: out, canToggle: out || inPool.length > 2 }
-        }) }
+          // At least two stay in the pool: poolCommands, and excludeCommand refuses the rest.
+          return { name: n, emoji: choiceEmoji(n, emoji), excluded: excluded.indexOf(n) >= 0 }
+        }), caption: PANEL_TEXT.poolCaption }
+        // A menu of ticks, as for Calendars and Join hosts: it stays one line however many there are.
+        r.menu = r.items.map(function(/** @type {{name: string, emoji: string}} */ i) { return { value: i.name, label: i.emoji + " " + i.name } })
+        r.value = r.items.filter(function(/** @type {{excluded: boolean}} */ i) { return !i.excluded })
+                         .map(function(/** @type {{name: string}} */ i) { return i.name })
+        // How many are in play, of how many, beside the name, as for Calendars.
+        r.display = inPool.length + " / " + r.items.length
         break
       default:
         return
       }
       r.label = row.label
       r.control = row.control
+      r.always = PANEL_ALWAYS.indexOf(row.key) >= 0
       if (row.tooltip) r.tooltip = row.tooltip
       rows.push(r)
     })
     return { title: sec.title, rows: rows }
   })
+  var changedBehind = excluded.length > 0 || sections.some(function(sec) {
+    return sec.rows.some(function(r) { return !r.always && r.resettable === true })
+  })
   return { ready: true, header: { title: PANEL_TEXT.title, line: line }, tooltip: PANEL_TEXT.title + PANEL_TEXT.separator + line,
-           sections: sections, buttons: [{ id: "test", label: PANEL_TEXT.testCard }, { id: "openConfig", label: PANEL_TEXT.openConfig }] }
+           sections: sections, buttons: [{ id: "test", label: PANEL_TEXT.testCard, tooltip: PANEL_TEXT.testCardTip },
+                     { id: "openConfig", label: PANEL_TEXT.openConfig, tooltip: PANEL_TEXT.openConfigTip }],
+           moreButtons: [{ id: "save", label: PANEL_TEXT.saveConfig, tooltip: PANEL_TEXT.saveConfigTip },
+                         { id: "reset", label: PANEL_TEXT.resetSettings, tooltip: PANEL_TEXT.resetSettingsTip },
+                         { id: "terminal", label: PANEL_TEXT.terminalCommands, tooltip: PANEL_TEXT.terminalCommandsTip }],
+           moreHint: changedBehind ? PANEL_TEXT.moreHint : "" }
 }
 
 // ---------------------------------------------------------------- Payloads

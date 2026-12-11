@@ -318,7 +318,8 @@ Item {
   function formatTime(ms: real): string { return Qt.formatTime(new Date(ms), "HH:mm") }
 
   // ---- The mode's state file: the service watches it; this overlay and the service (from the
-  // bar panel) both write it, each replacing it whole. `ominous.json` is never touched.
+  // bar panel) both write it, each replacing it whole. `ominous.json` is written only by the
+  // service's `save`.
   Process {
     id: saveDir
     command: ["mkdir", "-p", root.stateDir]

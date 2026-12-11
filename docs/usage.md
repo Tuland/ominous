@@ -80,7 +80,13 @@ alert opens on the focused monitor.
 
 A click on the bomb in the bar opens the panel. Its header shows the next meeting's start
 ("Next meeting 14:30", the weekday first when it is not today), never its title; the same line
-is the icon's tooltip. Then four sections:
+is the icon's tooltip. Under it, a line says that the choices made here win over
+`ominous.json` until you save them to it. Then the settings, in four sections; what each does
+shows on its name, as a tooltip. Only the ones used most are always there: **Only meetings with
+a link**, **Calendars**, **Mode**, **Playful character** (with a strategy, the **Next character**
+too) and **Card appears**. The rest wait behind **More settings**, which opens with one click
+and is closed each time the panel opens; while it is closed, a hint beside it says when one of
+them was changed here or the pool leaves a character out.
 
 - **Meetings:** **Only meetings with a link**; **Calendars**, **All** or **Choose** and the
   ones you tick in a menu of OmaCal's calendars; and **Join hosts**, "Built-in list" until you
@@ -91,17 +97,29 @@ is the icon's tooltip. Then four sections:
   untick is removed. While a list set here hides the one in `ominous.json`, a note under it says
   what **Reset** gives back.
 - **Character:** **Mode** (Professional or Playful) and the **Playful character**, a character or
-  a strategy (🎲 for the random ones): a switch picks Characters or Strategies, and a menu lists that group. With a strategy, also the **Next character** and the **Pool**: a click
-  excludes a character, or brings it back; the last two cannot be excluded.
+  a strategy (🎲 for the random ones): a switch picks Characters or Strategies, and a menu lists that group. With a strategy, also the **Next character** and **Picked from**, the pool, with how many characters are in play: a menu where a tick keeps a
+  character in and no tick leaves it out (two always stay in).
 - **Timing:** **Card appears** and **Turns tense**, in seconds before the start (Turns tense 0 =
   never), and **Full tense intro**.
 - **Card:** the **Veil**, how dark the screen around the card gets: **Theme** for the theme's
-  own, or **Custom** and a slider from 0 (none) to 1 (black); and **Come back when it starts**.
+  own, or **Custom** and a slider from 0 (none) to 1 (black); and **Back from another monitor
+  at start**, which brings a card you moved to another monitor back when the meeting starts.
 
 A setting changed here shows **Reset**, which brings back `ominous.json`'s value or the
-default; see [Settings from the panel](configuration.md#settings-from-the-panel). At the bottom,
-**Test card** shows a test card and **Open config** opens `ominous.json` in your editor. The
-words follow the [glossary](glossary.md).
+default; see [Settings from the panel](configuration.md#settings-from-the-panel). **More
+settings** ends with three buttons:
+
+- **Save to config file** moves the choices made here, the mode chosen on the card and the
+  characters into `ominous.json`, keeping the file as it was in `ominous.json.bak`; see
+  [Saving to the file](configuration.md#saving-to-the-file). It asks first.
+- **Reset settings** brings every setting back to `ominous.json` or the default, the mode too;
+  the pool stays. It asks first.
+- **Terminal commands** opens a terminal with the list of commands (`omarchy-shell ominous help`),
+  and a prompt under it to try them.
+
+What a save or a reset did, or why it did nothing, shows under the line about the file until
+the panel closes. At the bottom, **Test card** shows a test card and **Open config** opens
+`ominous.json` in your editor. The words follow the [glossary](glossary.md).
 
 Before the service has read its files, the panel says "Ominous is starting".
 
@@ -125,6 +143,9 @@ omarchy-shell ominous defaults                 # what newer defaults would chang
 omarchy-shell ominous adopt "latest"           # take them ("1" goes back)
 omarchy-shell ominous set "leadSeconds 90"     # save one setting as the bar panel does; see configuration.md
 omarchy-shell ominous reset "leadSeconds"      # drop it: ominous.json's value, or the default, again
+omarchy-shell ominous reset "all"              # drop every panel setting, the saved mode and characters
+omarchy-shell ominous save                     # move them into ominous.json (backup: ominous.json.bak); see configuration.md
+omarchy-shell ominous help                     # the commands, one line each
 omarchy-shell ominous mode "professional"      # the mode for the next cards, as the card's switch saves it
 omarchy-shell ominous hold 30                  # hold real alerts for 30 s (at most 60), for screenshots; hold 0 ends it
 ```

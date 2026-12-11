@@ -28,7 +28,9 @@ All notable changes to Ominous are listed here. The format follows
   `omarchy-shell ominous defaults` shows what the newer defaults would change for you, and
   `adopt "latest"` takes them. See [defaults across versions](docs/configuration.md#defaults-across-versions).
 - A bomb icon in the bar opens a settings panel: the next meeting's time, the settings most
-  people change, the playful character and its pool, **Test card** and **Open config**. A new
+  people change and the playful character; **More settings** opens the rest, the character pool included (**Picked from**, a menu of ticks),
+  with **Save to config file**, **Reset settings** and **Terminal commands**; then **Test card**
+  and **Open config**. Each setting and button explains itself in a tooltip; a tall panel scrolls. A new
   install puts it on the bar; an install that had Ominous before adds it with
   `omarchy bar put io.github.tuland.ominous`. See [bar panel](docs/usage.md#bar-panel).
 - Turning Ominous off: on a fresh install, dragging the icon off the bar or one
@@ -36,8 +38,15 @@ All notable changes to Ominous are listed here. The format follows
   Ominous before keeps its older plugin record, so the drag or a first `disable` removes only
   the icon, and a second `disable` stops the alerts.
 - `set`, `reset` and `mode` commands: save a setting as the panel does, drop it, or choose the
-  mode. Panel values are saved apart from `ominous.json`, which Ominous still never writes. See
-  [settings from the panel](docs/configuration.md#settings-from-the-panel).
+  mode. Panel values are saved apart from `ominous.json`, and win over it until you save them
+  to it. `reset "all"` (**Reset settings**) drops every one, with the mode chosen on the card;
+  the pool stays. See [settings from the panel](docs/configuration.md#settings-from-the-panel).
+- `save` (**Save to config file**): moves the panel's settings, the mode chosen on the card and
+  the characters into `ominous.json`, keeping the file as it was in `ominous.json.bak`. Only
+  real choices are written, the join hosts as their changes; a file that does not read, holds an
+  ignored value or changed since Ominous read it is left as it is. See
+  [saving to the file](docs/configuration.md#saving-to-the-file).
+- `help` (**Terminal commands** in the panel): the commands, one line each.
 - Calendars and join hosts from the panel: choose the calendars that alert from OmaCal's list,
   and tick meeting services or add hosts in a menu.
 - `joinServicesRemove`, `joinHostsAdd` and `joinHostsRemove` change the default join hosts

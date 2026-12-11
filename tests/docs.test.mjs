@@ -53,6 +53,15 @@ describe("docs", () => {
     for (const c of commands) assert.match(md, new RegExp("omarchy-shell ominous " + c + "(?![\\w-])"), "usage.md shows " + c)
   })
 
+  test("every command the help text names is an IPC command", () => {
+    const service = read("Service.qml")
+    const ipc = service.slice(service.indexOf("IpcHandler"))
+    const commands = [...ipc.matchAll(/function (\w+)\([^)]*\): string/g)].map((m) => m[1])
+    const named = [...L.HELP_TEXT.matchAll(/^ {2}(\w+)/gm)].map((m) => m[1])
+    assert.ok(named.length >= 8, "found the help lines")
+    for (const c of named) assert.ok(commands.includes(c), "help names " + c + ", which is no IPC command")
+  })
+
   test("themes.md lists every shipped theme", () => {
     const md = read("docs/themes.md")
     for (const f of readdirSync(new URL("../themes/", import.meta.url)).filter((f) => f.endsWith(".json")))
@@ -104,7 +113,7 @@ describe("glossary", () => {
   // docs/glossary.md: one name for one thing, in the panel, the commands and the docs.
   const glossary = read("docs/glossary.md")
   const section = (title) => (glossary.split(/^## /m).find((s) => s.startsWith(title + "\n")) || "")
-  const retired = ["sample", "notification", "scrim", "skip", "lead time"]
+  const retired = ["sample", "notification", "scrim", "skip", "lead time", "Come back when it starts"]
   // User docs: README and docs/ but the pages for contributors.
   const userDocs = ["README.md", ...docs.filter((f) => !["development.md", "review-gates.md"].includes(f)).map((f) => "docs/" + f)]
 
@@ -113,6 +122,11 @@ describe("glossary", () => {
       assert.ok(glossary.includes("**" + sec.title + "**"), "the glossary does not name the section " + sec.title)
       for (const row of sec.rows) assert.ok(glossary.includes(row.label), "the glossary does not name the label " + row.label)
     }
+  })
+
+  test("names the panel's buttons and More settings", () => {
+    for (const k of ["more", "saveConfig", "resetSettings", "terminalCommands", "testCard", "openConfig"])
+      assert.ok(glossary.includes("**" + L.PANEL_TEXT[k] + "**"), "the glossary does not name " + L.PANEL_TEXT[k])
   })
 
   test("names only keys that ominous.json has", () => {
@@ -131,12 +145,18 @@ describe("glossary", () => {
     for (const c of used) assert.ok(handlers.includes(c), "the glossary names an unknown command " + c)
   })
 
+  test("the panel's own strings, the line about the file included, use no retired term", () => {
+    const strings = Object.values(L.PANEL_TEXT).concat(L.PANEL_ROWS.flatMap((s) => s.rows.flatMap((r) => [r.label, r.tooltip || ""])), [L.HELP_TEXT])
+    for (const text of strings) for (const term of retired)
+      assert.doesNotMatch(text, new RegExp("\\b" + term.replace(/ /g, "\\s+") + "\\b", "i"), text)
+  })
+
   test("retired terms appear only under Retired terms", () => {
     for (const f of userDocs) {
       let text = read(f)
       if (f === "docs/glossary.md") text = text.replace(section("Retired terms"), "")
       for (const term of retired) {
-        const m = new RegExp("\\b" + term.replace(" ", "\\s+") + "\\b", "i").exec(text)
+        const m = new RegExp("\\b" + term.replace(/ /g, "\\s+") + "\\b", "i").exec(text)
         assert.equal(m, null, f + " uses the retired term \"" + term + "\"" + (m ? " at: " + text.slice(m.index - 30, m.index + 30).replace(/\n/g, " ") : ""))
       }
     }

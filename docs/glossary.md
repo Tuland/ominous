@@ -35,7 +35,7 @@ thing has one name: when a label and a config key differ, the table says which g
 | **Playful character** | The playful mode's theme, or a strategy. |
 | **Strategy** | `shuffle` or `daily`: picks a different character for each card. |
 | **Next character** | The character the next card will show; with a strategy you can choose it (`omarchy-shell ominous pin`). |
-| **Pool** | The characters a strategy picks from (`omarchy-shell ominous exclude`, `omarchy-shell ominous include`). |
+| **Pool** | The characters a strategy picks from; in the panel, **Picked from**, with how many are in play (`omarchy-shell ominous exclude`, `omarchy-shell ominous include`). |
 | **Emoji** | The sign beside a character in the panel, from its theme; for a strategy, its group's: 🎲 for the random ones (`shuffle`, `daily`). |
 
 ## Settings
@@ -51,19 +51,24 @@ Each label of the bar panel, its key in `ominous.json`, and the command that set
 | Turns tense | `tenseSeconds` | `omarchy-shell ominous set "tenseSeconds 15"` (0 = never) |
 | Full tense intro | `fullTenseIntro` | `omarchy-shell ominous set "fullTenseIntro true"` |
 | Veil | `dim` | `omarchy-shell ominous set "dim 0.6"`, or `"dim theme"` for the theme's own |
-| Come back when it starts | `returnWhenStarted` | `omarchy-shell ominous set "returnWhenStarted true"` |
+| Back from another monitor at start | `returnWhenStarted` | `omarchy-shell ominous set "returnWhenStarted true"` |
 | Mode | `mode` | `omarchy-shell ominous mode "playful"` |
 | Playful character | `themes` | `omarchy-shell ominous theme "shuffle playful"` |
 
-`omarchy-shell ominous reset "<key>"` drops a value set from the panel.
+`omarchy-shell ominous reset "<key>"` drops a value set from the panel; `reset "all"` drops every
+one, with the saved mode and characters.
 
 ## Panel
 
 | Term | Meaning |
 |---|---|
 | **Bar icon** | The bomb in the Omarchy bar; a click opens the panel. |
-| **Panel** | The settings under the bar icon, in four sections: **Meetings**, **Character**, **Timing** and **Card**. |
-| **Set here** | A value saved from the panel; it hides the same key in `ominous.json` until **Reset**. |
+| **Panel** | The settings under the bar icon, in four sections: **Meetings**, **Character**, **Timing** and **Card**. The settings used most are always there; the rest are behind **More settings**. |
+| **More settings** | The part of the panel that opens with one click: the other settings, by section, and three buttons. Closed each time the panel opens. |
+| **Set here** | A value saved from the panel; it hides the same key in `ominous.json` until **Reset**, **Reset settings** or **Save to config file**. |
+| **Save to config file** | Moves the values set here, the mode chosen on the card and the characters into `ominous.json`, keeping the old file as `ominous.json.bak` (`omarchy-shell ominous save`). |
+| **Reset settings** | Brings every setting back to `ominous.json` or the default, the mode too; the pool stays (`omarchy-shell ominous reset "all"`). |
+| **Terminal commands** | Opens a terminal with the list of commands (`omarchy-shell ominous help`). |
 | **Open config** | Opens `ominous.json` in your editor. |
 
 ## Commands
@@ -88,3 +93,4 @@ Older words for the same things, no longer used in the docs or the panel:
 | scrim | Veil |
 | skip | Never (Turns tense, 0) |
 | lead time | Card appears (`leadSeconds`) |
+| Come back when it starts | Back from another monitor at start (`returnWhenStarted`) |

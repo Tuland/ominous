@@ -34,8 +34,9 @@ Press `Esc` to close the card, `M` to flip between the professional and the play
 
 ## Bar icon
 
-A bomb in the bar opens the panel: the next meeting's time, the settings, the character and its
-pool, **Test card** and **Open config**. See [Using Ominous](docs/usage.md#bar-panel).
+A bomb in the bar opens the panel: the next meeting's time, the settings used most, the
+character, and **More settings** for the rest, **Save to config file**, **Reset settings** and
+**Terminal commands**; then **Test card** and **Open config**. See [Using Ominous](docs/usage.md#bar-panel).
 
 A new install puts the icon on the bar. If you had Ominous before, add it with:
 
@@ -56,11 +57,12 @@ Turning Ominous off depends on how it was installed:
 omarchy plugin remove io.github.tuland.ominous
 ```
 
-Ominous never writes your configuration, but it leaves what you or it created outside the plugin
-folder. Delete these too if you are done with it:
+Ominous writes your configuration only when you save to it from the panel or with
+`omarchy-shell ominous save`, and it leaves what you or it created outside the plugin folder.
+Delete these too if you are done with it:
 
 ```bash
-rm -f  ~/.config/omarchy/ominous.json   # your config, if you wrote one
+rm -f  ~/.config/omarchy/ominous.json ~/.config/omarchy/ominous.json.bak   # your config and its backup, if any
 rm -rf ~/.config/omarchy/ominous        # your own themes (Ominous creates the folder, empty)
 rm -rf ~/.local/state/ominous           # the remembered mode, theme choice, panel settings and defaults (a reinstall then starts with the latest defaults)
 ```

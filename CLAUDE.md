@@ -16,8 +16,9 @@ never edit it): entry QML files at the top, one pure logic file, reusable pieces
   and `command()` / `statusObject()` for the bar panel, sharing the IPC handlers' functions. The
   mode lives in `~/.local/state/ominous/state.json` (written by the overlay and the service, each
   replacing it whole), the `theme` choice in `themes.json` and the panel's settings in
-  `overrides.json` beside it (both written only by the service); `ominous.json` is never written
-  (`config` only prints it).
+  `overrides.json` beside it (both written only by the service); `ominous.json` is written
+  only by `save` (the panel's "Save to config file"), with a backup beside it (`config` only
+  prints it).
 - `BarWidget.qml` — the bar icon (`md-bomb`) and its settings panel (`components/SettingsPanel.qml`):
   reaches the service through `shell.serviceFor`, else through the same IPC commands.
 - `Alert.qml` — the overlay: `open(payloadJson)` / `close()`, a `PanelWindow` on
