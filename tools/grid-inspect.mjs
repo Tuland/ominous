@@ -6,18 +6,25 @@
 //   tools/grid-inspect.mjs diff    <theme> <phase> <a> [--ref <rev>] [--bands A-B,...]
 //   tools/grid-inspect.mjs find    <theme> <letter-or-value>
 //   tools/grid-inspect.mjs palette <theme>
+//   tools/grid-inspect.mjs mirror  <theme> <phase> <frame> [--rows A-B]
+//   tools/grid-inspect.mjs photo   <png> --crop k,x0,y0 (--rows A-B | --band A-B) --cols A-B [--below N] [--theme T]
+// mirror finds a frame's symmetry axis from its silhouette and lists the mirrored cells that
+// differ; photo measures a reference image (8-bit RGB or RGBA PNG) under the 40-cell grid of the
+// drafts' pipeline, cut at --crop (k pixels a cell, the grid's corner at x0,y0).
 // <theme> is a shipped theme name (themes/<name>.json) or a path to a theme file ending in .json.
 // The theme goes through Logic.normalizeTheme, so the tool sees what the card sees. Rows, columns
 // and frames count from 0; a range A-B includes both ends. Before reading a shipped theme from
 // the working tree it runs `tools/draw-themes.py --check` (which writes nothing) and warns when
 // the theme files are out of date with tools/art/. It writes no file.
-// Exit status: 0 done, 1 the theme cannot be read or has no sprite, or git failed; 2 bad usage.
+// Exit status: 0 done, 1 the theme or the image cannot be read (or has no sprite), or git failed;
+// 2 bad usage.
 // Agents: .claude/skills/ominous-theme/inspect.md.
-import { readFileSync } from "node:fs"
+import { closeSync, constants, fstatSync, openSync, readFileSync, readSync } from "node:fs"
 import { execFileSync } from "node:child_process"
 import vm from "node:vm"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { resolve } from "node:path"
+import { inflateSync } from "node:zlib"
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url))
 const L = {}
@@ -30,9 +37,14 @@ const USAGE = `usage:
   tools/grid-inspect.mjs diff    <theme> <phase> <a> [--ref <rev>] [--bands A-B,...]
   tools/grid-inspect.mjs find    <theme> <letter-or-value>
   tools/grid-inspect.mjs palette <theme>
+  tools/grid-inspect.mjs mirror  <theme> <phase> <frame> [--rows A-B]
+  tools/grid-inspect.mjs photo   <png> --crop k,x0,y0 (--rows A-B | --band A-B) --cols A-B [--below N] [--theme T]
 <theme>: a shipped theme name, or a path to a theme file ending in .json.
 <phase>: relaxed, tense or angry. Numbers count from 0; A-B includes both ends.
-diff with one frame compares it with the same frame at HEAD, or at --ref <rev>.`
+diff with one frame compares it with the same frame at HEAD, or at --ref <rev>.
+photo: --crop is the pipeline's crop (k > 0 pixels a cell, x0 and y0 whole numbers); --band takes
+fractional rows (e.g. 18.25-19.2) and prints one line per column; --below N counts the pixels
+whose lightness is under N; --theme T adds the nearest palette letter.`
 
 /** An error with the exit status it ends the tool with: 1 for data, 2 for usage. */
 export class InspectError extends Error {
@@ -316,6 +328,345 @@ export function palette(theme) {
 }
 
 /**
+ * The lightness of a color, as the drafts' pipeline measures it (its `luma`), on 0-255.
+ *
+ * @param {number[]} rgb The red, green and blue channels.
+ * @returns {number}
+ */
+export function luma(rgb) {
+  return 0.3 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2]
+}
+
+/**
+ * The channels of an opaque #rrggbb palette value, or null for anything else (a role such as
+ * accent, transparent, a value with alpha).
+ *
+ * @param {string} value The palette value.
+ * @returns {?number[]}
+ */
+function rgbOf(value) {
+  const m = /^#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})$/.exec(String(value))
+  return m ? [1, 2, 3].map((i) => parseInt(m[i], 16)) : null
+}
+
+/**
+ * A cell's letter with its value and, for an opaque #rrggbb value, its lightness.
+ *
+ * @param {*} theme The theme the letter comes from.
+ * @param {string} letter The letter.
+ * @returns {string}
+ */
+function withLightness(theme, letter) {
+  const value = Object.prototype.hasOwnProperty.call(theme.palette, letter) ? theme.palette[letter] : null
+  const rgb = value === null ? null : rgbOf(value)
+  return `${safe(letter)} (${value === null ? "not in the palette" : safe(value)}${rgb ? ", L " + Math.round(luma(rgb)) : ""})`
+}
+
+/**
+ * Whether a letter draws a cell: in the palette with a value other than transparent.
+ *
+ * @param {*} theme The theme.
+ * @param {string} letter The letter.
+ * @returns {boolean}
+ */
+function filled(theme, letter) {
+  return Object.prototype.hasOwnProperty.call(theme.palette, letter) && theme.palette[letter] !== "transparent"
+}
+
+/**
+ * Names an axis from the sum s of a row's first and last filled columns.
+ *
+ * @param {number} s The sum.
+ * @returns {string}
+ */
+function axisName(s) {
+  return s % 2 === 0 ? `column ${s / 2} (odd width: c -> ${s}-c)` : `between columns ${(s - 1) / 2} and ${(s + 1) / 2} (even width: c -> ${s}-c)`
+}
+
+/**
+ * A frame's mirror symmetry: the axis found from the silhouette (the most common sum of each
+ * row's first and last filled columns), the rows whose silhouette has another centre, and per
+ * row the mirrored pairs (c, s-c) whose letters differ, with their lightness.
+ *
+ * @param {*} theme A theme from loadTheme.
+ * @param {string} phase The phase name.
+ * @param {string} frame The frame number.
+ * @param {?string} rows An optional row range A-B; by default every row.
+ * @returns {string}
+ */
+export function mirror(theme, phase, frame, rows = null) {
+  const frames = framesOf(theme, phase)
+  const f = whole(frame, "frame", frames.length - 1)
+  const [r0, r1] = rows === null ? [0, theme.rows - 1] : range(rows, "rows", theme.rows - 1)
+  const grid = frames[f]
+  /** @type {Array<?number>} */
+  const sums = []
+  /** @type {Map<number, number>} */
+  const tally = new Map()
+  for (let r = r0; r <= r1; r++) {
+    let a = -1, b = -1
+    for (let c = 0; c < theme.cols; c++) if (filled(theme, grid[r].charAt(c))) { if (a < 0) a = c; b = c }
+    sums[r] = a < 0 ? null : a + b
+    if (a >= 0) tally.set(a + b, (tally.get(a + b) || 0) + 1)
+  }
+  const title = `${phase} frame ${f} of ${frames.length}, ${theme.cols}x${theme.rows}, rows ${r0}-${r1}`
+  if (!tally.size) return `${title}\nno filled cell in these rows`
+  let s = -1, best = 0
+  // Ties go to the sum seen first, from the top row down.
+  for (const [k, n] of tally) if (n > best) { s = k; best = n }
+  const counted = [...tally.values()].reduce((t, n) => t + n, 0)
+  const out = [title, `axis: ${axisName(s)}, from ${best} of ${counted} rows with a cell`]
+  const other = []
+  for (let r = r0; r <= r1; r++) if (sums[r] !== null && sums[r] !== s) other.push(`${r} (axis ${/** @type {number} */ (sums[r]) / 2})`)
+  out.push("rows with another centre: " + (other.length ? other.join(", ") : "none"))
+  let total = 0
+  const lines = []
+  for (let r = r0; r <= r1; r++) {
+    for (let c = Math.max(0, s - (theme.cols - 1)); c < s - c; c++) {
+      const x = grid[r].charAt(c), y = grid[r].charAt(s - c)
+      if (x === y) continue
+      total++
+      lines.push(`${r},${c}: ${withLightness(theme, x)} | ${r},${s - c}: ${withLightness(theme, y)}`)
+    }
+  }
+  out.push(`${total} pair${total === 1 ? "" : "s"} differ`, ...lines)
+  return out.join("\n")
+}
+
+/** The largest image file photo reads, in bytes, and the largest side, in pixels. */
+export const PNG_MAX_BYTES = 64 << 20, PNG_MAX_SIDE = 8192
+
+/**
+ * Decodes a PNG: 8-bit RGB or RGBA, not interlaced, any of the five filters. Ancillary chunks
+ * are skipped; any other critical chunk, color type, bit depth or interlace is refused. The
+ * inflated data is capped at the exact size the header gives, so a crafted file cannot exhaust
+ * memory.
+ *
+ * @param {Buffer} data The file's bytes.
+ * @returns {{w: number, h: number, px: Uint8Array}} The size and the pixels, RGBA row by row.
+ * @throws {InspectError} Status 1, naming what is wrong.
+ */
+export function decodePng(data) {
+  const SIG = [137, 80, 78, 71, 13, 10, 26, 10]
+  if (data.length < 8 || SIG.some((b, i) => data[i] !== b)) throw new InspectError("not a PNG file", 1)
+  let pos = 8, w = 0, h = 0, bpp = 0, ended = false
+  const idat = []
+  while (!ended) {
+    if (pos + 12 > data.length) throw new InspectError("truncated PNG: no IEND chunk", 1)
+    const len = data.readUInt32BE(pos), type = data.toString("latin1", pos + 4, pos + 8)
+    if (len > data.length - pos - 12) throw new InspectError(`PNG chunk ${safe(type)} runs past the end of the file`, 1)
+    const body = data.subarray(pos + 8, pos + 8 + len)
+    if (!w && type !== "IHDR") throw new InspectError("PNG does not start with IHDR", 1)
+    if (type === "IHDR") {
+      if (w || len !== 13) throw new InspectError("bad PNG IHDR chunk", 1)
+      w = body.readUInt32BE(0); h = body.readUInt32BE(4)
+      const depth = body[8], color = body[9], interlace = body[12]
+      if (!w || !h || w > PNG_MAX_SIDE || h > PNG_MAX_SIDE) throw new InspectError(`PNG size ${w}x${h} refused: each side from 1 to ${PNG_MAX_SIDE}`, 1)
+      if (depth !== 8) throw new InspectError(`PNG bit depth ${depth} refused: only 8`, 1)
+      if (color !== 2 && color !== 6) throw new InspectError(`PNG color type ${color} refused: only RGB (2) or RGBA (6)`, 1)
+      if (body[10] !== 0 || body[11] !== 0) throw new InspectError("PNG compression or filter method refused: only 0", 1)
+      if (interlace !== 0) throw new InspectError("interlaced PNG refused", 1)
+      bpp = color === 6 ? 4 : 3
+    } else if (type === "IDAT") idat.push(body)
+    else if (type === "IEND") ended = true
+    else if (!(data[pos + 4] & 0x20)) throw new InspectError(`PNG critical chunk ${safe(type)} refused`, 1)
+    pos += 12 + len
+  }
+  const stride = w * bpp, size = h * (1 + stride)
+  let raw
+  try { raw = inflateSync(Buffer.concat(idat), { maxOutputLength: size }) } catch (e) { throw new InspectError("PNG image data cannot be inflated, or is larger than its size", 1) }
+  if (raw.length !== size) throw new InspectError("truncated PNG image data", 1)
+  const cur = new Uint8Array(stride), prev = new Uint8Array(stride), px = new Uint8Array(w * h * 4)
+  for (let y = 0; y < h; y++) {
+    const at = y * (1 + stride), filter = raw[at]
+    if (filter > 4) throw new InspectError(`PNG filter ${filter} refused`, 1)
+    for (let i = 0; i < stride; i++) {
+      const x = raw[at + 1 + i], a = i >= bpp ? cur[i - bpp] : 0, b = prev[i], c = i >= bpp ? prev[i - bpp] : 0
+      let v = x
+      if (filter === 1) v = x + a
+      else if (filter === 2) v = x + b
+      else if (filter === 3) v = x + ((a + b) >> 1)
+      else if (filter === 4) {
+        const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c)
+        v = x + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c)
+      }
+      cur[i] = v & 255
+    }
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4
+      px[o] = cur[x * bpp]; px[o + 1] = cur[x * bpp + 1]; px[o + 2] = cur[x * bpp + 2]; px[o + 3] = bpp === 4 ? cur[x * bpp + 3] : 255
+    }
+    prev.set(cur)
+  }
+  return { w, h, px }
+}
+
+/**
+ * Reads and decodes a PNG file, refusing one over the size limit before reading it.
+ *
+ * @param {string} file The path.
+ * @param {number} [maxBytes] The size limit, PNG_MAX_BYTES unless a test lowers it.
+ * @returns {{w: number, h: number, px: Uint8Array}}
+ * @throws {InspectError} Status 1 when it cannot be read or decoded.
+ */
+export function readPng(file, maxBytes = PNG_MAX_BYTES) {
+  let data
+  let fd = -1
+  try {
+    // Non-blocking, so opening a fifo returns at once and is refused below instead of waiting
+    // for a writer; reading a regular file is not affected.
+    fd = openSync(file, constants.O_RDONLY | constants.O_NONBLOCK)
+    // A regular file only: a device or a fifo has no size to check and may never end.
+    const st = fstatSync(fd)
+    if (!st.isFile()) throw new InspectError(`${safe(file)}: not a regular file`, 1)
+    if (st.size > maxBytes) throw new InspectError(`${safe(file)}: ${st.size} bytes, over the ${maxBytes} a PNG may have`, 1)
+    // Read at most one byte past the size checked, so a file that grows meanwhile is refused.
+    const buf = Buffer.alloc(st.size + 1)
+    let n = 0, got = 0
+    while (n < buf.length && (got = readSync(fd, buf, n, buf.length - n, null)) > 0) n += got
+    if (n > st.size) throw new InspectError(`${safe(file)}: grew while it was read`, 1)
+    data = buf.subarray(0, n)
+  } catch (e) {
+    if (e instanceof InspectError) throw e
+    throw new InspectError(`cannot read ${safe(file)}`, 1)
+  } finally {
+    if (fd >= 0) closeSync(fd)
+  }
+  try { return decodePng(data) } catch (e) {
+    if (e instanceof InspectError) throw new InspectError(`${safe(file)}: ${e.message}`, 1)
+    throw e
+  }
+}
+
+/**
+ * The palette letter nearest a color, by the pipeline's distance (2dR² + 4dG² + 3dB², codixel's
+ * P.nearest), among the theme's opaque #rrggbb values.
+ *
+ * @param {*} theme A theme from loadTheme.
+ * @param {number[]} rgb The color.
+ * @returns {string} The letter with its value, or "none" for a palette with no such value.
+ */
+function nearestLetter(theme, rgb) {
+  let best = null, bd = Infinity
+  for (const k of Object.keys(theme.palette)) {
+    const p = rgbOf(theme.palette[k])
+    if (!p) continue
+    const d = 2 * (rgb[0] - p[0]) ** 2 + 4 * (rgb[1] - p[1]) ** 2 + 3 * (rgb[2] - p[2]) ** 2
+    if (d < bd) { bd = d; best = k }
+  }
+  return best === null ? "none" : `${safe(best)} (${safe(theme.palette[best])})`
+}
+
+/**
+ * Reads --crop k,x0,y0.
+ *
+ * @param {string} text The argument.
+ * @returns {number[]} [k, x0, y0].
+ * @throws {InspectError} Status 2 for a malformed crop.
+ */
+export function cropOf(text) {
+  const m = /^(\d{1,6}(?:\.\d{1,9})?),(-?\d{1,6}),(-?\d{1,6})$/.exec(String(text))
+  if (!m || !(Number(m[1]) > 0)) throw new InspectError(`--crop must be k,x0,y0 (k > 0 pixels a cell, x0 and y0 whole numbers), not ${safe(text)}`, 2)
+  return [Number(m[1]), Number(m[2]), Number(m[3])]
+}
+
+/**
+ * Reads --band A-B: fractional rows of the 40-cell grid, A before B.
+ *
+ * @param {string} text The argument.
+ * @returns {number[]} [A, B].
+ * @throws {InspectError} Status 2 for a malformed band.
+ */
+function bandOf(text) {
+  const m = /^(\d{1,2}(?:\.\d{1,6})?)-(\d{1,2}(?:\.\d{1,6})?)$/.exec(String(text))
+  const a = m ? Number(m[1]) : NaN, b = m ? Number(m[2]) : NaN
+  if (!(a < b && b <= 40)) throw new InspectError(`--band must be rows A-B from 0 to 40 with A before B, such as 18.25-19.2, not ${safe(text)}`, 2)
+  return [a, b]
+}
+
+/**
+ * Measures one rectangle of the image: pixel count, skipped pixels, mean, minimum and 10th
+ * percentile lightness, and the optional below-count and nearest letters.
+ *
+ * @param {{w: number, h: number, px: Uint8Array}} img The image.
+ * @param {number} xa First pixel column.
+ * @param {number} xb Pixel column after the last.
+ * @param {number} ya First pixel row.
+ * @param {number} yb Pixel row after the last.
+ * @param {?number} below The threshold, or null.
+ * @param {*} theme A theme for the nearest letter, or null.
+ * @returns {string}
+ */
+function measureRect(img, xa, xb, ya, yb, below, theme) {
+  /** @type {number[][]} */
+  const px = []
+  // Only the part inside the image is walked; the rest is counted from its area, so a crop far
+  // outside the image costs nothing.
+  const x0 = Math.max(xa, 0), x1 = Math.min(xb, img.w), y0 = Math.max(ya, 0), y1 = Math.min(yb, img.h)
+  let skipped = Math.max(0, xb - xa) * Math.max(0, yb - ya) - Math.max(0, x1 - x0) * Math.max(0, y1 - y0)
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const o = (y * img.w + x) * 4
+      if (!img.px[o + 3]) { skipped++; continue }
+      px.push([img.px[o], img.px[o + 1], img.px[o + 2]])
+    }
+  }
+  const head = `${px.length} px` + (skipped ? ` (${skipped} skipped)` : "")
+  if (!px.length) return head
+  /**
+   * Each channel's mean, rounded.
+   *
+   * @param {number[][]} list The pixels.
+   * @returns {number[]}
+   */
+  const mean = (list) => [0, 1, 2].map((i) => Math.round(list.reduce((t, c) => t + c[i], 0) / list.length))
+  const ls = px.map(luma).sort((a, b) => a - b)
+  const parts = [head, `mean ${Math.round(ls.reduce((t, l) => t + l, 0) / ls.length)}`, `min ${Math.round(ls[0])}`,
+                 `p10 ${Math.round(ls[Math.ceil(0.1 * ls.length) - 1])}`]
+  const dark = below === null ? [] : px.filter((c) => luma(c) < below)
+  if (below !== null) parts.push(`below ${below}: ${dark.length}`)
+  if (theme) {
+    parts.push(`nearest ${nearestLetter(theme, mean(px))}`)
+    if (below !== null && dark.length) parts.push(`dark nearest ${nearestLetter(theme, mean(dark))}`)
+  }
+  return parts.join(", ")
+}
+
+/**
+ * A reference image under the 40-cell grid of the drafts' pipeline: cell (c, r) covers the pixels
+ * with x in [x0 + floor(c*k), x0 + floor((c+1)*k)) and y likewise, as pipe.js's cellPixels on its
+ * crop. One line per cell, or with a band one line per column over y in [y0 + floor(A*k),
+ * y0 + floor(B*k)). Pixels outside the image or with alpha 0 are skipped and counted.
+ *
+ * @param {{w: number, h: number, px: Uint8Array}} img The image, from decodePng.
+ * @param {{crop: string, rows?: ?string, band?: ?string, cols: string, below?: ?string, theme?: *}} opt
+ *     The options as given on the command line, and the theme from loadTheme or null.
+ * @returns {string}
+ * @throws {InspectError} Status 2 for bad options.
+ */
+export function photo(img, opt) {
+  if (opt.cols == null) throw new InspectError("photo needs --cols A-B", 2)
+  if ((opt.rows == null) === (opt.band == null)) throw new InspectError("photo needs either --rows A-B or --band A-B, not both", 2)
+  const [k, x0, y0] = cropOf(opt.crop)
+  const [c0, c1] = range(opt.cols, "cols", 39)
+  const below = opt.below == null ? null : whole(opt.below, "--below", 255)
+  const theme = opt.theme || null
+  const x = (/** @type {number} */ c) => x0 + Math.floor(c * k)
+  const out = [`image ${img.w}x${img.h}, crop k=${k} x0=${x0} y0=${y0}, lightness 0.3R + 0.59G + 0.11B`]
+  if (opt.band != null) {
+    const [a, b] = bandOf(opt.band)
+    out.push(`band rows ${a}-${b} (pixel rows ${y0 + Math.floor(a * k)}-${y0 + Math.floor(b * k) - 1})`)
+    for (let c = c0; c <= c1; c++) out.push(`col ${c}: ` + measureRect(img, x(c), x(c + 1), y0 + Math.floor(a * k), y0 + Math.floor(b * k), below, theme))
+    return out.join("\n")
+  }
+  const [r0, r1] = range(/** @type {string} */ (opt.rows), "rows", 39)
+  for (let r = r0; r <= r1; r++) {
+    for (let c = c0; c <= c1; c++) out.push(`${r},${c}: ` + measureRect(img, x(c), x(c + 1), y0 + Math.floor(r * k), y0 + Math.floor((r + 1) * k), below, theme))
+  }
+  return out.join("\n")
+}
+
+/**
  * Runs a command without a shell and returns its stdout.
  *
  * @param {string} cmd The program.
@@ -471,6 +822,20 @@ export function main(argv) {
     const { pos } = parseArgs(rest, [])
     need(pos, [1])
     return palette(readTheme(pos[0]).theme)
+  }
+  if (cmd === "mirror") {
+    const { pos, opt } = parseArgs(rest, ["rows"])
+    need(pos, [3])
+    return mirror(readTheme(pos[0]).theme, pos[1], pos[2], opt.rows ?? null)
+  }
+  if (cmd === "photo") {
+    const { pos, opt } = parseArgs(rest, ["crop", "rows", "band", "cols", "below", "theme"])
+    need(pos, [1])
+    if (opt.crop === undefined) throw new InspectError("photo needs --crop k,x0,y0", 2)
+    // Options first, so a usage error never waits on reading the image or the theme.
+    photo({ w: 0, h: 0, px: new Uint8Array(0) }, { ...opt, theme: null })
+    const theme = opt.theme === undefined ? null : readTheme(opt.theme).theme
+    return photo(readPng(pos[0]), { ...opt, theme: theme })
   }
   throw new InspectError(USAGE, 2)
 }

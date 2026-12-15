@@ -7,7 +7,8 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import assert from "node:assert/strict"
 import { after, describe, test } from "node:test"
-import { InspectError, diff, diffSince, find, loadTheme, palette, safe, show } from "../tools/grid-inspect.mjs"
+import { deflateSync, crc32 } from "node:zlib"
+import { InspectError, decodePng, diff, diffSince, find, loadTheme, mirror, palette, photo, readPng, safe, show } from "../tools/grid-inspect.mjs"
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url))
 const TOOL = ROOT + "tools/grid-inspect.mjs"
@@ -160,6 +161,201 @@ describe("grid-inspect: find and palette", () => {
   })
 })
 
+describe("grid-inspect: mirror", () => {
+  // Only what the relaxed eyes' redraw leaves alone: the axis and the wider bust rows.
+  test("the marine's relaxed frame: axis column 19, the bust rows 36-39 centred elsewhere", () => {
+    const lines = mirror(marine, "relaxed", "0").split("\n")
+    assert.match(lines[1], /^axis: column 19 \(odd width: c -> 38-c\)/)
+    assert.equal(lines[2], "rows with another centre: 36 (axis 19.5), 37 (axis 19.5), 38 (axis 19.5), 39 (axis 19.5)")
+  })
+
+  test("an odd width: the differing pairs with their lightness; a role or transparent has none", () => {
+    const t = loadTheme(tiny({ a: "#ff0000", b: "#000000", c: "accent", ".": "transparent" }, { relaxed: [["aaaaa", "abacc", "aab.a"]] }))
+    assert.equal(mirror(t, "relaxed", "0"), [
+      "relaxed frame 0 of 1, 5x3, rows 0-2",
+      "axis: column 2 (odd width: c -> 4-c), from 3 of 3 rows with a cell",
+      "rows with another centre: none",
+      "3 pairs differ",
+      "1,0: a (#ff0000, L 77) | 1,4: c (accent)",
+      "1,1: b (#000000, L 0) | 1,3: c (accent)",
+      "2,1: a (#ff0000, L 77) | 2,3: . (transparent)"].join("\n"))
+  })
+
+  test("an even width: the axis between two columns; another centre is listed, not hidden", () => {
+    const t = loadTheme(tiny({ a: "#ffffff", b: "#000000", ".": "transparent" }, { relaxed: [["abba", "abab", "ab.."]] }))
+    assert.equal(mirror(t, "relaxed", "0"), [
+      "relaxed frame 0 of 1, 4x3, rows 0-2",
+      "axis: between columns 1 and 2 (even width: c -> 3-c), from 2 of 3 rows with a cell",
+      "rows with another centre: 2 (axis 0.5)",
+      "4 pairs differ",
+      "1,0: a (#ffffff, L 255) | 1,3: b (#000000, L 0)",
+      "1,1: b (#000000, L 0) | 1,2: a (#ffffff, L 255)",
+      "2,0: a (#ffffff, L 255) | 2,3: . (transparent)",
+      "2,1: b (#000000, L 0) | 2,2: . (transparent)"].join("\n"))
+    assert.match(mirror(t, "relaxed", "0", "0-0"), /from 1 of 1 rows[\s\S]*0 pairs differ$/)
+  })
+
+  test("rows with no cell, and bad ranges", () => {
+    const t = loadTheme(tiny({ a: "#ffffff", ".": "transparent" }, { relaxed: [["a..", "..."]] }))
+    assert.match(mirror(t, "relaxed", "0", "1-1"), /no filled cell in these rows$/)
+    throwsWith(() => mirror(marine, "relaxed", "0", "18-17"), 2, /starts after it ends/)
+    throwsWith(() => mirror(marine, "relaxed", "0", "0-40"), 2, /from 0 to 39/)
+    throwsWith(() => mirror(marine, "relaxed", "1"), 2, /from 0 to 0, not 1/)
+  })
+})
+
+/**
+ * Builds a PNG in memory.
+ *
+ * @param {number} w Width.
+ * @param {number} h Height.
+ * @param {function(number, number): number[]} pixel The RGBA of each pixel.
+ * @param {{alpha?: boolean, filter?: number, split?: boolean, extra?: boolean, ihdr?: Object<number, number>}} [o]
+ *     RGBA or RGB, the filter of every row, image data in two IDAT chunks, an ancillary chunk
+ *     before it, and IHDR bytes to overwrite.
+ * @returns {Buffer}
+ */
+function makePng(w, h, pixel, o = {}) {
+  const bpp = o.alpha === false ? 3 : 4, stride = w * bpp, filter = o.filter ?? 0
+  const rows = []
+  let prev = Buffer.alloc(stride)
+  for (let y = 0; y < h; y++) {
+    const cur = Buffer.alloc(stride)
+    for (let x = 0; x < w; x++) pixel(x, y).slice(0, bpp).forEach((v, i) => { cur[x * bpp + i] = v })
+    const out = Buffer.alloc(stride + 1)
+    out[0] = filter
+    for (let i = 0; i < stride; i++) {
+      const a = i >= bpp ? cur[i - bpp] : 0, b = prev[i], c = i >= bpp ? prev[i - bpp] : 0
+      const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c)
+      const pred = [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][filter]
+      out[i + 1] = (cur[i] - pred) & 255
+    }
+    rows.push(out)
+    prev = cur
+  }
+  const chunk = (type, body) => {
+    const head = Buffer.alloc(8), tail = Buffer.alloc(4)
+    head.writeUInt32BE(body.length, 0)
+    head.write(type, 4, "latin1")
+    tail.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), body])), 0)
+    return Buffer.concat([head, body, tail])
+  }
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(w, 0)
+  ihdr.writeUInt32BE(h, 4)
+  ihdr[8] = 8
+  ihdr[9] = bpp === 4 ? 6 : 2
+  for (const [i, v] of Object.entries(o.ihdr || {})) ihdr[Number(i)] = v
+  const z = deflateSync(Buffer.concat(rows)), half = z.length >> 1
+  const idat = o.split ? [chunk("IDAT", z.subarray(0, half)), chunk("IDAT", z.subarray(half))] : [chunk("IDAT", z)]
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr),
+                        ...(o.extra ? [chunk("tEXt", Buffer.from("Comment\0x"))] : []), ...idat, chunk("IEND", Buffer.alloc(0))])
+}
+
+/**
+ * A grey with lightness v and full alpha.
+ *
+ * @param {number} v The grey level.
+ * @returns {number[]}
+ */
+const grey = (v) => [v, v, v, 255]
+
+describe("grid-inspect: photo", () => {
+  const noise = (x, y) => [(x * 37 + y * 11) & 255, (x * 5 + y * 71) & 255, (x * y * 13) & 255, (x * 29 + y) & 255]
+
+  test("decodes RGB and RGBA under each of the five filters, split IDAT, an ancillary chunk", () => {
+    for (const alpha of [true, false]) {
+      for (let filter = 0; filter <= 4; filter++) {
+        const img = decodePng(makePng(7, 5, noise, { alpha, filter, split: true, extra: true }))
+        assert.equal(img.w, 7)
+        assert.equal(img.h, 5)
+        for (let y = 0; y < 5; y++) for (let x = 0; x < 7; x++) {
+          const want = noise(x, y)
+          if (!alpha) want[3] = 255
+          assert.deepEqual([...img.px.subarray((y * 7 + x) * 4, (y * 7 + x) * 4 + 4)], want, `alpha ${alpha} filter ${filter} at ${x},${y}`)
+        }
+      }
+    }
+  })
+
+  // An 8x8 image cut at k=2: cell 0,0 (row, column) is three greys of 100 and one of 20; cell 0,1 has a
+  // transparent pixel; the rest is grey 200.
+  const img = decodePng(makePng(8, 8, (x, y) => x === 1 && y === 1 ? grey(20) : x < 2 && y < 2 ? grey(100) : x === 2 && y === 0 ? [0, 0, 0, 0] : grey(200)))
+  const pal = loadTheme(tiny({ a: "#646464", b: "#141414", c: "accent", ".": "transparent" }, { relaxed: [["ab"]] }))
+
+  test("cells: count, skipped, mean, minimum, percentile, below-count, nearest letters", () => {
+    assert.equal(photo(img, { crop: "2,0,0", rows: "0-0", cols: "0-1", below: "50", theme: pal }), [
+      "image 8x8, crop k=2 x0=0 y0=0, lightness 0.3R + 0.59G + 0.11B",
+      "0,0: 4 px, mean 80, min 20, p10 20, below 50: 1, nearest a (#646464), dark nearest b (#141414)",
+      "0,1: 3 px (1 skipped), mean 200, min 200, p10 200, below 50: 0, nearest a (#646464)"].join("\n"))
+    assert.equal(photo(img, { crop: "2,0,-2", rows: "0-0", cols: "0-0" }).split("\n")[1], "0,0: 0 px (4 skipped)")
+    // Half a cell outside the image, and a crop far outside it that is counted, not walked.
+    assert.equal(photo(img, { crop: "2,-1,0", rows: "0-0", cols: "0-0" }).split("\n")[1], "0,0: 2 px (2 skipped), mean 100, min 100, p10 100")
+    const far = Date.now()
+    assert.equal(photo(img, { crop: "999999,-999999,-999999", rows: "0-0", cols: "0-0" }).split("\n")[1], "0,0: 0 px (999998000001 skipped)")
+    assert.ok(Date.now() - far < 1000, "a crop outside the image is not walked")
+  })
+
+  test("the 10th percentile, and a fractional crop", () => {
+    const ramp = decodePng(makePng(5, 5, (x, y) => grey(y * 5 + x)))
+    assert.match(photo(ramp, { crop: "5,0,0", rows: "0-0", cols: "0-0" }), /0,0: 25 px, mean 12, min 0, p10 2$/)
+    // k=2.5: column 1 covers pixels 2-4 (floor 2.5 = 2 to floor 5 = 5), row 0 pixels 0-1.
+    assert.match(photo(ramp, { crop: "2.5,0,0", rows: "0-0", cols: "1-1" }), /0,1: 6 px, mean 6, min 2, p10 2$/)
+  })
+
+  test("a band: one line per column over fractional rows", () => {
+    assert.equal(photo(img, { crop: "2,0,0", band: "0.5-1.5", cols: "0-0" }), [
+      "image 8x8, crop k=2 x0=0 y0=0, lightness 0.3R + 0.59G + 0.11B",
+      "band rows 0.5-1.5 (pixel rows 1-2)",
+      "col 0: 4 px, mean 130, min 20, p10 20"].join("\n"))
+  })
+
+  test("bad options: status 2", () => {
+    for (const crop of ["0,0,0", "a,1,2", "2,1", "2,1.5,0", "-2,0,0"]) throwsWith(() => photo(img, { crop, rows: "0-0", cols: "0-0" }), 2, /--crop must be k,x0,y0/)
+    throwsWith(() => photo(img, { crop: "2,0,0", rows: "0-0", band: "0-1", cols: "0-0" }), 2, /either --rows A-B or --band A-B/)
+    throwsWith(() => photo(img, { crop: "2,0,0", cols: "0-0" }), 2, /either --rows A-B or --band A-B/)
+    throwsWith(() => photo(img, { crop: "2,0,0", rows: "0-0" }), 2, /needs --cols/)
+    throwsWith(() => photo(img, { crop: "2,0,0", band: "2-1", cols: "0-0" }), 2, /--band must be/)
+    throwsWith(() => photo(img, { crop: "2,0,0", rows: "0-0", cols: "0-0", below: "256" }), 2, /from 0 to 255/)
+  })
+
+  test("refused files: status 1", () => {
+    const good = makePng(2, 2, () => grey(9))
+    const bad = (data, re) => throwsWith(() => decodePng(data), 1, re)
+    bad(Buffer.from("GIF89a not a png"), /not a PNG file/)
+    bad(good.subarray(0, good.length - 12), /truncated PNG: no IEND/)
+    const long = Buffer.from(good)
+    long.writeUInt32BE(1 << 30, 8)
+    bad(long, /chunk IHDR runs past the end/)
+    const critical = Buffer.from(good)
+    const at = critical.indexOf("IEND", 0, "latin1")
+    critical.write("ABCD", at, "latin1")
+    bad(critical, /critical chunk ABCD refused/)
+    bad(makePng(2, 2, () => grey(9), { ihdr: { 12: 1 } }), /interlaced PNG refused/)
+    bad(makePng(2, 2, () => grey(9), { ihdr: { 8: 16 } }), /bit depth 16 refused/)
+    bad(makePng(2, 2, () => grey(9), { ihdr: { 9: 3 } }), /color type 3 refused/)
+    const wide = makePng(2, 2, () => grey(9))
+    wide.writeUInt32BE(8193, 16)
+    bad(wide, /size 8193x2 refused/)
+    // Image data that inflates past the size the header gives.
+    const big = makePng(4, 4, () => grey(9))
+    big.writeUInt32BE(2, 16)
+    big.writeUInt32BE(2, 20)
+    bad(big, /cannot be inflated, or is larger/)
+    const file = join(scratch, "small.png")
+    writeFileSync(file, good)
+    throwsWith(() => readPng(file, good.length - 1), 1, /bytes, over the/)
+    assert.equal(readPng(file).w, 2)
+    // Not a regular file: a directory (a device or a fifo is refused the same way, never read).
+    throwsWith(() => readPng(scratch), 1, /not a regular file/)
+    // A fifo with no writer: refused at once, the open does not wait for one.
+    const fifo = join(scratch, "fifo.png")
+    execFileSync("mkfifo", [fifo])
+    throwsWith(() => readPng(fifo), 1, /not a regular file/)
+    throwsWith(() => readPng(join(scratch, "no-such.png")), 1, /cannot read/)
+  })
+})
+
 describe("grid-inspect: untrusted text", () => {
   test("escape characters in a letter and in a value are printed escaped", () => {
     const t = loadTheme(tiny({ "\u001b": "\u001b[31m", a: "#000000" }, { relaxed: [["a\u001b"]] }))
@@ -204,6 +400,23 @@ describe("grid-inspect: the script", () => {
     }
   })
 
+  test("mirror and photo as commands", () => {
+    assert.equal(run(["mirror", "marine", "relaxed", "0", "--rows", "36-39"]).status, 0)
+    assert.equal(run(["mirror", "marine", "relaxed", "0", "--rows", "9-3"]).status, 2)
+    const file = join(scratch, "photo.png")
+    writeFileSync(file, makePng(8, 8, () => grey(50)))
+    const ok = run(["photo", file, "--crop", "2,0,0", "--rows", "0-1", "--cols", "0-1", "--below", "60", "--theme", "marine"])
+    assert.equal(ok.status, 0, ok.stderr)
+    assert.match(ok.stdout, /^image 8x8[\s\S]*1,1: 4 px, mean 50, min 50, p10 50, below 60: 4, nearest /)
+    assert.equal(run(["photo", file, "--crop", "2,0,0", "--rows", "0-1"]).status, 2)
+    assert.equal(run(["photo", file, "--rows", "0-1", "--cols", "0-1"]).status, 2)
+    const missing = run(["photo", join(scratch, "none.png"), "--crop", "2,0,0", "--rows", "0-1", "--cols", "0-1"])
+    assert.equal(missing.status, 1)
+    assert.match(missing.stderr, /cannot read/)
+    writeFileSync(join(scratch, "fake.png"), "not a png")
+    assert.equal(run(["photo", join(scratch, "fake.png"), "--crop", "2,0,0", "--rows", "0-1", "--cols", "0-1"]).status, 1)
+  })
+
   test("a refused revision: exit 2", () => {
     for (const rev of ["-p", "HEAD:Logic.js", "HEAD\u0007", ""]) {
       const r = run(["diff", "marine", "tense", "0", "--ref", rev])
@@ -240,7 +453,8 @@ describe("grid-inspect: the script", () => {
   test("git reads the tool's own repository, whatever GIT_DIR a hook exports", () => {
     const r = run(["diff", "marine", "relaxed", "0"], TOOL, scratch, { ...process.env, GIT_DIR: join(scratch, "no-such-repo"), GIT_WORK_TREE: scratch })
     assert.equal(r.status, 0, r.stderr)
-    assert.match(r.stdout, /^relaxed: frame 0 at HEAD -> now\n0 cells differ/)
+    // Any count: the working tree may hold a change to the frame.
+    assert.match(r.stdout, /^relaxed: frame 0 at HEAD -> now\n\d+ cells? differ/)
   })
 
   test("a path with #, ? or % is a file name, not part of a URL", () => {
@@ -296,15 +510,15 @@ describe("grid-inspect: the script", () => {
 describe("grid-inspect: read only", () => {
   test("its imports are only what reading needs", () => {
     const imports = [...readFileSync(TOOL, "utf8").matchAll(/^import (.+) from "([^"]+)"$/gm)].map((m) => m[2] + " " + m[1])
-    assert.deepEqual(imports.sort(), ["node:child_process { execFileSync }", "node:fs { readFileSync }", "node:path { resolve }",
-                                      "node:url { fileURLToPath, pathToFileURL }", "node:vm vm"])
+    assert.deepEqual(imports.sort(), ["node:child_process { execFileSync }", "node:fs { closeSync, constants, fstatSync, openSync, readFileSync, readSync }", "node:path { resolve }",
+                                      "node:url { fileURLToPath, pathToFileURL }", "node:vm vm", "node:zlib { inflateSync }"])
   })
 
   test("the checkout's git status does not change", () => {
     const status = () => execFileSync("git", ["status", "--porcelain"], { cwd: ROOT, encoding: "utf8" })
     const before = status()
     for (const args of [["show", "boss", "angry", "3"], ["diff", "boss", "angry", "1", "2"], ["diff", "shiba", "tense", "4"],
-                        ["find", "shiba", "transparent"], ["palette", "boss"]]) assert.equal(run(args).status, 0, args.join(" "))
+                        ["find", "shiba", "transparent"], ["palette", "boss"], ["mirror", "shiba", "tense", "0"]]) assert.equal(run(args).status, 0, args.join(" "))
     assert.equal(status(), before)
   })
 })

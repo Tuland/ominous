@@ -69,6 +69,8 @@ All notable changes to Ominous are listed here. The format follows
   standoff with darting eyes, a sweat drop and one close-up on his stare; angry ignites (his eyes
   catch fire, flames and sparks rise around him) and then alternates a burst of maniacal laughter
   with a longer furious yell.
+- The `marine`'s relaxed eyes are redrawn: both the same size, mirrored on his face, with
+  lighter brows above them.
 - The `shiba` is redrawn: a 40x40 bust of a red shiba. Tense has darting eyes, a sweat drop and
   one close-up; angry starts as night falls and its eyes light up, then it barks and snarls in a
   lightning storm, each strike lighting it. The storm never flashes more than twice a second.

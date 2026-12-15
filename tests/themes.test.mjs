@@ -537,7 +537,7 @@ describe("shipped themes", () => {
   // shipped one, and a palette of fixed hex colors only (no theme role)
   test("marine character sheet: the rebased marine's values", () => {
     const c = JSON.parse(readFileSync(new URL("../tools/art/marine/character.json", import.meta.url), "utf8"))
-    const want = { version: "2.0.0", status: "redrawn", "ref.source": "ai-sheet-11, ai-sheet-12", "palette.size": 42, "tense.sweat": "drop", "angry.shake": "on-loop" }
+    const want = { version: "2.1.0", status: "redrawn", "ref.source": "ai-sheet-11, ai-sheet-12", "palette.size": 42, "tense.sweat": "drop", "angry.shake": "on-loop" }
     for (const [k, v] of Object.entries(want)) assert.equal(c[k], v, `marine/character.json ${k}`)
     assert.deepEqual(c.codixel["tense.sweat"], ["hand-drawn"], "marine/character.json codixel tense.sweat")
     assert.deepEqual(c["colors.roles"], [], "marine/character.json colors.roles")

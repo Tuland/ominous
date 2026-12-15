@@ -2,10 +2,11 @@
 
 `tools/grid-inspect.mjs` answers the questions a review or a drawing session asks about a
 character's frames: what a region looks like, what changed between two frames or since a commit,
-where a color sits, and what the palette holds. Reach for it before writing a script of your own.
+where a color sits, what the palette holds, and whether a frame is symmetric; and how a reference
+photo measures under the cell grid. Reach for it before writing a script of your own.
 
-It is **read only**: it reads the theme file, may run `git show` and `tools/draw-themes.py
---check`, and writes nothing, so it is allowed in a read-only review. When it cannot answer your
+It is **read only**: it reads the theme file (and, for `photo`, a PNG), may run `git show` and
+`tools/draw-themes.py --check`, and writes nothing, so it is allowed in a read-only review. When it cannot answer your
 question, a script of your own is still fine: say which question the tool could not answer, so
 the tool can grow.
 
@@ -27,8 +28,8 @@ and goes on with the frames on disk. Run `tools/draw-themes.py` to redraw them (
 theme files: in a read-only review, report it instead).
 
 Rows, columns and frames count from 0, as in the grid files; a range `A-B` includes both ends.
-Exit status: 0 done, 1 the theme cannot be read, has no sprite, or git failed, 2 bad usage (the
-message names the valid range).
+Exit status: 0 done, 1 the theme or the image cannot be read, has no sprite, or git failed, 2 bad
+usage (the message names the valid range).
 
 ## Commands
 
@@ -101,8 +102,53 @@ unused letters: none
 letters not in the palette: none
 ```
 
+**`mirror <theme> <phase> <frame> [--rows A-B]`**: is the frame symmetric, and on which axis?
+The axis comes from the silhouette: the most common sum of each row's first and last filled
+cells, a column for an odd width (mirror c -> 38-c on the marine) or between two columns for an
+even one. Rows whose silhouette is centred elsewhere are listed, not hidden; then each mirrored
+pair that differs, with both letters, their values and their lightness (`L`, 0.3R + 0.59G + 0.11B
+as the drafts' pipeline measures it; a role such as `accent` or `transparent` has none). Never
+mirror by hand on a guessed axis: sheets 073-075 used 19.5 on a sprite centred on 19.
+
+```
+$ tools/grid-inspect.mjs mirror marine relaxed 0 --rows 17-18
+relaxed frame 0 of 1, 40x40, rows 17-18
+axis: column 19 (odd width: c -> 38-c), from 2 of 2 rows with a cell
+rows with another centre: none
+4 pairs differ
+17,18: $ (#a56e5c, L 125) | 17,20: ) (#91604e, L 109)
+18,12: * (#7d5040, L 92) | 18,26: ) (#91604e, L 109)
+...
+```
+
+**`photo <png> --crop k,x0,y0 (--rows A-B | --band A-B) --cols A-B [--below N] [--theme T]`**:
+a reference image under the 40-cell grid of the drafts' pipeline (`pipe.js`, `load()` and
+`cellPixels()`): `k` pixels a cell, the grid's top-left corner at pixel `x0,y0` (`y0` may be
+negative). The crop lives in the drafts; the marine's relaxed photo
+(`drafts/marine/work11/src/relaxed.png`) is `--crop 23.5278,53,-71`. Per cell: pixel count
+(pixels outside the image or transparent are skipped and counted), mean, minimum and 10th
+percentile lightness; `--below N` counts the pixels darker than N; `--theme T` adds the palette
+letter nearest the mean color, and with `--below` the one nearest the dark pixels' mean
+(codixel's distance, opaque `#rrggbb` values only). `--band A-B` takes fractional rows, such as
+an eye opening without its lid, and prints one line per column. Use it to check where a feature's
+darkness really sits before redrawing cells, column by column against the frame.
+
+```
+$ tools/grid-inspect.mjs photo drafts/marine/work11/src/relaxed.png --crop 23.5278,53,-71 --band 18.4-19.1 --cols 14-17
+image 1024x1024, crop k=23.5278 x0=53 y0=-71, lightness 0.3R + 0.59G + 0.11B
+band rows 18.4-19.1 (pixel rows 361-377)
+col 14: 391 px, mean 56, min 4, p10 11
+col 15: 408 px, mean 34, min 5, p10 10
+col 16: 391 px, mean 47, min 8, p10 18
+col 17: 408 px, mean 45, min 16, p10 25
+```
+
+It reads only regular files holding 8-bit RGB or RGBA PNGs, not interlaced (convert others first), at most 64 MiB and
+8192 pixels a side; anything else is refused with status 1.
+
 ## Untrusted themes
 
 A user theme's letters and palette values can be anything. Every character outside printable
 ASCII is printed as `\uXXXX`, so a theme cannot send terminal control sequences; a theme the card
-would drop is "no sprite", never shown as if it were valid.
+would drop is "no sprite", never shown as if it were valid. The same holds for an image's path
+and chunk names; its decoded data is capped at the size its header gives.

@@ -170,6 +170,43 @@ Parts: [References](#references) · [Eyes](#eyes) · [Eye darts](#eye-darts) ·
   move eyes or mouth with a second reference ([DART-01](#eye-darts)).
 - Where: marine 005-006.
 
+**EYE-09 The eye's dark mass slides toward the nose**
+- Seen: in a still face one eye reads smaller and closer to the nose than the other; the eyes
+  read as dark slants rather than eyes.
+- Check: `tools/grid-inspect.mjs mirror <theme> <phase> <frame> --rows <eye rows>` for the axis
+  the tool finds and the pairs that differ (the axis is half the sum it prints: the marine's
+  column 19 mirrors c -> 38-c, an axis between 19 and 20 c -> 39-c; never guess the axis). Then `tools/grid-inspect.mjs photo <reference> --crop k,x0,y0 --band
+  <eye opening> --cols <eye columns>`, column by column against the frame: the photo's darkest
+  columns must be the frame's darkest cells, and the outer columns must not turn to skin.
+- Cause: each cell on the eye row averages the iris with the light lid and the inner corner's
+  shadow, so the darkness drifts to the nose side and the outer iris cells snap to skin
+  (marine: photo 81 57 46 47 | 53 43 51 84 on columns 14-17 | 21-24; frame skin `)` on 14 and 24).
+- Fixes: A `or` kept: set the eye cells by hand on the approved frame (a draft script checks the
+  shipped cells first), 4 cells per eye, mirrored on the axis the tool found, light ends and a
+  2-cell dark iris centre. B `or` dropped: mirror one eye onto the other (copied the averaged,
+  nose-ward shape; moved apart they looked unnatural; sheets 073-075 also mirrored on 19.5 instead
+  of 19). C `or` dropped: sample the eye row from the eye opening's dark pixels only (4-cell dark
+  bars, "TV censorship", and a pipeline change moves other approved cells).
+- Where: marine 073-082 (W kept; B-J, K dropped).
+
+**EYE-10 Brows and eyes merge into one dark bar**
+- Seen: once the eyes are drawn full width, the brow row above reads as part of them.
+- Check: `photo --rows <brow row>-<eye row>` mean lightness of the brow cells against the eye
+  cells; at 5 px a cell, brows nearly as dark as the eyes merge (marine: darkest brow cells 59, 59 |
+  57, 66 against eye cells 46, 47 | 53, 43).
+- Fixes: A kept: brows one tone lighter than the photo and mirrored on the axis, so brows and
+  eyes read as two things (a trade-off: the marine keeps the photo's shading everywhere else).
+- Where: marine 081-082.
+
+**EYE-11 A single pupil in an even-width eye looks outward**
+- Seen: a 1-cell pupil in a 4-cell eye sits on one of the two centre cells; on the outer one the
+  eyes look away from each other.
+- Check: an eye with an even number of cells has no centre cell; look at both eyes together at
+  card size.
+- Fixes: A kept: no pupil cell, a 2-cell iris centre one tone darker than the ends. B dropped: a
+  1-cell pupil on the outer centre cell (sheet 082, O). C dropped: a 2-cell darkest-tone pupil (R).
+- Where: marine 082.
+
 ## Eye darts
 
 **DART-01 Mirroring cells does nothing or glitches**
