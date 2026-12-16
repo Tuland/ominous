@@ -362,6 +362,18 @@ Parts: [References](#references) · [Eyes](#eyes) · [Eye darts](#eye-darts) ·
   (flattens it).
 - Where: shiba 008, 009, 011.
 
+**SKIN-05 Olive cells on the jaw edge**
+- Seen: grey-green cells on the jaw edge of a skin face, beside the mouth (marine close-up, both
+  sides; the yell face, one cell each side).
+- Check: cells with hue 35-120 and saturation 0.05-0.45 with at least 2 of 4 neighbours skin
+  (`work11/sheet085.js`), shown as before/after crops, no marks on the art.
+- Cause: the photo's dull pinkish brown there snaps to the helmet's olive greys.
+- Fixes: A `or` kept: the cells set by a draft script to the nearest tone of the eye box's `noOlive`
+  filter (saturation >= 0.12, hue outside 35-120), checked against the shipped letters first
+  (`work11/jaw-olive.js`). B `or` dropped: a wider `noOlive` box in `pipe.js` (it moves the bust,
+  relaxed and laugh too).
+- Where: marine 083, 085, 086.
+
 ## Helmet, hair, fur
 
 **HAIR-01 The cue's color is wrong**

@@ -98,6 +98,8 @@ All notable changes to Ominous are listed here. The format follows
 - No more `TypeError` in the shell log when a plugin reload (`omarchy-shell shell
   reloadPlugins`, which marketplace updates run on Omarchy 4.6) catches Ominous reading a file.
 - The professional/playful switch is easier to see at rest on light themes.
+- The `marine`'s jaw no longer shows grey-green cells beside the mouth in the tense close-up
+  and the angry yell.
 
 ## [0.3.5] - 2026-12-03
 
