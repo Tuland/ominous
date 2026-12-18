@@ -69,6 +69,42 @@ describe("docs", () => {
   })
 })
 
+describe("pictures", () => {
+  // Markdown pictures ![alt](path): every one exists, and every file in docs/images/ is shown.
+  const pictures = (md) => [...md.matchAll(/!\[[^\]]*\]\(([^)\s]+)\)/g)].map((m) => m[1])
+  const pages = [["README.md", ""], ...docs.map((f) => ["docs/" + f, "docs/"])]
+  const shown = pages.flatMap(([page, base]) => pictures(read(page)).map((p) => [page, (base + p).replace(/^docs\/\.\.\//, "")]))
+  const files = readdirSync(new URL("../docs/images/", import.meta.url)).map((f) => "docs/images/" + f)
+  const characters = readdirSync(new URL("../tools/art/", import.meta.url), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)
+
+  test("every picture a page shows exists", () => {
+    for (const [page, p] of shown) assert.ok(exists(p), page + " shows a missing " + p)
+  })
+
+  test("every picture in docs/images/ is shown by a page", () => {
+    const used = new Set(shown.map(([, p]) => p))
+    for (const f of files) assert.ok(used.has(f), f + " is shown by no page")
+  })
+
+  test("themes.md shows every shipped character's filmstrip and animation", () => {
+    const md = read("docs/themes.md")
+    assert.ok(characters.length >= 3, "found the characters")
+    for (const c of characters) {
+      assert.ok(md.includes("(images/" + c + "-film.png)"), "themes.md shows " + c + "-film.png")
+      assert.ok(md.includes("(images/" + c + "-angry.gif)"), "themes.md shows " + c + "-angry.gif")
+    }
+  })
+
+  test("the README lists at most five characters, and links themes.md for the rest", () => {
+    const readme = read("README.md")
+    const listed = [...readme.matchAll(/\(docs\/images\/([\w-]+)-faces\.png\)/g)].map((m) => m[1])
+    assert.ok(listed.length >= 1 && listed.length <= 5, "the README lists " + listed.length + " characters")
+    for (const c of listed) assert.ok(characters.includes(c), "the README lists " + c + ", which is not shipped")
+    if (characters.length > 5) assert.ok(readme.includes("](docs/themes.md)"), "the README links docs/themes.md for the rest")
+    else for (const c of characters) assert.ok(listed.includes(c), "the README lists " + c)
+  })
+})
+
 describe("generated config files", () => {
   // docs/ominous.example.jsonc and docs/ominous.schema.json come from the declaration in
   // Logic.js (tools/make-config-docs.mjs); this keeps them from falling behind it.

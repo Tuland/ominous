@@ -15,6 +15,12 @@
           }
         ]
       }
+    ],
+    "film": [
+      {
+        "frame": 0,
+        "caption": "calm"
+      }
     ]
   },
   "tense": {
@@ -99,6 +105,24 @@
           }
         ]
       }
+    ],
+    "film": [
+      {
+        "frame": 0,
+        "caption": "worried"
+      },
+      {
+        "frame": 3,
+        "caption": "close-up"
+      },
+      {
+        "frame": 5,
+        "caption": "glance"
+      },
+      {
+        "frame": 8,
+        "caption": "cut back"
+      }
     ]
   },
   "angry": {
@@ -164,6 +188,32 @@
             "same": []
           }
         ]
+      }
+    ],
+    "film": [
+      {
+        "frame": 0,
+        "caption": "embers"
+      },
+      {
+        "frame": 6,
+        "caption": "ignite"
+      },
+      {
+        "frame": 9,
+        "caption": "blaze"
+      },
+      {
+        "frame": 10,
+        "caption": "laugh"
+      },
+      {
+        "frame": 12,
+        "caption": "head bob"
+      },
+      {
+        "frame": 24,
+        "caption": "flicker"
       }
     ]
   }

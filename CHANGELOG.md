@@ -32,7 +32,7 @@ All notable changes to Ominous are listed here. The format follows
   with **Save to config file**, **Reset settings** and **Terminal commands**; then **Test card**
   and **Open config**. Each setting and button explains itself in a tooltip; a tall panel scrolls. A new
   install puts it on the bar; an install that had Ominous before adds it with
-  `omarchy bar put io.github.tuland.ominous`. See [bar panel](docs/usage.md#bar-panel).
+  `omarchy bar put io.github.tuland.ominous`. See [bar panel](docs/panel.md).
 - Turning Ominous off: on a fresh install, dragging the icon off the bar or one
   `omarchy plugin disable io.github.tuland.ominous` stops the alerts too. An install that had
   Ominous before keeps its older plugin record, so the drag or a first `disable` removes only
@@ -52,6 +52,13 @@ All notable changes to Ominous are listed here. The format follows
   hosts or settings. It ends by itself after at most 60 seconds, at `demo 0` or at a click
   outside the panel; meanwhile the commands that change something are refused. `status` shows
   `demoSeconds` and the panel's place. See [commands](docs/usage.md#commands).
+- The README shows the card in both modes, the characters calm and angry, and the bar panel.
+  The panel has its own page, [Bar panel](docs/panel.md), with a picture of each of its looks;
+  [Themes](docs/themes.md) shows each character's phases frame by frame and its angry animation.
+- Diagrams of the character's phases against the meeting, the card's states and keys, and where
+  settings live ([Using Ominous](docs/usage.md), [Configuration](docs/configuration.md)).
+- For screenshots, a summon payload may carry `still`: the card draws at a fixed time and holds
+  one sprite frame, while input keeps the real clock. Only the screenshot tools send it.
 - Calendars and join hosts from the panel: choose the calendars that alert from OmaCal's list,
   and tick meeting services or add hosts in a menu.
 - `joinServicesRemove`, `joinHostsAdd` and `joinHostsRemove` change the default join hosts
@@ -91,6 +98,8 @@ All notable changes to Ominous are listed here. The format follows
 - The sprite is centred on the card's text, from the title to the caption, and the card grows
   taller when the sprite needs it.
 - The caption is drawn in the card's text color, no longer in the phase color.
+- The marketplace picture (`preview.png`) shows the marine's calm and angry cards and the other
+  characters' faces, in place of a grid of four cards.
 
 ### Fixed
 - A user theme with an empty frame list in one phase lost its whole sprite on the card; now only

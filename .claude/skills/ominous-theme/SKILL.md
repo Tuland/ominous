@@ -127,6 +127,8 @@ it waits for a redraw); 1.0.0 is the first redraw that meets the standards, a mi
 change to an approved look, a major one a new redraw. `codixel` maps each part (pixelation,
 palette, sweat drop, gaze, close-up, aura, eyes, particles, sign, strikes, light) to the codixel tools
 that built it, or `none`: before a new part, look at which skill section the others needed.
+`angry.showcase` is the angry frame that stands for the character in still pictures (the README
+row, the docs, the marketplace picture): the most telling frame of the loop, chosen with the user.
 
 ## Storyboard
 
@@ -139,6 +141,12 @@ standards with their numbers are in `tools/art/storyboard.schema.json`; `tests/t
 checks every storyboard against its theme file (no gap, no overlap, every identical frame
 declared) and the standards on the shipped characters. A character whose frames change updates
 its storyboard in the same change.
+
+Each phase also holds `film`: the frames of the character's filmstrip
+(`docs/images/<theme>-film.png`), each with a caption of one or two lowercase words. The counts
+are the same for every shipped character (`filmCounts` in the schema: relaxed 1; tense 3 before
+`loopFrom` and 1 from it; angry 3 and 3), so the strips compare column by column; pick frames
+that read as different when still, and show the strip to the user before keeping it.
 
 ## Pixel pitfalls already met
 
@@ -208,7 +216,9 @@ standards above bind.
    (read only): see [inspect.md](inspect.md).
 2. **Look at it rendered**, one phase at a time:
    `tools/shoot-card.sh <theme> playful <relaxed|tense|angry> <scratchpad>/<theme>-<phase>.png`
-   and read the image. To see the animation, take a few shots 0.25 s apart. `shoot-card.sh`
+   and read the image. Every shot is a still card: `OMINOUS_SHOOT_FRAME=<n>` picks the frame,
+   so the same arguments give the same picture; to see the animation, shoot the frames you need,
+   or render the whole phase with `tools/render-frames.py` (no shell needed). `shoot-card.sh`
    summons a synthetic meeting on an opaque veil, so the picture never contains the user's
    desktop. Do not take raw screenshots of the screen instead.
 3. **Light and dark themes:** `tests/theme-check.sh <scratchpad>/themes` shows every character
@@ -220,8 +230,19 @@ standards above bind.
    - a row in the table of `docs/themes.md`;
    - the "Built-in themes" requirement in `openspec/specs/alert-themes/spec.md`, through an
      OpenSpec change;
+   - `angry.showcase` in its `character.json` and a `film` in every phase of its
+     `storyboard.json` (see Character sheet and Storyboard), chosen with the user;
+   - its pictures: `tools/make-doc-images.sh art` writes `docs/images/<theme>-faces.png`,
+     `-film.png` and `-angry.gif` (any Omarchy theme, no shell needed); show them to the user,
+     and add the film and the animation to `docs/themes.md`;
+   - a row in the README's "Characters" while it lists fewer than five; with five there, the
+     character is only in `docs/themes.md` (`tests/docs.test.mjs` checks both);
    - a place in `tools/make-preview.sh` if it should appear in `preview.png`. The marketplace
-     picture is regenerated only with that script, and looked at before committing.
+     picture is regenerated only with that script, under the Omarchy theme `ethereal`, and
+     looked at before committing.
+   A redrawn character whose frames change regenerates its pictures with
+   `tools/make-doc-images.sh art` (and `tools/make-preview.sh` when it is in the picture), and
+   checks that its showcase and film frames still show what their captions say.
 5. **Check:** `tests/run.sh --unit` (unit tests, and themes against `tools/draw-themes.py`).
    After a QML change, use `tests/run.sh --restart` instead.
 

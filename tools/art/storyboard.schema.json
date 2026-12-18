@@ -1,7 +1,7 @@
 {
   "_about": "The storyboard: how a playful character's animation unfolds, phase by phase, so a reader who cannot watch it can reason about its timing. A storyboard file (tools/art/<theme>/storyboard.json) follows the format below; tests/themes.test.mjs checks the format on every storyboard against its theme file, and the standards on the shipped characters. Seconds are never written: they follow from the frames and the theme's frameMs. Home-made, like characters.schema.json: no JSON Schema validator in the toolchain.",
   "format": {
-    "file": "An object with one key per phase (relaxed, tense, angry); each phase holds `scenes`, a list.",
+    "file": "An object with one key per phase (relaxed, tense, angry); each phase holds `scenes`, a list, and `film`, the frames its filmstrip shows.",
     "phases": [
       "relaxed",
       "tense",
@@ -44,8 +44,19 @@
       "The beats of a scene cover every frame of the scene once, in order.",
       "An intro scene ends before the phase's loopFrom, a loop scene starts at or after it; a phase with loopFrom 0 has loop scenes only, and relaxed has relaxed.still only.",
       "`same` is exact: it lists every other frame of the phase identical to the beat's first frame, and no other. Every set of identical frames has a beat that starts on one of them, so no identity goes undeclared.",
-      "A scene id appears once per storyboard."
-    ]
+      "A scene id appears once per storyboard.",
+      "Every phase has a `film` that follows the film format."
+    ],
+    "film": {
+      "description": "The frames a still picture of the phase shows (docs/images/<theme>-film.png, tools/make-doc-images.sh): a list of {frame, caption}.",
+      "frame": "A frame number of the phase, counted from 0.",
+      "caption": "^[a-z]+(-[a-z]+)*( [a-z]+(-[a-z]+)*)?$",
+      "captionNote": "One or two lowercase words (a hyphen joins a word), at most 12 characters: what the tile shows.",
+      "maxCaption": 12,
+      "rules": [
+        "Frames ascending, within the phase, no frame twice."
+      ]
+    }
   },
   "standards": {
     "relaxed.frames": {
@@ -166,5 +177,20 @@
     "max",
     "oneOf",
     "shots"
-  ]
+  ],
+  "filmCounts": {
+    "description": "On the shipped characters, the same counts for every character so the strips compare column by column: per phase, the tiles before loopFrom (intro) and from it (loop). A phase with loopFrom 0 counts its tiles as loop.",
+    "relaxed": {
+      "intro": 0,
+      "loop": 1
+    },
+    "tense": {
+      "intro": 3,
+      "loop": 1
+    },
+    "angry": {
+      "intro": 3,
+      "loop": 3
+    }
+  }
 }

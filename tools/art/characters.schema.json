@@ -175,6 +175,10 @@
     "type": "timing",
     "description": "Frames, interval and loop start of angry (checked against the theme file)"
   },
+  "angry.showcase": {
+    "type": "number",
+    "description": "The angry frame that stands for the character in still pictures (README, docs, marketplace picture); below angry's frame count. Relaxed always shows its one frame"
+  },
   "angry.flashes": {
     "type": "number",
     "description": "Worst flashes in one second on a light or dark card, at most 2 (checked by the flash test)"

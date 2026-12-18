@@ -11,8 +11,11 @@ import "../Logic.js" as Logic
  * Tense starts at its first frame only when its intro fits the time it has, else at `loopFrom`
  * (Logic.tenseStartFrame): every restart goes through firstFrame().
  *
+ * A pinned frame (a still card, for screenshots) holds one frame in every phase: no frame
+ * timer, no jolt, and firstFrame() returns the pin (Logic.stillFrame).
+ *
  * In: `theme` (normalized), `phase`, `startMs` and `tenseThresholdMs` (the card's), `running`
- * (the card is open), `cell` (pixel size).
+ * (the card is open), `cell` (pixel size), `pinnedFrame` (-1 for none).
  * Out: `hasArt`, for the card to make room; reset() and maybeShake() for the card to call.
  */
 Item {
@@ -26,6 +29,10 @@ Item {
   property real restartMs: 0
   property bool running: false
   property int cell: 6
+  // The frame a still card holds in every phase, or -1 to animate. A real, not an int: a frame
+  // number past 2^31 must stay a pin (Logic.stillFrame shows the first frame), not wrap negative.
+  property real pinnedFrame: -1
+  readonly property bool pinned: sprite.pinnedFrame >= 0
 
   readonly property var spec: sprite.theme.phases[sprite.phase]
   readonly property bool hasArt: sprite.theme.cols > 0 && sprite.spec.frames.length > 0
@@ -50,9 +57,14 @@ Item {
     }
     sprite.previousTheme = sprite.theme
   }
+  onPinnedFrameChanged: { shake.stop(); sprite.shakeX = 0; sprite.frameIndex = sprite.firstFrame() }
 
-  /** The frame the phase starts on: in tense, the loop when the intro does not fit (Logic.tenseStartFrame). */
+  /**
+   * The frame the phase starts on: the pinned one on a still card (Logic.stillFrame), else in
+   * tense the loop when the intro does not fit (Logic.tenseStartFrame).
+   */
   function firstFrame(): int {
+    if (sprite.pinned) return Logic.stillFrame(sprite.pinnedFrame, sprite.spec.frames.length)
     if (sprite.phase !== "tense") return 0
     return Logic.tenseStartFrame(sprite.spec, Logic.tenseWindowMs(sprite.startMs, sprite.tenseThresholdMs, sprite.restartMs))
   }
@@ -74,14 +86,14 @@ Item {
 
   /** Jolts once on showing the phase, if the card is open and the phase asks for it (Logic.joltOnEnter). */
   function maybeShake(): void {
-    if (sprite.running && sprite.hasArt && Logic.joltOnEnter(sprite.phase, sprite.spec)) shake.restart()
+    if (!sprite.pinned && sprite.running && sprite.hasArt && Logic.joltOnEnter(sprite.phase, sprite.spec)) shake.restart()
   }
 
   /** Moves to the next frame, jolting when an intro hands over to its loop (Logic.joltOnStep). */
   function step(): void {
     var from = sprite.frameIndex
     sprite.frameIndex = Logic.nextFrame(from, sprite.spec.frames.length, sprite.spec.loopFrom)
-    if (Logic.joltOnStep(sprite.phase, sprite.spec, from, sprite.frameIndex)) shake.restart()
+    if (!sprite.pinned && Logic.joltOnStep(sprite.phase, sprite.spec, from, sprite.frameIndex)) shake.restart()
   }
 
   // One sideways jolt: four 40 ms steps of one cell.
@@ -96,7 +108,7 @@ Item {
   Timer {
     id: frameTimer
     interval: sprite.spec.frameMs
-    running: sprite.running && sprite.hasArt && sprite.spec.frames.length > 1
+    running: sprite.running && !sprite.pinned && sprite.hasArt && sprite.spec.frames.length > 1
     repeat: true
     onTriggered: sprite.step()
   }

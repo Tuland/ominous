@@ -365,6 +365,56 @@ describe("the card's input guard", () => {
   })
 })
 
+describe("a still card", () => {
+  // docs/development.md, "Security": `still` fixes what the card draws, never the input guard,
+  // and a still card never closes by itself. The QML stays glue, so these read the source.
+  const alert = read("Alert.qml")
+  const fn = (name) => alert.slice(alert.indexOf("function " + name + "("), alert.indexOf("\n  }\n", alert.indexOf("function " + name + "(")))
+
+  test("the input guard keeps the real clock", () => {
+    assert.match(fn("guardedNow"), /Logic\.isGuarded\(root\.openedAtMs, root\.guardKeyMs, Date\.now\(\)/)
+    assert.match(fn("open"), /root\.openedAtMs = now\b/)
+    assert.match(fn("open"), /var now = Date\.now\(\)/)
+  })
+
+  test("the drawing instant feeds what the card shows", () => {
+    const open = fn("open")
+    assert.match(open, /var drawMs = p\.still \? p\.still\.nowMs : now/)
+    assert.match(open, /root\.nowMs = drawMs/)
+    assert.match(open, /root\.closesAtMs = [^\n]*\bdrawMs \+/)
+    assert.match(open, /root\.startMs - drawMs\)/)
+    assert.match(open, /sprite\.reset\(drawMs\)/)
+    assert.doesNotMatch(open, /root\.nowMs = now\b|root\.startMs - root\.openedAtMs/)
+    assert.match(fn("toggleMode"), /var now = root\.still \? root\.still\.nowMs : Date\.now\(\)/)
+  })
+
+  test("a payload without still clears it", () => {
+    // In open()'s own body (four spaces), not under an `if (p.still)` that would keep an old pin.
+    assert.match(fn("open"), /\n    root\.still = p\.still\n/)
+  })
+
+  test("the 250 ms timer neither moves the time nor closes while still", () => {
+    const timer = alert.slice(alert.indexOf("interval: 250"), alert.indexOf("shouldClose", alert.indexOf("interval: 250")))
+    assert.match(timer, /if \(root\.still\) return\s*\n\s*root\.nowMs = Date\.now\(\)/)
+  })
+
+  test("the progress line is not animated while still", () => {
+    assert.match(alert, /animated: root\.opened && !root\.still && !root\.guarded/)
+  })
+
+  test("a pinned sprite has no frame timer and no jolt", () => {
+    const sprite = read("components/PhaseSprite.qml")
+    assert.match(alert, /pinnedFrame: root\.still \? root\.still\.frame : -1/)
+    assert.match(sprite, /property real pinnedFrame: -1/, "a real: an int would wrap a frame past 2^31 negative")
+    assert.match(sprite, /running: sprite\.running && !sprite\.pinned\b/)
+    assert.match(sprite, /if \(!sprite\.pinned && sprite\.running && sprite\.hasArt && Logic\.joltOnEnter/)
+    assert.match(sprite, /if \(!sprite\.pinned && Logic\.joltOnStep/)
+    assert.match(sprite, /if \(sprite\.pinned\) return Logic\.stillFrame\(sprite\.pinnedFrame, /)
+    // Every frame choice goes through firstFrame().
+    assert.equal((sprite.match(/sprite\.frameIndex = /g) || []).length, (sprite.match(/sprite\.frameIndex = sprite\.firstFrame\(\)/g) || []).length + 1, "only step() sets a frame without firstFrame()")
+  })
+})
+
 /**
  * The 1-based lines of the `Process` and `FileView` callbacks (`onExited`, `onLoaded`,
  * `onLoadFailed`, `onSaveFailed`) whose body does not start with `if (!<rootId>) return`, and

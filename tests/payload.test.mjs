@@ -1,6 +1,7 @@
 // What travels from Service.qml to Alert.qml, and the preview command.
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
+import { readFileSync } from "node:fs"
 import { L, cfg } from "./helpers.mjs"
 
 describe("payload between Service and Alert", () => {
@@ -213,5 +214,45 @@ describe("an open card keeps its timing across updates", () => {
   test("no timing kept: the look built now", () => {
     const now = L.look(cfg({}), "playful", themes)
     assert.deepEqual(L.followLook(now, null), now)
+  })
+})
+
+describe("a card held still for a screenshot", () => {
+  const still = (s) => L.normalizePayload({ still: s }).still
+
+  test("a valid still field passes as is", () => {
+    assert.deepEqual({ ...still({ nowMs: 1766050230000, frame: 13 }) }, { nowMs: 1766050230000, frame: 13 })
+    assert.deepEqual({ ...still({ nowMs: 8.64e15, frame: 0 }) }, { nowMs: 8.64e15, frame: 0 })
+  })
+
+  test("anything else means a normal card", () => {
+    for (const bad of [undefined, null, true, 13, "x", [], { nowMs: "1766050230000", frame: 2 },
+                       { nowMs: 1766050230000, frame: -1 }, { nowMs: 1766050230000, frame: 1.5 }, { frame: 2 },
+                       { nowMs: 1766050230000 }, { nowMs: 0, frame: 0 }, { nowMs: 8.64e15 + 1, frame: 0 },
+                       { nowMs: 1.5, frame: 0 }, { nowMs: NaN, frame: 0 }, { nowMs: 1, frame: Infinity }])
+      assert.equal(still(bad), null, JSON.stringify(bad))
+  })
+
+  test("the pinned frame, or the first when the phase has fewer", () => {
+    assert.equal(L.stillFrame(13, 34), 13)
+    assert.equal(L.stillFrame(33, 34), 33)
+    assert.equal(L.stillFrame(34, 34), 0)
+    assert.equal(L.stillFrame(13, 1), 0)
+    assert.equal(L.stillFrame(0, 0), 0)
+  })
+
+  test("the service never sends it", () => {
+    const c = L.normalizeConfig({})
+    const themes = { professional: L.normalizeTheme({}), playful: L.normalizeTheme({}) }
+    const ev = { eventId: 1, title: "Sync", startMs: 5000, endMs: 9000, still: { nowMs: 1, frame: 1 } }
+    const alert = { ...L.eventPayload(ev), ...L.followLook(L.look(c, "playful", themes), null) }
+    assert.equal("still" in alert, false, "alert")
+    const shown = L.shownFor(ev, c)
+    const update = L.calendarFollow(shown, [{ ...ev, title: "Moved sync" }], 0)
+    assert.equal(update.action, "update")
+    assert.equal("still" in update.payload, false, "update")
+    for (const phase of ["relaxed", "tense", "angry"]) assert.equal("still" in L.previewPayload(phase, 0).payload, false, phase)
+    const service = readFileSync(new URL("../Service.qml", import.meta.url), "utf8")
+    assert.doesNotMatch(service, /\bstill\s*:|\.still\b|\["still"\]/, "Service.qml builds the test card and every payload without it")
   })
 })

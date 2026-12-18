@@ -12,7 +12,7 @@ thing has one name: when a label and a config key differ, the table says which g
 | **Phase** | How close the meeting is: **relaxed** when the card appears, **tense** shortly before the start, **angry** once the meeting has started. |
 | **Countdown** | The time left to the start, or since it, in large figures. |
 | **Caption** | The one line under the countdown, from the theme. |
-| **Join**, **Dismiss** | The card's two buttons: open the meeting's link, or close the card. |
+| **Join**, **Dismiss** | The card's two buttons: open the meeting's link, or close the card. Join shows the service or the host: **Join on …** ("Join on Meet"). |
 | **Set aside** | The card moved to another monitor with **Next monitor** (`N`): no veil, no keyboard. **Back** brings it home. |
 | **Test card** | A synthetic meeting one minute away, with all three phases (`omarchy-shell ominous test`). |
 
@@ -36,6 +36,9 @@ thing has one name: when a label and a config key differ, the table says which g
 | **Strategy** | `shuffle` or `daily`: picks a different character for each card. |
 | **Next character** | The character the next card will show; with a strategy you can choose it (`omarchy-shell ominous pin`). |
 | **Pool** | The characters a strategy picks from; in the panel, **Picked from**, with how many are in play (`omarchy-shell ominous exclude`, `omarchy-shell ominous include`). |
+| **Intro**, **Loop** | A phase's frames that play once when it starts, then the ones that repeat until it ends (`loopFrom` in a theme file). |
+| **Jolt** | The sideways shake of an angry character, once: as it turns angry, or, with an angry intro, as its loop begins. |
+| **Filmstrip** | A few frames of each phase of a character, in order and captioned, in [Themes](themes.md); beside it, the angry phase as it plays. |
 | **Emoji** | The sign beside a character in the panel, from its theme; for a strategy, its group's: 🎲 for the random ones (`shuffle`, `daily`). |
 
 ## Settings

@@ -52,7 +52,9 @@ never edit it): entry QML files at the top, one pure logic file, reusable pieces
 - Theme art is original: no traced or copied third-party art, no third-party names or trademarks in theme names; references only CC0, public domain or own (a photo or an image the author generated); only an own reference may be pixelated into shipped frames, and shipped art never resembles a recognizable person, character or mascot (`ominous-theme` skill).
 - The plugin ID `io.github.tuland.ominous` is permanent (marketplace rule): never change it.
   `tests/packaging.test.mjs` checks every place it is written.
-- `preview.png` comes only from `tools/make-preview.sh` (synthetic cards, no desktop).
+- `preview.png` comes only from `tools/make-preview.sh`: still cards from `tools/shoot-card.sh`
+  and faces rendered from the theme files, over `tools/preview/background.jpg` (its origin in
+  `background.md`), under the Omarchy theme `ethereal`; no desktop, no real data.
 - Every change goes through OpenSpec (`openspec new change`, then the artifacts the schema asks
   for, checked with `openspec instructions`). Behavior, config, commands and packaging get spec
   deltas; tooling, tests, CI and agent skills set `skip_specs: true` in `.openspec.yaml`.
@@ -115,7 +117,8 @@ Live checks and screenshots touch the user's real session: the card grabs the ke
 about a minute in a row with `--refresh`: say so first), so never inject keys unless the overlay
 is open; restore any state file or theme you change.
 Before holding real alerts, with `hold` or through `tools/shoot-card.sh`, `tools/shoot-panel.sh`,
-`tools/make-preview.sh` or `tests/theme-check.sh`, say so to the user; afterwards check that
+`tools/make-preview.sh`, `tools/make-doc-images.sh` (its `cards` and `panels` parts) or
+`tests/theme-check.sh`, say so to the user; afterwards check that
 `status` shows `holdSeconds` 0 (and `demoSeconds` 0 after a `demo`). To
 look at the card, use `tools/shoot-card.sh` (a synthetic card on an opaque veil), and at the
 bar panel `tools/shoot-panel.sh` (made-up data), never a raw screenshot of the screen. For theme and character work, follow the `ominous-theme` skill

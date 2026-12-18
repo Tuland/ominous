@@ -15,6 +15,12 @@
           }
         ]
       }
+    ],
+    "film": [
+      {
+        "frame": 0,
+        "caption": "smug"
+      }
     ]
   },
   "tense": {
@@ -99,6 +105,24 @@
           }
         ]
       }
+    ],
+    "film": [
+      {
+        "frame": 0,
+        "caption": "worried"
+      },
+      {
+        "frame": 3,
+        "caption": "close-up"
+      },
+      {
+        "frame": 5,
+        "caption": "glance"
+      },
+      {
+        "frame": 8,
+        "caption": "cut back"
+      }
     ]
   },
   "angry": {
@@ -164,6 +188,32 @@
             "same": []
           }
         ]
+      }
+    ],
+    "film": [
+      {
+        "frame": 0,
+        "caption": "neck"
+      },
+      {
+        "frame": 4,
+        "caption": "cheeks"
+      },
+      {
+        "frame": 9,
+        "caption": "dome"
+      },
+      {
+        "frame": 10,
+        "caption": "yell"
+      },
+      {
+        "frame": 23,
+        "caption": "cools"
+      },
+      {
+        "frame": 33,
+        "caption": "boils"
       }
     ]
   }

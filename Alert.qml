@@ -82,8 +82,12 @@ Item {
   // and when its countdown closes the card (0 for never).
   property var notice: null
   property real closesAtMs: 0
+  // A card held still for a screenshot (Logic.normalizeStill), or null: its drawing time stays
+  // at still.nowMs and its sprite shows still.frame. Input keeps the real clock.
+  property var still: null
 
   // ---- Time and input
+  // The time the card draws with: the real clock, or still.nowMs on a still card.
   property real nowMs: Date.now()
   property real openedAtMs: 0
   // The last key swallowed by the guard: typing keeps the card guarded (Logic.isGuarded).
@@ -151,10 +155,14 @@ Item {
     // Before startMs and nowMs, which can turn the phase angry: onStartedChanged must already see
     // this payload's key and closing countdown (an update that crosses the start with a closing
     // notice must not bring a card set aside back).
+    // Two instants: the real one times the input guard; the drawing one (fixed on a still card)
+    // everything the card shows. A payload without still makes the card normal again.
     var now = Date.now()
+    var drawMs = p.still ? p.still.nowMs : now
+    root.still = p.still
     root.returnWhenStarted = p.returnWhenStarted
     root.openedAtMs = now
-    root.closesAtMs = p.notice && p.notice.closeInSeconds > 0 ? now + p.notice.closeInSeconds * 1000 : 0
+    root.closesAtMs = p.notice && p.notice.closeInSeconds > 0 ? drawMs + p.notice.closeInSeconds * 1000 : 0
     root.title = p.title
     root.startMs = p.startMs
     root.endMs = p.endMs
@@ -174,14 +182,14 @@ Item {
     // A new card goes on the focused monitor as a normal card; an update keeps where it is.
     var arriving = Logic.isNewCard(root.opened, p.notice)
     if (arriving) root.place(root.focusedScreen(), false)
-    root.nowMs = now
+    root.nowMs = drawMs
     root.guardKeyMs = 0
     // A notice on an open card only updates its details: no new threshold, intro or jolt.
     // The threshold is latched on arrival, from the theme on screen; updates keep it.
     if (arriving) {
       root.tenseThresholdMs = Logic.tenseThresholdMs(root.tenseSeconds, root.fullTenseIntro,
-                                                     Logic.tenseIntroMs(root.theme.phases.tense), root.startMs - root.openedAtMs)
-      sprite.reset(root.openedAtMs)
+                                                     Logic.tenseIntroMs(root.theme.phases.tense), root.startMs - drawMs)
+      sprite.reset(drawMs)
     }
     root.opened = true
     // An alert that opens late is already angry: it jolts on arrival too.
@@ -301,8 +309,8 @@ Item {
 
   /** Restyles the open card at once, replays the character's intro, and remembers the choice for later alerts. */
   function toggleMode(): void {
-    // One instant for the phase, the time left and the sprite's restart.
-    var now = Date.now()
+    // One instant for the phase, the time left and the sprite's restart: the drawing one.
+    var now = root.still ? root.still.nowMs : Date.now()
     var next = root.mode === "playful" ? "professional" : "playful"
     var introMs = Logic.tenseIntroMs((root.themes[next] || Logic.normalizeTheme({})).phases.tense)
     var leftMs = root.startMs - now
@@ -345,7 +353,9 @@ Item {
     interval: 250
     running: root.opened
     repeat: true
+    // A still card keeps its drawing time and never closes by itself.
     onTriggered: {
+      if (root.still) return
       root.nowMs = Date.now()
       if (Logic.shouldClose(root.endMs, root.closesAtMs, root.nowMs)) root.dismiss()
     }
@@ -449,7 +459,8 @@ Item {
         fraction: root.progressFraction
         fillColor: root.signalColor
         trackColor: Util.alpha(root.textColor, 0.12)
-        animated: root.opened && !root.guarded
+        // guarded follows nowMs, which a still card holds: not animated there (nothing moves).
+        animated: root.opened && !root.still && !root.guarded
       }
 
       PhaseSprite {
@@ -462,6 +473,7 @@ Item {
         startMs: root.startMs
         tenseThresholdMs: root.tenseThresholdMs
         running: root.opened
+        pinnedFrame: root.still ? root.still.frame : -1
         cell: root.cell
       }
 

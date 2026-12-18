@@ -192,6 +192,22 @@ vim.filetype.add({ filename = { ["ominous.json"] = "jsonc" } })
 - The character pool (pin, exclusions) and your defaults: `service.json`; they have no key in
   `ominous.json`, and saving or resetting leaves them.
 
+Each layer wins over the one before it, key by key:
+
+```mermaid
+flowchart LR
+  defaults["Defaults<br/>(of your epoch, service.json)"] --> file["ominous.json<br/>what you write"]
+  file --> overrides["overrides.json<br/>the panel's settings, set"]
+  file --> choices["state.json, themes.json<br/>the mode, the theme per mode"]
+  overrides --> inuse(["In use by the next card"])
+  choices --> inuse
+  overrides -. "Save to config file" .-> file
+  choices -. "Save to config file" .-> file
+```
+
+**Save to config file** writes the two layers on the right into `ominous.json` and clears them;
+**Reset settings** (`reset "all"`) clears them without writing.
+
 ## Choices made while using it
 
 What you choose while using Ominous is kept apart, in `~/.local/state/ominous/`, and wins over

@@ -11,6 +11,57 @@ It can be professional, or it can get angry at you.
 
 It reads `omacal agenda --json` once a minute. No Google login, no token of its own.
 
+## The card
+
+The card shows what you need to decide in a second: the meeting's title, its time and place,
+the calendar it comes from, and a large countdown to the start. Below it, **Join on …** opens
+the meeting's link (only `https://`, and selected first only for a recognized meeting service)
+and **Dismiss** closes the card; with two or more monitors, **Next monitor** sets the card aside
+on another one so you can keep working. A line of key hints sits at the bottom, and a small
+switch at the top right flips the mode.
+
+It goes through three phases, each with its own color:
+
+- **relaxed** when it appears, a minute before the start by default;
+- **tense** in the last seconds before the start (15 by default);
+- **angry** once the meeting has begun: "in 9:30" becomes "started 1:35 ago", and the card stays
+  until you dismiss it or the meeting ends.
+
+![The professional card, ten minutes before a meeting](docs/images/card-professional.png)
+
+The **professional** mode keeps it plain: no art, the phase color on the countdown, and a thin
+progress line along the bottom edge.
+
+![The playful card once the meeting has started: the marine, on fire](docs/images/card-playful.png)
+
+The **playful** mode adds a character beside the text and a caption under the countdown. The
+character stands still while relaxed, fidgets when tense and catches fire, or a storm, or a
+temper, once you are late.
+
+`M` or the switch flips between the two modes, and the choice is kept for the next cards. Keys
+are ignored for the first second, so a keystroke already on its way cannot join or dismiss a
+card you have not read. Everything the card does is in [Using Ominous](docs/usage.md).
+
+## Characters
+
+The playful mode shows one of these, calm when the card appears and angry once you are late.
+With the default `shuffle`, each card picks the next one; see [Themes](docs/themes.md), where
+each character's phases are shown frame by frame.
+
+| | Character | |
+|---|---|---|
+| ![marine, calm then angry](docs/images/marine-faces.png) | `marine` | A soldier in a worn helmet: his eyes catch fire and he laughs, then yells. |
+| ![shiba, calm then angry](docs/images/shiba-faces.png) | `shiba` | A red shiba: night falls, and it barks and snarls in a lightning storm. |
+| ![boss, calm then angry](docs/images/boss-faces.png) | `boss` | An office manager in a suit: red climbs his face, smoke rises, and he yells. |
+
+## Bar panel
+
+![The bar panel](docs/images/panel-basic.png)
+
+A bomb in the bar opens the panel: the next meeting's time, the settings used most, the
+character, and **More settings** for the rest, **Save to config file**, **Reset settings** and
+**Terminal commands**; then **Test card** and **Open config**. See [Bar panel](docs/panel.md).
+
 ## Requirements
 
 - Omarchy with shell plugins (the `omarchy plugin` command).
@@ -23,6 +74,12 @@ It reads `omacal agenda --json` once a minute. No Google login, no token of its 
 omarchy plugin add https://github.com/Tuland/ominous.git --enable
 ```
 
+A new install puts the icon on the bar. If you had Ominous before, add it with:
+
+```bash
+omarchy bar put io.github.tuland.ominous
+```
+
 ## Try it
 
 ```bash
@@ -32,30 +89,18 @@ omarchy-shell ominous preview "angry playful"   # straight to the angry phase, p
 
 Press `Esc` to close the card, `M` to flip between the professional and the playful mode.
 
-## Bar icon
-
-A bomb in the bar opens the panel: the next meeting's time, the settings used most, the
-character, and **More settings** for the rest, **Save to config file**, **Reset settings** and
-**Terminal commands**; then **Test card** and **Open config**. See [Using Ominous](docs/usage.md#bar-panel).
-
-A new install puts the icon on the bar. If you had Ominous before, add it with:
-
-```bash
-omarchy bar put io.github.tuland.ominous
-```
-
-Turning Ominous off depends on how it was installed:
-
-- **Installed with the icon:** dragging the icon off the bar, or one
-  `omarchy plugin disable io.github.tuland.ominous`, stops the alerts too.
-- **Installed before the icon:** Ominous keeps its older plugin record, so the drag or a first
-  `disable` removes only the icon and the alerts go on; a second `disable` stops them.
-
 ## Uninstall
 
 ```bash
 omarchy plugin remove io.github.tuland.ominous
 ```
+
+To turn Ominous off without removing it, it depends on how it was installed:
+
+- **Installed with the icon:** dragging the icon off the bar, or one
+  `omarchy plugin disable io.github.tuland.ominous`, stops the alerts too.
+- **Installed before the icon:** Ominous keeps its older plugin record, so the drag or a first
+  `disable` removes only the icon and the alerts go on; a second `disable` stops them.
 
 Ominous writes your configuration only when you save to it from the panel or with
 `omarchy-shell ominous save`, and it leaves what you or it created outside the plugin folder.
@@ -70,8 +115,9 @@ rm -rf ~/.local/state/ominous           # the remembered mode, theme choice, pan
 ## Documentation
 
 - [Using Ominous](docs/usage.md) — the phases, the keys, the commands, the limits
+- [Bar panel](docs/panel.md) — the panel's settings and buttons
 - [Glossary](docs/glossary.md) — the words for the card, the panel and the settings
-- [Themes](docs/themes.md) — the shipped themes and how to choose one
+- [Themes](docs/themes.md) — the shipped characters, frame by frame, and how to choose one
 - [Configuration](docs/configuration.md) — `ominous.json` and where your choices are saved
 - [Making a theme](docs/custom-themes.md) — the theme file format
 - [Development](docs/development.md) — layout, tests, drawing the characters

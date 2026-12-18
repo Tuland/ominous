@@ -12,6 +12,21 @@ focused monitor over a dimmed screen, and goes through three phases, each with i
 - **angry** once the meeting has started: red, and it stays until you dismiss it or the meeting
   ends.
 
+In the playful mode the character follows the same clock. The frame numbers below are those of
+the shipped characters; a [theme of your own](custom-themes.md) sets its own with `loopFrom`.
+
+```mermaid
+flowchart LR
+  appear(["Card appears<br/>leadSeconds before the start"]) --> relaxed["relaxed<br/>one still frame"]
+  relaxed -->|"tenseSeconds before the start"| tense["tense<br/>intro: frames 0-7, once (7.2 s)<br/>then loop: frames 8-11"]
+  tense -->|"the start"| angry["angry<br/>intro: frames 0-9, once (1.2 s)<br/>then loop: frames 10-33<br/>one jolt as the loop begins"]
+  angry -->|"the meeting ends"| closed(["Card closes"])
+```
+
+When tense has less time left than its intro, it starts on the loop; `fullTenseIntro` moves
+tense earlier so the intro plays whole. A card that opens after the start goes straight to
+angry. `Esc`, Dismiss or Join close the card in any phase.
+
 While the card is open, it follows your calendar (read once a minute):
 
 - If the title, end, place, calendar or link changes, the card shows the new values and a line
@@ -55,6 +70,24 @@ Which meetings alert:
   an alert you have not read. A key pressed in that second starts it again: while you keep
   typing, the card waits, and it takes keys once you pause for a second.
 
+```mermaid
+stateDiagram-v2
+  [*] --> Guarded: the card opens
+  Guarded --> Ready: one second with no key
+  Guarded --> Guarded: a key (ignored, the second starts again)
+  Ready --> Ready: ← → Tab choose, M flips the mode
+  Ready --> Aside: N or Next monitor (the guard starts again)
+  Aside --> Guarded: Back, or the start with returnWhenStarted and no closing countdown
+  Ready --> Guarded: its monitor unplugged, or the keyboard back after a lock
+  Ready --> [*]: Join clicked, or Enter or Space on it (opens the link)
+  Ready --> [*]: Esc, Dismiss (clicked, or Enter on it), a click outside
+  Aside --> [*]: Join or Dismiss clicked
+```
+
+In any state the card also closes when the meeting ends or a closing countdown ends. Set aside
+(below), it takes clicks on Join, Dismiss and Back only, after the same one-second guard, and
+no keys.
+
 ## Set the card aside
 
 With two or more monitors the card has a **Next monitor** button, and `N` does the same: the card goes
@@ -78,52 +111,8 @@ alert opens on the focused monitor.
 
 ## Bar panel
 
-A click on the bomb in the bar opens the panel. Its header shows the next meeting's start
-("Next meeting 14:30", the weekday first when it is not today), never its title; the same line
-is the icon's tooltip. Under it, while something is set here and not yet in `ominous.json` (a
-setting, or the mode or a theme chosen on the card, in the panel or with `theme`), a short line
-says so; its tooltip says that these win over the file until you save them with **Save to config
-file**. Then the settings, in four sections; what each does
-shows on its name, as a tooltip. Only the ones used most are always there: **Only meetings with
-a link**, **Calendars**, **Mode**, **Playful character** (with a strategy, the **Next character**
-too) and **Card appears**. The rest wait behind **More settings**, which opens with one click
-and is closed each time the panel opens; while it is closed, a hint beside it says when one of
-them was changed here or the pool leaves a character out.
-
-- **Meetings:** **Only meetings with a link**; **Calendars**, **All** or **Choose** and the
-  ones you tick in a menu of OmaCal's calendars; and **Join hosts**, "Built-in list" until you
-  change it: its menu has one entry per meeting service, the optional hosts, and a field to add
-  your own. Only the changes are saved (see [Join hosts](configuration.md#join-hosts)), so
-  services added to the defaults later still arrive. The ticks apply as the menu closes. **Choose**
-  starts from the calendars in `ominous.json`, else all of them ticked; a host you added and
-  untick is removed. While a list set here hides the one in `ominous.json`, a note under it says
-  what **Reset** gives back.
-- **Character:** **Mode** (Professional or Playful) and the **Playful character**, a character or
-  a strategy (🎲 for the random ones): a switch picks Characters or Strategies, and a menu lists that group. With a strategy, also the **Next character** and **Picked from**, the pool, with how many characters are in play: a menu where a tick keeps a
-  character in and no tick leaves it out (two always stay in).
-- **Timing:** **Card appears** and **Turns tense**, in seconds before the start (Turns tense 0 =
-  never), and **Full tense intro**.
-- **Card:** the **Veil**, how dark the screen around the card gets: **Theme** for the theme's
-  own, or **Custom** and a slider from 0 (none) to 1 (black); and **Back from another monitor
-  at start**, which brings a card you moved to another monitor back when the meeting starts.
-
-A setting changed here shows **Reset**, which brings back `ominous.json`'s value or the
-default; see [Settings from the panel](configuration.md#settings-from-the-panel). **More
-settings** ends with three buttons:
-
-- **Save to config file** moves the choices made here, the mode chosen on the card and the
-  characters into `ominous.json`, keeping the file as it was in `ominous.json.bak`; see
-  [Saving to the file](configuration.md#saving-to-the-file). It asks first.
-- **Reset settings** brings every setting back to `ominous.json` or the default, the mode too;
-  the pool stays. It asks first.
-- **Terminal commands** opens a terminal with the list of commands (`omarchy-shell ominous help`),
-  and a prompt under it to try them.
-
-What a save or a reset did, or why it did nothing, shows under the line about the file until
-the panel closes. At the bottom, **Test card** shows a test card and **Open config** opens
-`ominous.json` in your editor. The words follow the [glossary](glossary.md).
-
-Before the service has read its files, the panel says "Ominous is starting".
+The bomb in the bar opens a panel with the settings used most; it has its own page:
+[Bar panel](panel.md).
 
 ## Commands
 

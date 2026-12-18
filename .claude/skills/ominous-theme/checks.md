@@ -106,6 +106,38 @@ Parts: [References](#references) · [Eyes](#eyes) · [Eye darts](#eye-darts) ·
   with its own prompt.
 - Where: boss `ai-sheet-02`-`05`.
 
+**REF-10 The reference already carries a part drawn in code**
+- Seen: cuts, scratches, red drops and a sweat drop painted in the photo; pixelated, they read as
+  stray red or grey dots, or clash with the code-drawn drop and flush.
+- Check: before pixelating, list every mark on the skin and every effect in each panel; none may
+  be a part that code draws (drop, flush, steam, anger sign).
+- Fixes: A `and` kept: remove them with an edit prompt ("remove every cut, scratch and red mark
+  ... and the sweat drop"). B `and` kept: say so in the first prompt ("no sweat drops, no
+  flushing, no steam, no anger symbols").
+- Where: marine `ai-sheet-07`, `ai-sheet-11`; shiba and boss `ai-sheet-01` prompts.
+
+**REF-11 The key blue is not the one asked for**
+- Seen: the prompt asks for `#0047FF`; the image comes back `#005cfc`, `#005efd`, `#0060fc` or
+  `#0362fa`, different on every sheet.
+- Check: measure the background on every new sheet before keying it out.
+- Fixes: A kept: key on the measured blue (with erode 1), never on the value asked for.
+- Where: shiba `ai-sheet-01`; boss `ai-sheet-01`-`06`.
+
+**REF-12 A generator style adds glow**
+- Seen: a style preset ("Neon" or any other) adds glow, which breaks the flat light and the
+  palette.
+- Fixes: A kept: style none, on every prompt of the chain.
+- Where: marine prompts (`ai-sheet-12`).
+
+**REF-13 Image-model pixel art is not on the grid**
+- Seen: asked for 40x40, the model draws an 80x80 or a 64 px grid; eyes come as half-cell
+  blocks, so a per-cell median picks one half at random (khaki eye whites).
+- Check: measure the block size and grid alignment on the file, never on the on-page preview.
+- Fixes: A dropped: the whole workflow (the experiment failed; pixelating the reference stays).
+  Before trying again: tell the model the measured error and block size in pixels, and convert
+  with a dominant color per cell, not a median.
+- Where: `drafts/marine-nb/` 003-010.
+
 ## Eyes
 
 **EYE-01 Whites read olive, grey or dead**
@@ -600,6 +632,33 @@ Parts: [References](#references) · [Eyes](#eyes) · [Eye darts](#eye-darts) ·
   path held inside the margin (it had wandered behind the face and vanished).
 - Where: shiba 022-025.
 
+**FX-10 A cartoon part beside a photo-shaded face looks like a joke**
+- Seen: clip-art steam puffs and a flat, crisp wall gauge beside the realistic face; the user
+  called it a joke.
+- Check: at card size, does each drawn part share the face's shading and value? A cartoon sign
+  must earn its place, as the sweat drop did.
+- Fixes: A kept: soft effects in code with alpha steps ([FX-04](#effects)). B dropped: cartoon
+  puffs, the flat gauge.
+- Where: boss 016, 021, 022.
+
+**FX-11 An effect placed on estimated coordinates covers the head**
+- Seen: the anger mark at estimated coordinates lay over the dome.
+- Check: measure the effect's cells against the bust's silhouette in every frame, tremble
+  offsets included.
+- Fixes: A kept: move it by the measured overlap; no cell over the bust unless it is meant to be
+  in front.
+- Where: boss 026.
+
+**FX-12 An effect carries an unintended meaning**
+- Seen: a nosebleed means arousal in manga; a Western devil (curled horns, tail) does not belong
+  to a Japanese boss; monsters drawn over a Japanese face recall WWII propaganda.
+- Check: before drawing, name what the sign means in the character's culture and in the history
+  of caricature.
+- Fixes: A kept: no nosebleed (steam, then smoke). B kept: no ethnic feature exaggerated; the face
+  stays human and realistic. C superseded: the oni shadow instead of a Western devil (dropped
+  on 022).
+- Where: boss concept (history items 1 and 28).
+
 ## Light on the card
 
 **LIGHT-01 A white core vanishes on a light card**
@@ -646,6 +705,20 @@ Parts: [References](#references) · [Eyes](#eyes) · [Eye darts](#eye-darts) ·
 - Fixes: A kept: no dither; flat tones. `[skill]`
 - Where: marine-inferno design.
 
+**PAL-06 Draft scripts do not reproduce the shipped frames**
+- Seen: the shipped effect script, run again, differs from `themes/<theme>.json` in 10 tones.
+- Cause: a fixed remap (skin saturation x1.3) applied afterwards to the palette hex only.
+- Check: before moving shipped code onto a new base, run it and compare cell by cell with the
+  shipped JSON; explain every difference.
+- Fixes: A kept: record the remap; the new base takes no boost.
+- Where: marine-rebase task 1.1 (history item 29).
+
+**PAL-07 The exporter refuses semi-transparent cells**
+- Seen: the mist's alpha runs 0.22-0.8; the first exporter took alpha 0 or 255 only.
+- Fixes: A kept: every alpha step is an exact letter (`#rrggbbaa`), never quantized (the boss
+  smoke's 18 steps kept exact).
+- Where: shiba-storm; boss 036.
+
 ## Flashes
 
 **FLASH-01 More than two flashes a second**
@@ -690,6 +763,11 @@ Parts: [References](#references) · [Eyes](#eyes) · [Eye darts](#eye-darts) ·
 **LAYOUT-02 A sprite costs too much CPU**
 - Fixes: A kept: one `Canvas` instead of one `Rectangle` per cell.
 - Where: marine-inferno.
+
+**LAYOUT-03 The caption floats between countdown and buttons**
+- Check: measure the gaps with the font metrics, not the item boxes.
+- Fixes: A kept: `Logic.unusedDescent` gives the countdown's unused descent to the gap.
+- Where: marine-inferno layout review.
 
 ## Process
 

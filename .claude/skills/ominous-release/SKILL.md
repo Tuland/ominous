@@ -127,7 +127,8 @@ gate 2 of step 4, right after the push, so keep this audit at least as strict as
    `--refresh` adds the minute-long agenda refresh check, so tell the user first). If the card's
    look changed, also run `tests/theme-check.sh <scratchpad dir>` (it switches the Omarchy
    theme for a minute: ask first) and regenerate the picture with `tools/make-preview.sh`,
-   showing it to the user before committing.
+   which works only under the Omarchy theme `ethereal` (ask the user to switch to it first; the
+   script never switches it), showing it to the user before committing.
 4. Commit only the files named, with the message `Release X.Y.Z`. No tag yet: the tag waits
    for the gates of step 4.
 

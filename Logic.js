@@ -20,7 +20,7 @@
 //   Characters ............... isCharacterName, cleanNames, parseServiceState, serviceStateText, withState, initialEpoch, rotationPool, randomIndex, dealRound, reconcileBag, fnv1a, localDay, dailyOrder, dailyPick, dailyAfterCard, nextCharacter, consumeCharacter, pickTime, nextCommand, formatNext, excludeCommand, formatExclude, defaultsDiff, defaultsCommand, formatDefaults
 //   Bar panel ................ choiceEmoji, poolCommands, panelModel (PANEL_ROWS, PANEL_ALWAYS, PANEL_TEXT)
 //   Panel demo ............... demoCommand, demoStatus, demoRefuses, demoPanelRect (DEMO_SCENES)
-//   Payloads ................. eventPayload, look, cardTiming, followLook, normalizeNotice, normalizePayload, previewPayload
+//   Payloads ................. eventPayload, look, cardTiming, followLook, normalizeNotice, normalizeStill, stillFrame, normalizePayload, previewPayload
 
 // ---------------------------------------------------------------- Constants
 
@@ -286,6 +286,11 @@ var THEME_USAGE = 'usage: theme "<name> [professional|playful]" or theme "reset 
  * @property {{professional: Theme, playful: Theme}} themes
  * @property {string[]} joinHosts  The recognized join hosts.
  * @property {?Notice} notice  What changed in the calendar since the card first opened, or null.
+ * @property {?Still} still  A fixed clock and frame for a screenshot (normalizeStill), or null.
+ *
+ * @typedef {Object} Still  A card held still for a screenshot: only screenshot tools send it.
+ * @property {number} nowMs  The time the card draws with, epoch milliseconds; it never advances.
+ * @property {number} frame  The sprite frame shown in every phase (stillFrame).
  *
  * @typedef {Object} Notice  A note on the card about a change in the calendar (normalizeNotice).
  * @property {string} kind  "changed", "moved", "removed" or "declined".
@@ -3639,6 +3644,34 @@ function normalizeNotice(n) {
 }
 
 /**
+ * What the overlay makes of a payload's `still`: a fixed drawing time and a pinned sprite
+ * frame, for screenshots. Anything but an object with a whole `nowMs` in (0, 8.64e15] and a
+ * whole `frame` from 0 means a normal card.
+ *
+ * @param {*} s The payload's `still`.
+ * @returns {?Still}
+ */
+function normalizeStill(s) {
+  if (!s || typeof s !== "object") return null
+  var t = s.nowMs, f = s.frame
+  if (!(typeof t === "number" && Math.floor(t) === t && t > 0 && t <= 8.64e15)) return null
+  if (!(typeof f === "number" && Math.floor(f) === f && f >= 0 && f <= Number.MAX_SAFE_INTEGER)) return null
+  return { nowMs: t, frame: f }
+}
+
+/**
+ * The frame a still card shows in a phase: the pinned one, or the first when the phase has
+ * fewer frames.
+ *
+ * @param {number} frame The pinned frame (normalizeStill).
+ * @param {number} frameCount How many frames the phase has.
+ * @returns {number}
+ */
+function stillFrame(frame, frameCount) {
+  return frame >= 0 && frame < frameCount ? frame : 0
+}
+
+/**
  * What the overlay makes of a payload. Anyone who can call the shell's IPC can summon it, so
  * every field is checked again and a bad one gets its default.
  *
@@ -3661,6 +3694,7 @@ function normalizePayload(p) {
     mode: p.mode === "playful" ? "playful" : "professional",
     joinHosts: Array.isArray(p.joinHosts) ? hostList(p.joinHosts) : DEFAULTS.joinHosts.slice(),
     notice: normalizeNotice(p.notice),
+    still: normalizeStill(p.still),
     // normalizeTheme({}) is never null: an empty object is a valid, empty theme.
     themes: { professional: normalizeTheme(themes.professional) || /** @type {Theme} */ (normalizeTheme({})),
               playful: normalizeTheme(themes.playful) || /** @type {Theme} */ (normalizeTheme({})) }

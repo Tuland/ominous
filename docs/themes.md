@@ -44,6 +44,29 @@ The source of every reference image behind shipped art.
   face, the tense face, the loosened tie and the yell, the darting eyes). The red, the smoke and
   the anger mark are drawn in code.
 
+## The characters, frame by frame
+
+Each strip shows a few frames of every phase, in order: relaxed is one still frame; tense and
+angry have an intro that plays once, then a loop that repeats until the phase ends. Beside it, the whole angry phase as it plays on the card.
+
+### `marine`
+
+![marine: relaxed, tense and angry frames, captioned](images/marine-film.png)
+
+![marine: the angry phase as it plays](images/marine-angry.gif)
+
+### `shiba`
+
+![shiba: relaxed, tense and angry frames, captioned](images/shiba-film.png)
+
+![shiba: the angry phase as it plays](images/shiba-angry.gif)
+
+### `boss`
+
+![boss: relaxed, tense and angry frames, captioned](images/boss-film.png)
+
+![boss: the angry phase as it plays](images/boss-angry.gif)
+
 ## Choosing a theme
 
 ```bash

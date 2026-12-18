@@ -20,9 +20,15 @@
 # the card reaches an edge of the monitor (a veil not yet opaque leaves the whole screen): the
 # card must be the centred, only thing on it.
 # Saved choices (state.json, themes.json) are not touched. Needs the running shell, grim and
-# ImageMagick. OMINOUS_SHOOT_WAIT sets the seconds between summoning the card and the capture
-# (1.6 by default), to catch another frame of an animation; too short a wait is refused while
-# the veil is still fading in.
+# ImageMagick.
+#
+# Every shot is a still card (the payload's `still`): the card draws at a fixed local time and
+# shows one sprite frame, with no animation, so the same arguments give the same picture. The
+# meeting starts today at 10:00 and ends at 10:30; relaxed and tense are drawn at 09:50:30, angry
+# at 10:01:35, and a move goes to 13:00. OMINOUS_SHOOT_FRAME picks the frame (a whole number
+# from 0, 0 by default; the phase's first when it has fewer). OMINOUS_SHOOT_WAIT sets the
+# seconds between summoning the card and the capture (a number from 0 to 30, 1.6 by default), for
+# the veil to turn opaque; too short a wait is refused while the veil is still fading in.
 
 set -u
 cd "$(dirname "$0")/.." || exit 2
@@ -33,6 +39,13 @@ case $phase in relaxed|tense|angry) ;; *) echo "phase must be relaxed, tense or 
 case $notice in ''|changed|moved|removed|declined) ;; *) echo "notice must be changed, moved, removed or declined"; exit 2 ;; esac
 [[ -f $theme ]] && theme_file=$theme || theme_file=themes/$theme.json
 [[ -f $theme_file ]] || { echo "no theme file: $theme_file"; exit 1; }
+frame=${OMINOUS_SHOOT_FRAME:-0} wait=${OMINOUS_SHOOT_WAIT:-1.6}
+[[ $frame =~ ^[0-9]+$ ]] || { echo "OMINOUS_SHOOT_FRAME must be a whole number from 0: $frame" >&2; exit 2; }
+# At most 30 s: the hold lasts 60 s and is renewed only before each try, and a still card never
+# closes by itself, so a longer wait could let a real alert replace the card before the capture.
+if ! [[ $wait =~ ^([0-9]+(\.[0-9]*)?|\.[0-9]+)$ ]] || ! python3 -I -c 'import sys; sys.exit(float(sys.argv[1]) > 30)' "$wait"; then
+  echo "OMINOUS_SHOOT_WAIT must be a number of seconds from 0 to 30: $wait" >&2; exit 2
+fi
 for tool in grim magick python3; do command -v $tool >/dev/null || { echo "missing: $tool"; exit 1; }; done
 
 ID=$(python3 -c 'import json; print(json.load(open("manifest.json"))["id"])')
@@ -88,21 +101,30 @@ else
   trap 'omarchy-shell -q shell hide "$ID"; rm -rf "$TMP"' EXIT
 fi
 
-payload=$(python3 - "$mode" "$phase" "$theme_file" "$title" "$link" "$notice" <<'EOF'
-import json, sys, time
-mode, phase, theme_file, title, link, notice = sys.argv[1:7]
-now = time.time() * 1000
-# A countdown long enough for the capture; a move three hours on.
+payload=$(python3 - "$mode" "$phase" "$theme_file" "$title" "$link" "$notice" "$frame" <<'EOF'
+import datetime, json, sys
+mode, phase, theme_file, title, link, notice, frame = sys.argv[1:8]
+
+
+def at(hour: int, minute: int, second: int = 0) -> int:
+    """Today at a local wall-clock time, in epoch milliseconds."""
+    t = datetime.datetime.now().replace(hour=hour, minute=minute, second=second, microsecond=0)
+    return int(t.timestamp()) * 1000
+
+
+# The drawing instant, fixed: every time below comes from the clock face, never from now.
+draw = at(10, 1, 35) if phase == "angry" else at(9, 50, 30)
+# A countdown long enough for the capture (it holds on a still card); a move to 13:00.
 notes = {"changed": {"kind": "changed", "fields": ["title", "link"]},
-         "moved": {"kind": "moved", "movedToMs": now + 3 * 3600_000, "closeInSeconds": 60},
+         "moved": {"kind": "moved", "movedToMs": at(13, 0), "closeInSeconds": 60},
          "removed": {"kind": "removed", "closeInSeconds": 60},
          "declined": {"kind": "declined", "closeInSeconds": 60}}
 print(json.dumps({"notice": notes.get(notice),
     # A closing card has no link, as the service sends it.
     "title": title, "location": "Room 4", "calendar": "work",
     "url": "" if notice in ("moved", "removed", "declined") else link,
-    "startMs": now - 95_000 if phase == "angry" else now + 9 * 60_000 + 30_000,
-    "endMs": now + 25 * 60_000,
+    "startMs": at(10, 0), "endMs": at(10, 30),
+    "still": {"nowMs": draw, "frame": int(frame)},
     "leadSeconds": 900,
     # Holds the phase: tense covers the ten minutes, relaxed never reaches its threshold.
     "tenseSeconds": 3600 if phase == "tense" else 15,
@@ -156,7 +178,7 @@ for try in 1 2 3; do
   for _ in $(seq 25); do card_on_output || break; sleep 0.2; done
   if card_on_output; then echo "a card already on $output does not close" >&2; exit 1; fi
   omarchy-shell shell summon "$ID" "$payload" >/dev/null
-  sleep "${OMINOUS_SHOOT_WAIT:-1.6}"
+  sleep "$wait"
   if ! card_on_output; then
     omarchy-shell -q shell hide "$ID"
     echo "the card is not on $output (try $try of 3)" >&2

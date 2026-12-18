@@ -513,6 +513,8 @@ describe("shipped themes", () => {
       const t = L.normalizeTheme(load(name + ".json")), ph = t.phases
       for (const p of ["tense", "angry"])
         assert.deepEqual(c[p + ".timing"], { frames: ph[p].frames.length, ms: ph[p].frameMs, loopFrom: ph[p].loopFrom }, `${where} ${p}.timing`)
+      assert.ok(Number.isInteger(c["angry.showcase"]) && c["angry.showcase"] >= 0 && c["angry.showcase"] < ph.angry.frames.length,
+                `${where} angry.showcase: a frame of angry (0-${ph.angry.frames.length - 1})`)
       assert.equal(c["palette.size"], Object.values(t.palette).filter((v) => v !== "transparent").length, where + " palette.size")
       assert.deepEqual(c["colors.roles"].slice().sort(), [...new Set(Object.values(t.palette).filter((v) => !v.startsWith("#") && v !== "transparent"))].sort(), where + " colors.roles")
       assert.equal(c["angry.flashes"], Math.max(...Object.values(CARDS).map((card) => worstFlashes(ph.angry, t.palette, card))), where + " angry.flashes")
@@ -619,6 +621,7 @@ function storyboardErrors(board, theme, format) {
       if (beatNext !== next) errors.push(`${at}: beats end at ${beatNext - 1}, the scene at ${next - 1}`)
     }
     if (next !== cells.length) errors.push(`${phase}: scenes end at ${next - 1}, the phase has ${cells.length} frames`)
+    errors.push(...filmErrors(board[phase].film, phase, cells.length, format.film))
     // Every set of identical frames is declared on a beat that starts on one of them.
     const starts = new Set(scenes.flatMap((s) => (s.beats || []).map((b) => framesOf(b.frames)?.[0])))
     for (const c of new Set(cells)) {
@@ -627,6 +630,45 @@ function storyboardErrors(board, theme, format) {
     }
   }
   return errors
+}
+
+/**
+ * Checks a phase's `film` against the film format of tools/art/storyboard.schema.json.
+ *
+ * @param {*} film The phase's `film`.
+ * @param {string} phase The phase name, for the messages.
+ * @param {number} count How many frames the phase has.
+ * @param {object} format The schema's `format.film`.
+ * @returns {string[]} One line per problem.
+ */
+function filmErrors(film, phase, count, format) {
+  if (!Array.isArray(film) || film.length === 0) return [`${phase}: no film`]
+  const errors = []
+  let last = -1
+  for (const tile of film) {
+    const at = `${phase} film ${JSON.stringify(tile)}`
+    if (!tile || typeof tile !== "object" || Object.keys(tile).sort().join() !== "caption,frame") { errors.push(`${at}: not {frame, caption}`); continue }
+    if (!Number.isInteger(tile.frame) || tile.frame < 0 || tile.frame >= count) errors.push(`${at}: no such frame (0-${count - 1})`)
+    else if (tile.frame <= last) errors.push(`${at}: frames not ascending, or twice`)
+    else last = tile.frame
+    if (typeof tile.caption !== "string" || !new RegExp(format.caption).test(tile.caption) || tile.caption.length > format.maxCaption)
+      errors.push(`${at}: caption is not one or two lowercase words of at most ${format.maxCaption} characters`)
+  }
+  return errors
+}
+
+/**
+ * How a phase's film splits around loopFrom, for the schema's `filmCounts`.
+ *
+ * @param {object} board The parsed storyboard.json.
+ * @param {object} theme The normalized theme.
+ * @returns {Object<string, {intro: number, loop: number}>} Per phase.
+ */
+function filmCounts(board, theme) {
+  return Object.fromEntries(["relaxed", "tense", "angry"].map((p) => {
+    const from = theme.phases[p].loopFrom, frames = board[p].film.map((t) => t.frame)
+    return [p, { intro: frames.filter((f) => f < from).length, loop: frames.filter((f) => f >= from).length }]
+  }))
 }
 
 /**
@@ -700,6 +742,8 @@ describe("storyboards", () => {
       const b = board(name), t = theme(name)
       assert.deepEqual(storyboardErrors(b, t, schema.format), [])
       assert.deepEqual(brokenStandards(storyboardMeasures(b, t), schema.standards), [])
+      const want = Object.fromEntries(["relaxed", "tense", "angry"].map((p) => [p, schema.filmCounts[p]]))
+      assert.deepEqual(filmCounts(b, t), want, "the same film counts for every shipped character")
     })
 
   test("a broken storyboard or a broken standard is caught", () => {
@@ -716,6 +760,13 @@ describe("storyboards", () => {
     assert.ok(errors((b) => { tense(b)[0].beats[0].same = [1, 10] }).some((e) => e.includes("the frames say")))
     // An intro scene past loopFrom.
     assert.ok(errors((b) => { b.tense.scenes[2].id = "tense.intro.bust" }).some((e) => e.includes("intro scene past loopFrom")))
+    // A film: frames out of order, past the phase, a long or capitalized caption, missing.
+    assert.ok(errors((b) => { b.angry.film.reverse() }).some((e) => e.includes("not ascending")))
+    assert.ok(errors((b) => { b.angry.film[5].frame = 34 }).some((e) => e.includes("no such frame")))
+    assert.ok(errors((b) => { b.tense.film[0].caption = "Worried" }).some((e) => e.includes("caption")))
+    assert.ok(errors((b) => { b.tense.film[0].caption = "very much worried" }).some((e) => e.includes("caption")))
+    assert.ok(errors((b) => { b.tense.film[0].caption = "overwhelmed!" }).some((e) => e.includes("caption")))
+    assert.ok(errors((b) => { delete b.relaxed.film }).some((e) => e.includes("relaxed: no film")))
     // A close-up drawn as a bust: the bust-open frames called a close-up.
     const asBust = copy()
     tense(asBust)[0].shot = "closeup"
