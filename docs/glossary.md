@@ -81,6 +81,7 @@ Every command is `omarchy-shell ominous <command>`; see [Usage](usage.md#command
 | **Status** | What Ominous is doing, as JSON, never with a meeting title (`omarchy-shell ominous status`). |
 | **Defaults** | The defaults of a version; newer ones are taken with `omarchy-shell ominous adopt`. |
 | **Hold** | A short pause of real alerts, for screenshots (`omarchy-shell ominous hold`). |
+| **Demo** | The bar panel shown for a short while with made-up settings and a chosen look, for screenshots (`omarchy-shell ominous demo`); nothing can be changed meanwhile. |
 
 ## Retired terms
 

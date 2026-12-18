@@ -7,7 +7,8 @@
 #                the card holds the keyboard meanwhile), so it is run before a release
 #     --keys     also inject keystrokes with wtype (M toggles the mode); opt-in because
 #                it types into whatever has the keyboard if the card is not up yet
-# The card flashes on screen and grabs the keyboard several times. Your state files
+# The card flashes on screen and grabs the keyboard several times, and so does the bar panel on
+# the focused monitor (`demo`). Your state files
 # (state.json, themes.json, service.json, overrides.json) and any user theme named marine are restored on exit,
 # and ominous.json is only read (its checksum is compared at the end).
 # Prints PASS/FAIL per check (a failure with its reason: the command's last stderr line that
@@ -124,6 +125,7 @@ for i in "${!USER_FILES[@]}"; do backup "${USER_FILES[i]}" "${BACKUP_NAMES[i]}";
 #######################################
 cleanup() {
   hide
+  omarchy-shell -q ominous demo 0 2>/dev/null
   omarchy-shell -q ominous hold 0 2>/dev/null
   local i file saved tmp lost=0
   for i in "${!USER_FILES[@]}"; do
@@ -148,10 +150,16 @@ hold_between() { local s; s=$(hold_left) && ((s >= $1 && s <= $2)); }
 # A hold set before the restart must be gone right after it (reported below). Skipped when the
 # running plugin is older than `hold`.
 restart_hold="skip"
+# The same for a demo; skipped when the running plugin is older than `demo`.
+restart_demo="skip"
 if ((RESTART)); then
   [[ $(omarchy-shell ominous hold 60 2>/dev/null) == ok ]] && hold_between 50 60 && restart_hold="set"
+  [[ $(omarchy-shell ominous demo "basic 60" 2>/dev/null) == ok ]] && restart_demo="set"
   omarchy restart shell >/dev/null 2>&1; wait_for 75 status_ok
   if [[ $restart_hold == set ]]; then hold_between 0 0 && restart_hold="ended" || restart_hold="kept"; fi
+  if [[ $restart_demo == set ]]; then
+    [[ $(jsonget "(d['demoScene'], d['demoSeconds'])") == "('', 0)" ]] && restart_demo="ended" || restart_demo="kept"
+  fi
 fi
 if ! status_ok; then
   echo "FAIL shell answers on the ominous IPC target (is the shell running and the plugin enabled?)"
@@ -549,6 +557,128 @@ test_during_hold() {
 check "test opens a card during a hold and the hold stays" test_during_hold
 ends_by_itself() { omarchy-shell ominous hold 2 >/dev/null && sleep 3 && hold_between 0 0; }
 check "a hold ends by itself" ends_by_itself
+
+# ---- the panel demo (it opens the bar panel on the focused monitor, which takes the keyboard)
+case $restart_demo in
+  ended|kept) check "a shell restart ends a demo" test "$restart_demo" = ended ;;
+  *) ((RESTART)) && echo "SKIP a shell restart ends a demo (the plugin before the restart had no demo)" ;;
+esac
+# Prints the seconds left in the demo.
+demo_left() { jsonget "d['demoSeconds']"; }
+# Whether the demo has $1 to $2 seconds left.
+demo_between() { local s; s=$(demo_left) && ((s >= $1 && s <= $2)); }
+# Whether no demo runs: no scene, no time left, no panel rectangle.
+no_demo() { [[ $(jsonget "(d['demoScene'], d['demoSeconds'], d['demoPanel'])") == "('', 0, None)" ]]; }
+# Whether the demo runs scene $1.
+demo_is() { [[ $(jsonget "d['demoScene']") == "$1" ]]; }
+# Prints the focused monitor's name.
+focused_monitor() { hyprctl monitors -j | python3 -c 'import json,sys; print(next(m["name"] for m in json.load(sys.stdin) if m["focused"]))'; }
+# Whether a panel of the shell is open on monitor $1 (every panel of the shell has this layer).
+panel_on() {
+  hyprctl layers -j | python3 -c '
+import json, sys
+levels = json.load(sys.stdin).get(sys.argv[1], {}).get("levels", {})
+sys.exit(0 if any(l["namespace"] == "omarchy-keyboard-panel" for ls in levels.values() for l in ls) else 1)' "$1"
+}
+# Whether no panel of the shell is open on monitor $1.
+no_panel_on() { ! panel_on "$1"; }
+# Whether status shows the panel's rectangle.
+demo_panel_shown() { [[ $(jsonget "d['demoPanel'] is not None") == True ]]; }
+
+check "outside a demo, status shows no scene, no time and no panel" no_demo
+demo_runs() {
+  [[ $(omarchy-shell ominous demo "more 30") == ok ]] && demo_is more && demo_between 28 30; local r=$?
+  omarchy-shell ominous demo 0 >/dev/null; return $r
+}
+check "demo more 30 runs the scene for 30 s" demo_runs
+demo_replaced() {
+  omarchy-shell ominous demo "basic 60" >/dev/null
+  [[ $(omarchy-shell ominous demo "strategy 20") == ok ]] && demo_is strategy && demo_between 18 20; local r=$?
+  omarchy-shell ominous demo 0 >/dev/null; return $r
+}
+check "a new demo replaces the scene and the time left" demo_replaced
+demo_refuses_bad() {
+  local a r=0
+  omarchy-shell ominous demo "strategy 20" >/dev/null || return 1
+  for a in "party 30" "more 61" "more 0" "more 1.5" "more" "abc" ""; do
+    [[ $(omarchy-shell ominous demo "$a") == *"basic, more, strategy, changed"* ]] || { echo "demo \"$a\" was not refused" >&2; r=1; }
+  done
+  # With no argument at all the shell's IPC refuses the call before the service sees it.
+  omarchy-shell ominous demo >/dev/null 2>&1 && { echo "demo with no argument was not refused" >&2; r=1; }
+  demo_is strategy && demo_between 15 20 || r=1
+  omarchy-shell ominous demo 0 >/dev/null; return $r
+}
+check "demo refuses bad arguments and keeps the running demo" demo_refuses_bad
+demo_ends_early() {
+  omarchy-shell ominous demo "basic 30" >/dev/null
+  [[ $(omarchy-shell ominous demo 0) == "demo ended" ]] && no_demo && [[ $(jsonget "'demo' in d") == False ]]
+}
+check "demo 0 ends the demo, and status is the user's again" demo_ends_early
+demo_ends_by_itself() { omarchy-shell ominous demo "basic 2" >/dev/null && sleep 7 && no_demo; }
+check "a demo ends by itself" demo_ends_by_itself
+demo_ends_in_hold() {
+  omarchy-shell ominous hold 60 >/dev/null && omarchy-shell ominous demo "basic 2" >/dev/null || return 1
+  sleep 7; no_demo && hold_between 1 60; local r=$?
+  omarchy-shell ominous hold 0 >/dev/null; return $r
+}
+check "a demo ends by itself during a hold, and the hold stays" demo_ends_in_hold
+demo_with_hold() {
+  omarchy-shell ominous hold 60 >/dev/null && omarchy-shell ominous demo "basic 30" >/dev/null || return 1
+  hold_between 55 60 && demo_between 25 30; local r=$?
+  omarchy-shell ominous demo 0 >/dev/null; omarchy-shell ominous hold 0 >/dev/null; return $r
+}
+check "a hold and a demo together: both report their own time" demo_with_hold
+demo_real_data_out() {
+  local r=0
+  omarchy-shell ominous set 'calendars ["live-check-calendar"]' >/dev/null && omarchy-shell ominous set 'joinHostsAdd ["live-check.example"]' >/dev/null || return 1
+  omarchy-shell ominous demo "basic 20" >/dev/null || r=1
+  omarchy-shell ominous status > "$BK/demo.out" || r=1
+  grep -q live-check "$BK/demo.out" && { echo "a value of the user's reached the demo status" >&2; r=1; }
+  python3 -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+ok = ([c["value"] for c in d["calendarList"]] == ["personal", "work@example.com"]
+      and set(d["config"]["calendars"]) <= {"personal", "work@example.com"}
+      and d["config"]["joinHostsAdd"] == [] and d["config"]["joinHostsRemove"] == [] and d["config"]["joinServicesRemove"] == []
+      and [c["name"] for c in d["characters"]] == ["boss", "marine", "shiba"])
+sys.exit(0 if ok else 1)' "$BK/demo.out" || r=1
+  omarchy-shell ominous demo 0 >/dev/null
+  [[ $(jsonget "d['config']['calendars']") == "['live-check-calendar']" ]] || r=1
+  omarchy-shell ominous reset "calendars" >/dev/null; omarchy-shell ominous reset "joinHostsAdd" >/dev/null
+  return $r
+}
+check "a demo lists only its fixed calendars, the built-in hosts and the shipped characters" demo_real_data_out
+demo_refuses_changes() {
+  local lead before r=0 c a
+  lead=$(jsonget "d['config']['leadSeconds']"); before=$(sum_of "$OVERRIDES")
+  omarchy-shell ominous demo "basic 20" >/dev/null || return 1
+  for c in 'set|leadSeconds 120' 'test|' 'adopt|latest'; do
+    if [[ -n ${c#*|} ]]; then a=$(omarchy-shell ominous "${c%%|*}" "${c#*|}"); else a=$(omarchy-shell ominous "${c%%|*}"); fi
+    [[ $a == "demo running: nothing changed" ]] || { echo "${c%%|*} answered: $a" >&2; r=1; }
+  done
+  [[ $(omarchy-shell ominous defaults) == "your defaults: epoch "* ]] || r=1
+  overlay_closed || r=1
+  omarchy-shell ominous demo 0 >/dev/null; settle
+  [[ $(jsonget "d['config']['leadSeconds']") == "$lead" && $(sum_of "$OVERRIDES") == "$before" ]] || r=1
+  hide; wait_for 15 overlay_closed; return $r
+}
+check "during a demo set, test and adopt are refused and defaults prints" demo_refuses_changes
+demo_opens_panel() {
+  local mon r=0 more basic
+  mon=$(focused_monitor)
+  omarchy-shell ominous demo "more 5" >/dev/null && wait_for 25 demo_panel_shown || return 1
+  [[ $(jsonget "d['demoPanel']['monitor']") == "$mon" ]] && panel_on "$mon" || r=1
+  more=$(jsonget "d['demoPanel']['height']")
+  # It closes by itself: the demo ends at the service's next check, within 5 s of its end.
+  wait_for 60 no_panel_on "$mon" && no_demo || r=1
+  omarchy-shell ominous demo "basic 10" >/dev/null && wait_for 25 demo_panel_shown || return 1
+  basic=$(jsonget "d['demoPanel']['height']")
+  ((more > basic)) || { echo "the panel with More settings open ($more) is not taller than closed ($basic)" >&2; r=1; }
+  omarchy-shell ominous demo 0 >/dev/null
+  no_demo && wait_for 25 no_panel_on "$mon" || r=1
+  return $r
+}
+check "a demo opens the panel on the focused monitor with its look, reports it, and closes it" demo_opens_panel
 
 # ---- keys (opt-in)
 state_mode_is() { [[ $(python3 -c "import json;print(json.load(open('$STATE'))['mode'])" 2>/dev/null) == "$1" ]]; }

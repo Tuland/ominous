@@ -32,6 +32,9 @@ Item {
   property real viewTop: 0
   property real viewHeight: height
 
+  // A demo holds the panel: a change is refused and every row keeps the scene's value (snapBack);
+  // the choices that send nothing (a playful group, Custom) do not switch.
+  property bool demo: false
   // The playful group the user switched to, before choosing in it; "" = the one in use.
   property string playfulKind: ""
   // The user chose "Custom" for the veil and has not moved the slider yet.
@@ -66,8 +69,13 @@ Item {
   property bool calendarsChoose: false
 
   signal openConfig()
+  // Inside the panel only: every row closes its menus and clears its typed text (forget).
+  signal forgetRows()
 
-  /** Drops the choices made but not applied (a group, Custom, Choose), as the panel opens again. */
+  /**
+   * Drops the choices made but not applied (a group, Custom, Choose), closes every menu without
+   * applying its ticks and clears the typed host, as the panel opens again or a demo takes it over.
+   */
   function forget(): void {
     panel.playfulKind = ""
     panel.veilCustom = false
@@ -75,6 +83,40 @@ Item {
     panel.moreOpen = false
     panel.reply = ""
     panel.confirming = ""
+    panel.forgetRows()
+  }
+
+  /**
+   * Puts every row back to the model after a demo refused a change: a typed number, Choose,
+   * Custom and ticks are dropped, and the rows are built again from the scene's values.
+   */
+  function snapBack(): void {
+    panel.playfulKind = ""
+    panel.veilCustom = false
+    panel.calendarsChoose = false
+    panel.forgetRows()
+    panel.sections = JSON.parse(panel.sectionsText)
+  }
+
+  /**
+   * Where a part of the panel sits, for a demo's view: "" is the top, "more" is "More settings",
+   * and a row's key is the top of the section block that shows the row (the separator above its
+   * title). A row not shown now gives the top.
+   *
+   * @param key "", "more" or a row's key (Logic.DEMO_SCENES, `look.top`).
+   * @returns The y in the panel, in pixels.
+   */
+  function sectionY(key: string): real {
+    if (key === "more") return panel.moreY
+    for (let i = 0; key !== "" && i < content.children.length; i++) {
+      const block = content.children[i]
+      // A delegate's modelData holds its rows as a QML list: no Array methods, only length and [].
+      const rows = block.modelData ? block.modelData.rows : null
+      for (let j = 0; rows && j < rows.length; j++) {
+        if (rows[j] && rows[j].key === key) return content.y + block.y
+      }
+    }
+    return 0
   }
 
   /**
@@ -224,9 +266,11 @@ Item {
     width: panel.width
     spacing: Style.space(2)
 
+    // Only while something is set outside ominous.json; what to do about it in the tooltip.
     Text {
+      visible: text !== ""
       width: parent.width
-      text: Logic.PANEL_TEXT.fileLine
+      text: panel.model.fileLine
       textFormat: Text.PlainText
       elide: Text.ElideRight
       maximumLineCount: 1
@@ -235,7 +279,7 @@ Item {
       font.family: Style.font.family
       font.pixelSize: Style.font.caption
 
-      HoverTip { tip: Logic.PANEL_TEXT.fileLine }
+      HoverTip { tip: Logic.PANEL_TEXT.fileLineTip }
     }
 
     // The last save or reset: one line, the whole reply in its tooltip.
@@ -358,6 +402,24 @@ Item {
           readonly property string control: row.modelData.control
           width: section.width
           spacing: Style.spacing.xs
+
+          // As the panel forgets: menus closed with nothing applied, no text left typed.
+          Connections {
+            target: panel
+            /** Closes the row's menus and clears its host field. */
+            function onForgetRows(): void {
+              calendarsMenu.picked = null
+              hostsMenu.picked = null
+              poolMenu.picked = null
+              calendarsMenu.close()
+              hostsMenu.close()
+              poolMenu.close()
+              playfulMenu.close()
+              nextMenu.close()
+              hostField.text = ""
+              hostField.refused = false
+            }
+          }
 
           // The setting's line: name on the left; on the right its control when it fits on the
           // line (switch, seconds), and Reset before it when the value was set here.
@@ -554,7 +616,7 @@ Item {
             options: row.control === "playful"
               ? row.modelData.groups.map(function(g) { return { value: g.kind, label: g.title } }) : []
             value: row.control === "playful" ? (panel.playfulKind || row.modelData.kind) : ""
-            onPicked: function(v) { panel.playfulKind = v }
+            onPicked: function(v) { if (!panel.demo) panel.playfulKind = v }
           }
 
           // A list set here hides ominous.json's: say so, and what Reset gives back.
@@ -571,6 +633,7 @@ Item {
           }
 
           Dropdown {
+            id: playfulMenu
             readonly property string kind: row.control === "playful" ? (panel.playfulKind || row.modelData.kind) : ""
             readonly property var group: row.control === "playful"
               ? row.modelData.groups.filter(function(g) { return g.kind === kind })[0] : null
@@ -587,6 +650,7 @@ Item {
           }
 
           Dropdown {
+            id: nextMenu
             visible: row.control === "next"
             width: row.width
             showLabel: false
@@ -646,7 +710,7 @@ Item {
               if (v === "theme") {
                 panel.veilCustom = false
                 panel.command("set", "dim theme")
-              } else {
+              } else if (!panel.demo) {
                 panel.veilCustom = true
               }
             }

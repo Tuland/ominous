@@ -80,8 +80,10 @@ alert opens on the focused monitor.
 
 A click on the bomb in the bar opens the panel. Its header shows the next meeting's start
 ("Next meeting 14:30", the weekday first when it is not today), never its title; the same line
-is the icon's tooltip. Under it, a line says that the choices made here win over
-`ominous.json` until you save them to it. Then the settings, in four sections; what each does
+is the icon's tooltip. Under it, while something is set here and not yet in `ominous.json` (a
+setting, or the mode or a theme chosen on the card, in the panel or with `theme`), a short line
+says so; its tooltip says that these win over the file until you save them with **Save to config
+file**. Then the settings, in four sections; what each does
 shows on its name, as a tooltip. Only the ones used most are always there: **Only meetings with
 a link**, **Calendars**, **Mode**, **Playful character** (with a strategy, the **Next character**
 too) and **Card appears**. The rest wait behind **More settings**, which opens with one click
@@ -148,6 +150,7 @@ omarchy-shell ominous save                     # move them into ominous.json (ba
 omarchy-shell ominous help                     # the commands, one line each
 omarchy-shell ominous mode "professional"      # the mode for the next cards, as the card's switch saves it
 omarchy-shell ominous hold 30                  # hold real alerts for 30 s (at most 60), for screenshots; hold 0 ends it
+omarchy-shell ominous demo "more 20"           # the bar panel with made-up data for 20 s (at most 60), for screenshots; demo 0 ends it
 ```
 
 `preview` takes `<relaxed|tense|angry> [professional|playful] [title...]`. Without a mode it uses
@@ -156,6 +159,18 @@ the current one and saves nothing; a long title is a quick way to check that tex
 `hold` is for development: while it lasts no alert opens and an open card is not updated, and
 it ends by itself (a shell restart ends it too). A meeting due meanwhile alerts right after,
 if its alert window is still open. `status` shows the seconds left as `holdSeconds`.
+
+`demo` is for development too: `demo "<scene> <seconds>"` opens the bar panel on the focused
+monitor with made-up settings (calendars `work@example.com` and `Personal`, the built-in join
+hosts, the shipped characters, a start 30 minutes away) and one of four looks: `basic` (the rows
+always shown), `more` ("More settings" open), `strategy` (a strategy, the next character and
+"Picked from" with one character left out) or `changed` (settings changed here, with their
+Reset). The panel takes the keyboard while it is open. The demo ends by itself after at most
+60 seconds, with `demo 0`, when you close the panel, or with a shell restart; meanwhile `status`
+shows the made-up settings (with `demoScene`, `demoSeconds` and `demoPanel`, where the panel is
+in a capture of its monitor), and every command that would change a setting or a file, open a
+card or read OmaCal answers "demo running: nothing changed", from the panel or a terminal. It
+opens the panel only on Omarchy's own bar.
 
 `test` and `preview` show the next playful character without using it up.
 

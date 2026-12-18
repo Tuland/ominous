@@ -44,7 +44,7 @@ and "Open config".
 
 #### Scenario: Order on screen
 - **WHEN** the panel opens
-- **THEN** from top to bottom it shows the header, the line about the config file, Meetings, Character, Timing, "More settings", and the buttons "Test card" and "Open config"
+- **THEN** from top to bottom it shows the header, the line about the config file when there is something to save, Meetings, Character, Timing, "More settings", and the buttons "Test card" and "Open config"
 
 ### Requirement: Meetings section
 The Meetings section SHALL hold "Only meetings with a link" (`onlyWithLink`), "Calendars" and
@@ -184,11 +184,16 @@ The button itself SHALL NOT write the file.
 ### Requirement: Panel without a direct link to the service
 When the bar cannot reach the service object, the panel SHALL work through the same `ominous`
 IPC commands a terminal uses. This happens, for example, on a bar that replaces Omarchy's own.
-What the panel shows and does SHALL be the same either way.
+What the panel shows and does SHALL be the same either way, except that only a panel with a
+direct link opens by itself for a demo (`panel-demo`).
 
 #### Scenario: Replacement bar
 - **WHEN** the shell gives the widget no service object and the user changes "Card appears"
 - **THEN** the change is made through the `set` command, and `status` shows it with the source `panel`
+
+#### Scenario: A demo on a replacement bar
+- **WHEN** the shell gives the widget no service object and the user runs `demo "basic 10"`
+- **THEN** the panel does not open, and `status` shows `demoPanel` null for the whole demo
 
 ### Requirement: Panel before the service is ready
 Until the service has read its files, the panel SHALL show that Ominous is starting, and SHALL
@@ -235,12 +240,19 @@ hint.
 - **THEN** "More settings" shows no hint
 
 ### Requirement: The line about the config file
-Under the header, the panel SHALL show one fixed line saying that the choices made in the panel
-win over `ominous.json` until they are saved to it.
+Under the header, the panel SHALL show one short line, whole on one line, only while something
+that "Save to config file" would move into `ominous.json` is set outside it: a value set from the
+panel, or the mode or a theme saved by the card, the panel or `theme`. Its tooltip SHALL say
+that these win over `ominous.json` until saved, and where to save them. With nothing to save,
+the line SHALL NOT show.
 
 #### Scenario: Reading the panel
-- **WHEN** the panel opens
-- **THEN** under the header one line says that panel choices cover the file until they are saved
+- **WHEN** "Card appears" was set from the panel
+- **THEN** under the header one line says that settings made here are not in `ominous.json` yet, and its tooltip says that they win over the file until saved with "Save to config file" under "More settings"
+
+#### Scenario: Nothing to save
+- **WHEN** every setting, the mode and the themes come from `ominous.json` or the defaults
+- **THEN** no line about the config file shows
 
 ### Requirement: Save to config file button
 "Save to config file" SHALL ask for confirmation, then do what the `save` command does. The

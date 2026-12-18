@@ -19,6 +19,7 @@
 //   Theme commands ........... themeCatalog, formatThemeList, themeCommand
 //   Characters ............... isCharacterName, cleanNames, parseServiceState, serviceStateText, withState, initialEpoch, rotationPool, randomIndex, dealRound, reconcileBag, fnv1a, localDay, dailyOrder, dailyPick, dailyAfterCard, nextCharacter, consumeCharacter, pickTime, nextCommand, formatNext, excludeCommand, formatExclude, defaultsDiff, defaultsCommand, formatDefaults
 //   Bar panel ................ choiceEmoji, poolCommands, panelModel (PANEL_ROWS, PANEL_ALWAYS, PANEL_TEXT)
+//   Panel demo ............... demoCommand, demoStatus, demoRefuses, demoPanelRect (DEMO_SCENES)
 //   Payloads ................. eventPayload, look, cardTiming, followLook, normalizeNotice, normalizePayload, previewPayload
 
 // ---------------------------------------------------------------- Constants
@@ -3188,7 +3189,8 @@ var PANEL_TEXT = {
   resetSettingsTip: "Brings every setting back to ominous.json or the default, the mode too; the pool stays. Asks first.",
   terminalCommandsTip: "Opens a terminal with every Ominous command, and a prompt to try them.",
   resetTip: "Set here: Reset brings back the value of ominous.json or the default.",
-  fileLine: "Choices made here win over ominous.json until you save them to it.",
+  fileLine: "Set here, not in the config file yet",
+  fileLineTip: "Settings made here win over ominous.json until you save them: More settings, Save to config file.",
   more: "More settings",
   moreOpenMark: "\u25be",
   moreClosedMark: "\u25b8",
@@ -3248,18 +3250,20 @@ function poolCommands(ticked, items) {
  * @param {*} status Service.statusObject(), or the parsed `status` reply; null before any.
  * @param {number} nowMs Now, epoch milliseconds.
  * Each row is marked `always` (PANEL_ALWAYS); `moreHint` is "" unless a row behind "More settings"
- * was set here or the pool has an exclusion.
+ * was set here or the pool has an exclusion. `fileLine` is "" unless something "Save to config
+ * file" would move into ominous.json is set outside it (a source "panel" or "saved"); the pool
+ * does not count, as saving leaves it in the panel.
  *
  * @returns {{ready: boolean, header: {title: string, line: string}, tooltip: string,
  *     sections: {title: string, rows: Object<string, *>[]}[], buttons: {id: string, label: string, tooltip?: string}[],
- *     moreButtons: {id: string, label: string, tooltip: string}[], moreHint: string}}
+ *     moreButtons: {id: string, label: string, tooltip: string}[], moreHint: string, fileLine: string}}
  */
 function panelModel(status, nowMs) {
   var startMs = status && typeof status.nextStart === "string" ? Date.parse(status.nextStart) : NaN
   var line = isFinite(startMs) ? PANEL_TEXT.nextMeeting + " " + clockLabel(startMs, nowMs) : PANEL_TEXT.noMeeting
   if (!status || status.ready !== true || !status.config || typeof status.config !== "object")
     return { ready: false, header: { title: PANEL_TEXT.title, line: PANEL_TEXT.starting }, tooltip: PANEL_TEXT.title,
-             sections: [], buttons: [], moreButtons: [], moreHint: "" }
+             sections: [], buttons: [], moreButtons: [], moreHint: "", fileLine: "" }
   var cfg = status.config
   var sources = status.sources && typeof status.sources === "object" ? status.sources : {}
   // Without the panel's values: what Reset gives back. An older status has none: the effective.
@@ -3402,7 +3406,148 @@ function panelModel(status, nowMs) {
            moreButtons: [{ id: "save", label: PANEL_TEXT.saveConfig, tooltip: PANEL_TEXT.saveConfigTip },
                          { id: "reset", label: PANEL_TEXT.resetSettings, tooltip: PANEL_TEXT.resetSettingsTip },
                          { id: "terminal", label: PANEL_TEXT.terminalCommands, tooltip: PANEL_TEXT.terminalCommandsTip }],
-           moreHint: changedBehind ? PANEL_TEXT.moreHint : "" }
+           moreHint: changedBehind ? PANEL_TEXT.moreHint : "",
+           fileLine: Object.keys(sources).some(function(k) { return sources[k] === "panel" || sources[k] === "saved" })
+             ? PANEL_TEXT.fileLine : "" }
+}
+
+// ---------------------------------------------------------------- Panel demo
+// The `demo` command: the bar panel with synthetic data and a chosen look, for a bounded time,
+// so it can be captured for the docs. Nothing here reads the user's files or OmaCal.
+
+/** The longest demo, in seconds: the same bound as a hold. */
+var DEMO_MAX_SECONDS = HOLD_MAX_SECONDS
+
+/**
+ * The scenes, in the order the error names them. Each is in playful mode with the latest
+ * defaults, except for what it names: the playful theme or strategy, the excluded characters,
+ * the next character, the values set from the panel (`overrides`), and the panel's `look`.
+ * "Picked from" is a row behind "More settings", so `strategy` opens it.
+ *
+ * `look.top` is what the panel's view shows at its top, since with "More settings" open the
+ * panel scrolls: "" for its own top, "more" for "More settings", or a row's key for that row's
+ * section ("mode": the Character section). A row, never a number of pixels, so it stays right
+ * as the theme's font or the rows change.
+ *
+ * @type {Object<string, {playful: string, exclude: string[], next: string, overrides: Object<string, *>,
+ *     look: {moreOpen: boolean, top: string}}>}
+ */
+var DEMO_SCENES = {
+  basic: { playful: "marine", exclude: [], next: "", overrides: {}, look: { moreOpen: false, top: "" } },
+  more: { playful: "marine", exclude: [], next: "", overrides: {}, look: { moreOpen: true, top: "more" } },
+  strategy: { playful: "shuffle", exclude: ["boss"], next: "shiba", overrides: {}, look: { moreOpen: true, top: "mode" } },
+  changed: { playful: "marine", exclude: [], next: "",
+             overrides: { leadSeconds: 120, calendars: ["work@example.com"], dim: 0.8 }, look: { moreOpen: false, top: "" } }
+}
+
+/** The shipped characters and their emoji (themes/<name>.json), the only ones a demo lists. */
+var DEMO_CHARACTERS = [{ name: "boss", emoji: "👔" }, { name: "marine", emoji: "🪖" },
+                       { name: "shiba", emoji: "🐕" }]
+
+/** OmaCal's calendars as a demo lists them (parseCalendars's shape). */
+var DEMO_CALENDARS = [{ name: "Personal", value: "personal" }, { name: "work@example.com", value: "work@example.com" }]
+
+/** The commands refused while a demo runs: each changes a setting or a file, opens a card or runs OmaCal. */
+var DEMO_REFUSED = ["set", "reset", "save", "mode", "theme", "pin", "exclude", "include", "adopt", "test", "preview", "calendars"]
+
+/** What a refused command answers during a demo. */
+var DEMO_REFUSAL = "demo running: nothing changed"
+
+/**
+ * Reads the `demo` command: `0` ends a demo; `"<scene> <seconds>"` starts one, a scene of
+ * DEMO_SCENES and whole seconds from 1 to DEMO_MAX_SECONDS, digits only.
+ *
+ * @param {*} spec The argument, as typed; untrusted.
+ * @returns {{scene: string, seconds: number}|{error: string}} The scene ("" to end) and its
+ *     seconds, or why the argument is refused.
+ */
+function demoCommand(spec) {
+  var t = String(spec === undefined || spec === null ? "" : spec).trim()
+  if (t === "0") return { scene: "", seconds: 0 }
+  var m = /^([a-z]+)\s+([0-9]{1,2})$/.exec(t)
+  var s = m ? Number(m[2]) : NaN
+  if (!m || !Object.prototype.hasOwnProperty.call(DEMO_SCENES, m[1]) || !(s >= 1 && s <= DEMO_MAX_SECONDS))
+    return { error: 'demo takes "<scene> <seconds>": a scene (' + Object.keys(DEMO_SCENES).join(", ")
+                    + ") and whole seconds from 1 to " + DEMO_MAX_SECONDS + "; demo 0 ends it" }
+  return { scene: m[1], seconds: s }
+}
+
+/**
+ * The whole status of a demo, in the shape of Service.statusObject, from fixed values and the
+ * scene: nothing from ominous.json, the state files, OmaCal or the user's themes. Only `run`
+ * describes the run itself. The next start is 30 minutes after the demo began, at most 23:59
+ * that day, so the header reads a plain time for the whole demo.
+ *
+ * @param {string} scene A scene of DEMO_SCENES.
+ * @param {{ready: boolean, holdSeconds: number, demoStartMs: number, demoSeconds: number, demoPanel: *}} run The
+ *     run's own fields: whether the service is ready, the hold's and the demo's seconds left,
+ *     when the demo began (epoch milliseconds), and the panel's rectangle or null.
+ * @returns {Object<string, *>}
+ */
+function demoStatus(scene, run) {
+  var sc = DEMO_SCENES[scene]
+  var file = defaultsFor(LATEST_EPOCH)
+  /** @type {ThemeChoice} */
+  var saved = sc.playful === file.themes.playful ? {} : { playful: sc.playful }
+  var themes = { professional: file.themes.professional, playful: sc.playful }
+  var start = new Date(run.demoStartMs)
+  var lastMinute = new Date(start.getFullYear(), start.getMonth(), start.getDate(), 23, 59).getTime()
+  return {
+    ready: run.ready === true,
+    config: withOverrides(file, sc.overrides),
+    sources: configSources([], sc.overrides, false, saved),
+    overrides: JSON.parse(JSON.stringify(sc.overrides)),
+    fileValues: fileValues(file),
+    ignoredOverrides: [], unknownKeys: [], ignoredValues: [], configError: "",
+    mode: "playful",
+    themes: themes,
+    themeError: "",
+    defaults: { epoch: LATEST_EPOCH, latest: LATEST_EPOCH, known: true },
+    strategy: isStrategy(sc.playful) ? sc.playful : "",
+    next: sc.next,
+    excluded: sc.exclude.slice(),
+    characters: DEMO_CHARACTERS.map(function(c) { return { name: c.name, emoji: c.emoji, source: "shipped" } }),
+    calendarList: DEMO_CALENDARS.map(function(c) { return { name: c.name, value: c.value } }),
+    cardCharacter: "",
+    events: 1,
+    upcomingAlertable: 1,
+    nextStart: new Date(Math.min(run.demoStartMs + 30 * 60000, lastMinute)).toISOString(),
+    lastFetch: new Date(run.demoStartMs).toISOString(),
+    lastError: "",
+    holdSeconds: run.holdSeconds,
+    demoScene: scene,
+    demoSeconds: run.demoSeconds,
+    demoPanel: run.demoPanel || null,
+    demo: { scene: scene, look: { moreOpen: sc.look.moreOpen, top: sc.look.top } }
+  }
+}
+
+/**
+ * Whether a command is refused while a demo runs (DEMO_REFUSED). `status`, `config`, `themes`,
+ * `defaults`, `help`, `hold`, `demo` and the other commands that only print are not.
+ *
+ * @param {string} verb The command.
+ * @returns {boolean}
+ */
+function demoRefuses(verb) {
+  return DEMO_REFUSED.indexOf(verb) >= 0
+}
+
+/**
+ * The panel card's place in a capture of its monitor: the logical rectangle and corner radius
+ * times the screen's scale, the rectangle rounded outward so the whole card is inside.
+ *
+ * @param {{x: number, y: number, width: number, height: number}} rect In logical pixels.
+ * @param {number} radius The corner radius, logical pixels.
+ * @param {number} ratio The screen's devicePixelRatio; 1 when not a positive number.
+ * @param {string} monitor The monitor's name.
+ * @returns {{monitor: string, x: number, y: number, width: number, height: number, radius: number}}
+ */
+function demoPanelRect(rect, radius, ratio, monitor) {
+  var r = ratio > 0 ? ratio : 1
+  var x = Math.floor(rect.x * r), y = Math.floor(rect.y * r)
+  return { monitor: monitor, x: x, y: y, width: Math.ceil((rect.x + rect.width) * r) - x,
+           height: Math.ceil((rect.y + rect.height) * r) - y, radius: Math.ceil(radius * r) }
 }
 
 // ---------------------------------------------------------------- Payloads

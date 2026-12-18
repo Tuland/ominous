@@ -47,12 +47,19 @@ All notable changes to Ominous are listed here. The format follows
   ignored value or changed since Ominous read it is left as it is. See
   [saving to the file](docs/configuration.md#saving-to-the-file).
 - `help` (**Terminal commands** in the panel): the commands, one line each.
+- `demo "<scene> <seconds>"`: the bar panel on the focused monitor with made-up data and one of
+  four looks (`basic`, `more`, `strategy`, `changed`), for screenshots without your calendars,
+  hosts or settings. It ends by itself after at most 60 seconds, at `demo 0` or at a click
+  outside the panel; meanwhile the commands that change something are refused. `status` shows
+  `demoSeconds` and the panel's place. See [commands](docs/usage.md#commands).
 - Calendars and join hosts from the panel: choose the calendars that alert from OmaCal's list,
   and tick meeting services or add hosts in a menu.
 - `joinServicesRemove`, `joinHostsAdd` and `joinHostsRemove` change the default join hosts
   without copying the whole list, so services added to the defaults later still arrive. See
   [join hosts](docs/configuration.md#join-hosts).
 - Each character has an emoji, shown beside it in the panel; a theme of your own may set one.
+- Under the panel's header, a short line shows only while something set from the panel, the card
+  or `theme` is not in `ominous.json` yet; its tooltip says how to save it there.
 - A [glossary](docs/glossary.md) of the words the card, the panel and the docs use.
 
 ### Changed

@@ -51,6 +51,19 @@ describe("bar panel model", () => {
     assert.equal(L.panelModel(status({ sources: { tenseSeconds: "ominous.json", dim: "default" } }), now).moreHint, "")
   })
 
+  test("the line about the config file: only while something to save is set outside it, short, its tip longer", () => {
+    const line = (sources) => L.panelModel(status({ sources }), now).fileLine
+    assert.equal(line({ tenseSeconds: "ominous.json", dim: "default" }), "", "nothing to save: no line")
+    assert.equal(line({}), "")
+    assert.equal(line({ leadSeconds: "panel" }), L.PANEL_TEXT.fileLine)
+    assert.equal(line({ mode: "saved" }), L.PANEL_TEXT.fileLine, "a mode saved by the card moves into the file on save")
+    assert.equal(line({ "themes.playful": "saved" }), L.PANEL_TEXT.fileLine)
+    assert.equal(L.panelModel(status({ sources: {}, excluded: ["boss"] }), now).fileLine, "", "the pool stays in the panel")
+    assert.equal(L.panelModel(null, now).fileLine, "")
+    assert.ok(L.PANEL_TEXT.fileLine.length <= 40, "fits the panel's width whole")
+    assert.ok(L.PANEL_TEXT.fileLineTip.length > L.PANEL_TEXT.fileLine.length && !L.PANEL_TEXT.fileLineTip.includes(L.PANEL_TEXT.fileLine))
+  })
+
   test("the pool reads Picked from, with how many are in play and what a click does", () => {
     const pool = row(L.panelModel(status({ excluded: ["boss"] }), now), "pool")
     assert.equal(pool.label, "Picked from")

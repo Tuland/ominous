@@ -12,9 +12,10 @@ import "Logic.js" as Logic
  * everything into its database, and `omacal agenda --json` reads it.
  *
  * In: `shell`, `manifest` and `pluginRegistry` from the plugin host; ominous.json, the state
- * files and the theme folders, all watched.
- * Out: `shell.summon` calls; the IPC target `ominous`, and `command()` and `statusObject()` for
- * the bar panel; writes themes.json, service.json, overrides.json and the mode in state.json.
+ * files and the theme folders, all watched; `notePanelRect()` from the bar widget during a demo.
+ * Out: `shell.summon` calls; the IPC target `ominous`, and `command()`, `statusObject()` and
+ * `demoScene` for the bar panel; writes themes.json, service.json, overrides.json and the mode
+ * in state.json.
  *
  * Terms follow docs/glossary.md.
  */
@@ -142,6 +143,13 @@ Item {
   // When the hold of real alerts ends (epoch ms), 0 without one; set by the `hold` command, in
   // memory only, so a shell restart ends it.
   property real holdUntilMs: 0
+  // The running demo (`demo`): its scene ("" for none), when it began and when it ends (epoch
+  // ms), and the panel's rectangle in a capture once the bar widget reports it (null before).
+  // In memory only, so a shell restart ends it.
+  property string demoScene: ""
+  property real demoStartMs: 0
+  property real demoUntilMs: 0
+  property var demoPanel: null
   property string lastError: ""
   property real lastFetchMs: 0
 
@@ -286,6 +294,7 @@ Item {
    * @returns What was saved, or why nothing was.
    */
   function cmdSave(): string {
+    if (root.refused("save")) return Logic.DEMO_REFUSAL
     if (!root.ready) return "not ready yet, try again"
     const now = root.readNow(root.configPath)
     if (!now.ok) return "nothing saved: ominous.json cannot be read"
@@ -471,6 +480,8 @@ Item {
    * first run after a hold ends follows the agenda card first. Runs every 5 s.
    */
   function tick(): void {
+    // First: a demo ends on time, even while a hold returns early below.
+    if (root.demoScene !== "" && Logic.holdLeft(root.demoUntilMs, Date.now()) === 0) root.endDemo()
     if (!root.ready) return
     if (Logic.holdsAlerts(root.holdUntilMs, null, Date.now())) return
     if (root.holdUntilMs !== 0) {
@@ -968,6 +979,7 @@ Item {
 
   /** `test`: a synthetic meeting 60 s out, no calendar needed; shows the next character without using it up. */
   function cmdTest(): string {
+    if (root.refused("test")) return Logic.DEMO_REFUSAL
     if (!root.cardReady()) return "not ready yet, try again"
     var now = Date.now()
     const ok = root.summon(root.withLook({ title: "Ominous test meeting", startMs: now + 60000, endMs: now + 30 * 60000,
@@ -986,6 +998,7 @@ Item {
    * @param spec "<phase> [mode] [title...]".
    */
   function cmdPreview(spec: string): string {
+    if (root.refused("preview")) return Logic.DEMO_REFUSAL
     if (!root.cardReady()) return "not ready yet, try again"
     var r = Logic.previewPayload(spec, Date.now())
     if (r.error) return r.error
@@ -1018,6 +1031,7 @@ Item {
    * @param spec A theme name.
    */
   function cmdPin(spec: string): string {
+    if (root.refused("pin")) return Logic.DEMO_REFUSAL
     if (!root.ready) return "not ready yet, try again"
     root.refreshNext()
     const d = Logic.nextCommand("pin", spec, root.rotationContext())
@@ -1035,6 +1049,7 @@ Item {
    * @param spec A theme name, or "" for `excluded`.
    */
   function cmdExclude(verb: string, spec: string): string {
+    if (root.refused(verb)) return Logic.DEMO_REFUSAL
     if (!root.ready) return "not ready yet, try again"
     const d = Logic.excludeCommand(verb, spec, root.rotationContext())
     if (d.state) root.saveService(d.state)
@@ -1048,6 +1063,7 @@ Item {
    * @param spec For "adopt": "latest" or an epoch number.
    */
   function cmdDefaults(verb: string, spec: string): string {
+    if (root.refused(verb)) return Logic.DEMO_REFUSAL
     if (!root.ready) return "not ready yet, try again"
     const d = Logic.defaultsCommand(verb, spec, root.defaultsContext())
     if (d.state) root.saveService(d.state)
@@ -1063,6 +1079,7 @@ Item {
     // Before the folders are ready the state file has no path, so a write would be lost, and
     // the theme folders may not be listed yet, so a theme would be "not found". A folder that
     // does not exist ends Ready too, so this never waits forever.
+    if (root.refused("theme")) return Logic.DEMO_REFUSAL
     if (!root.ready) return "not ready yet, try again"
     var names = root.themeCatalog().map(function(t) { return t.name })
     var r = Logic.themeCommand(spec, Logic.parseThemeOverrides(root.themesStateText), names, root.mode)
@@ -1077,6 +1094,7 @@ Item {
    * @param spec "<key> <value>".
    */
   function cmdSet(spec: string): string {
+    if (root.refused("set")) return Logic.DEMO_REFUSAL
     if (!root.ready) return "not ready yet, try again"
     const r = Logic.setCommand(spec, root.overrides.values, root.config)
     if (r.values) root.saveOverrides(r.values)
@@ -1090,6 +1108,7 @@ Item {
    * @param spec The key, or "all".
    */
   function cmdReset(spec: string): string {
+    if (root.refused("reset")) return Logic.DEMO_REFUSAL
     if (!root.ready) return "not ready yet, try again"
     const r = Logic.resetCommand(spec, root.overrides.values)
     if (r.all) {
@@ -1106,6 +1125,7 @@ Item {
    * @param spec "professional" or "playful".
    */
   function cmdMode(spec: string): string {
+    if (root.refused("mode")) return Logic.DEMO_REFUSAL
     if (!root.ready) return "not ready yet, try again"
     const r = Logic.modeCommand(spec)
     if (r.error) return r.error
@@ -1126,6 +1146,57 @@ Item {
     return r.message
   }
 
+  /**
+   * `demo`: the bar panel with synthetic data and a scene's look for a while, for captures of
+   * the panel (Logic.demoCommand); `demo 0` ends it. A new demo replaces the scene and the time.
+   *
+   * @param spec "<scene> <seconds>" or "0".
+   * @returns What happens, or why the argument is refused.
+   */
+  function cmdDemo(spec: string): string {
+    const r = Logic.demoCommand(spec)
+    if (r.error) return r.error
+    if (r.scene === "") {
+      root.endDemo()
+      return "demo ended"
+    }
+    const now = Date.now()
+    root.demoStartMs = now
+    root.demoUntilMs = now + r.seconds * 1000
+    root.demoScene = r.scene
+    return "ok"
+  }
+
+  /** Ends the demo, if one runs: the bar widget that holds it closes its panel. */
+  function endDemo(): void {
+    root.demoScene = ""
+    root.demoStartMs = 0
+    root.demoUntilMs = 0
+    root.demoPanel = null
+  }
+
+  /**
+   * Whether a command is refused now: a demo runs and the command changes something
+   * (Logic.demoRefuses).
+   *
+   * @param verb The command.
+   * @returns Whether to refuse it.
+   */
+  function refused(verb: string): bool { return root.demoScene !== "" && Logic.demoRefuses(verb) }
+
+  /**
+   * Notes where the bar widget holding the demo shows its panel card, for `status`; ignored
+   * when no demo runs.
+   *
+   * @param rect The card's rectangle on its screen, logical pixels; null while it is not settled.
+   * @param radius The card's corner radius, logical pixels.
+   * @param ratio The screen's devicePixelRatio.
+   * @param monitor The screen's name.
+   */
+  function notePanelRect(rect: var, radius: real, ratio: real, monitor: string): void {
+    root.demoPanel = root.demoScene !== "" && rect ? Logic.demoPanelRect(rect, radius, ratio, monitor) : null
+  }
+
   /** `config`: ominous.json's values with the defaults filled in; panel values named at the top. */
   function cmdConfig(): string {
     if (!root.ready) return "not ready yet, try again"
@@ -1138,18 +1209,26 @@ Item {
    * @returns What happens.
    */
   function cmdCalendars(): string {
+    if (root.refused("calendars")) return Logic.DEMO_REFUSAL
     if (!calendarsProc.running) calendarsProc.running = true
     return "reading the calendars"
   }
 
 
   /**
-   * What `status` prints, as an object: the bar panel binds to it. Never a meeting title.
+   * What `status` prints, as an object: the bar panel binds to it. Never a meeting title; during
+   * a demo, the demo's fixed values (Logic.demoStatus).
    *
    * @returns The status.
    */
   function statusObject(): var {
-    var s = Logic.statusSnapshot(root.events, root.effectiveConfig, Date.now())
+    const now = Date.now()
+    const hold = Logic.holdLeft(root.holdUntilMs, now)
+    // During a demo, a status of fixed values only: nothing of the user's reaches it.
+    if (root.demoScene !== "")
+      return Logic.demoStatus(root.demoScene, { ready: root.ready, holdSeconds: hold, demoStartMs: root.demoStartMs,
+                                                demoSeconds: Logic.holdLeft(root.demoUntilMs, now), demoPanel: root.demoPanel })
+    var s = Logic.statusSnapshot(root.events, root.effectiveConfig, now)
     return {
       ready: root.ready,
       config: root.effectiveConfig,
@@ -1176,7 +1255,10 @@ Item {
       nextStart: s.nextStart,
       lastFetch: root.lastFetchMs ? new Date(root.lastFetchMs).toISOString() : null,
       lastError: root.lastError,
-      holdSeconds: Logic.holdLeft(root.holdUntilMs, Date.now())
+      holdSeconds: hold,
+      demoScene: "",
+      demoSeconds: 0,
+      demoPanel: null
     }
   }
 
@@ -1298,6 +1380,15 @@ Item {
      * @param spec The seconds.
      */
     function hold(spec: string): string { return root.cmdHold(spec) }
+
+    /**
+     * IPC: shows the bar panel with synthetic data for a while, to capture it: `demo "more 20"`
+     * (a scene: basic, more, strategy or changed; whole seconds, at most 60); `demo 0` ends it.
+     * It ends by itself; meanwhile the commands that change something are refused.
+     *
+     * @param spec "<scene> <seconds>" or "0".
+     */
+    function demo(spec: string): string { return root.cmdDemo(spec) }
 
     /**
      * IPC: the complete config as text for ominous.json: your values, the defaults for the rest,

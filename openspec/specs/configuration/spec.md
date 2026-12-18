@@ -347,11 +347,16 @@ effective value comes from, in `sources`:
 - `ominous.json` for a value from the file;
 - `default` for the rest.
 
-`config` in `status` SHALL hold the effective values.
+`config` in `status` SHALL hold the effective values. During a demo, `sources` and `config` SHALL
+be the demo's (`panel-demo`).
 
 #### Scenario: Mixed sources
 - **WHEN** `overrides.json` sets `leadSeconds`, `ominous.json` sets `tenseSeconds`, and nothing sets `dim`
 - **THEN** `sources` shows `leadSeconds` `panel`, `tenseSeconds` `ominous.json` and `dim` `default`
+
+#### Scenario: During a demo
+- **WHEN** `overrides.json` sets `leadSeconds` 30 and a demo of the scene `basic` runs
+- **THEN** `status` shows the demo's fixed values (`panel-demo`): `leadSeconds` at its default, with the source `default`
 
 ### Requirement: Panel values in the printed config
 `config` SHALL keep printing the values of `ominous.json` and the defaults, so its output reads
