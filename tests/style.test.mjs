@@ -513,6 +513,12 @@ describe("the bar panel", () => {
     })
   })
 
+  test("SettingsPanel.qml shows the model's tip on the header line", () => {
+    const line = textBlocks(read("components/SettingsPanel.qml")).find(([, body]) => /text: panel\.model\.header\.line\b/.test(body))
+    assert.ok(line, "the header line's Text")
+    assert.match(line[1], /HoverTip \{ tip: panel\.model\.header\.tip \}/)
+  })
+
   test("the widget starts processes from argument lists only", () => {
     const src = read("BarWidget.qml")
     assert.doesNotMatch(src, /command:\s*["'`]/, "a command written as one string")

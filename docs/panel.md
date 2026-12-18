@@ -4,8 +4,12 @@
 
 A click on the bomb in the bar opens the panel. Its header shows the next meeting's start
 ("Next meeting 14:30", the weekday first when it is not today), never its title; the same line
-is the icon's tooltip. Under it, while something is set here and not yet in `ominous.json` (a
-setting, or the mode or a theme chosen on the card, in the panel or with `theme`), a short line
+is the icon's tooltip. When no meeting is ahead because the `omacal` command was not found, the
+line reads **OmaCal not found** instead, and so does the icon's tooltip; hovering the line says
+that Ominous reads your meetings from OmaCal and that you install OmaCal from omacal.app, as
+Ominous does not install it.
+Under it, while something is set here and not yet in `ominous.json` (a setting, or the mode or
+a theme chosen on the card, in the panel or with `theme`), a short line
 says so; its tooltip says that these win over the file until you save them with **Save to config
 file**. Then the settings, in four sections; what each does
 shows on its name, as a tooltip. Only the ones used most are always there: **Only meetings with

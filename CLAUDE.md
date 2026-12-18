@@ -64,9 +64,16 @@ never edit it): entry QML files at the top, one pure logic file, reusable pieces
   `openspec update` (the OpenSpec skills and commands; e.g. 6b08047, 632a9db); an edit in
   `.claude/skills/<name>/`, other than the OpenSpec skills, that changes no project rule;
   docs (`docs/`) or comments in shipped sources (`Logic.js`, QML, `components/`) explaining a
-  rule the code already enforces (e.g. df948a6); `.gitignore`. A **project rule** is when a
-  review or an audit runs and what it reads, what stops a release, the security map, the APIs
-  not allowed, and this exemption itself. Counter-examples that needed a change: 9518b02 (a
+  rule the code already enforces (e.g. df948a6); README text (`README.md`) explaining behavior
+  the code already has, unless it touches what a `plugin-packaging` requirement binds (the
+  plugin ID, the install and removal commands and the files left behind, the box at the top,
+  the Requirements list, any package-manager command, the bar icon command and what removing
+  the icon does, the Characters section, the pictures, and anything a later `plugin-packaging`
+  requirement binds), any command the README tells the user to run, or what it says Ominous
+  reads, stores or opens, or never shows, which always open a change; `.gitignore`. A **project
+  rule** is when a review or an audit runs and what it reads, what stops a release, the security
+  map, the APIs not allowed, and this exemption itself.
+  Counter-examples that needed a change: 9518b02 (a
   skill edit letting the release code review be skipped), a496e23 (a new rule in the map),
   5572a03 and abce744 (code and tests). `mise.toml`, `tools/`, `.github/` and test files are
   checks: they always open a change. A mixed diff opens a change. The agent never applies

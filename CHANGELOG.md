@@ -68,6 +68,11 @@ All notable changes to Ominous are listed here. The format follows
 - Under the panel's header, a short line shows only while something set from the panel, the card
   or `theme` is not in `ominous.json` yet; its tooltip says how to save it there.
 - A [glossary](docs/glossary.md) of the words the card, the panel and the docs use.
+- When the `omacal` command is not found, the panel's header says **OmaCal not found** instead
+  of "No meeting ahead"; hovering it says to install OmaCal from omacal.app. See
+  [Bar panel](docs/panel.md).
+- The README says that installing Ominous does not install OmaCal: install it first, from its
+  own site.
 
 ### Changed
 - New installs open the card in playful mode with `shuffle`. Existing installs keep professional

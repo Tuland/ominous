@@ -198,6 +198,40 @@ describe("bar panel model", () => {
     assert.equal(L.panelModel(status({ nextStart: null }), now).header.line, "No meeting ahead")
   })
 
+  describe("OmaCal not found: the last agenda read could not run omacal (exit 127)", () => {
+    // The status text comes from readAgenda, so a reworded error fails here instead of hiding the notice.
+    const missing = L.readAgenda([], "", 127).error
+
+    test("no next start: the notice, its tooltip and the icon's tooltip", () => {
+      const m = L.panelModel(status({ nextStart: null, lastError: missing }), now)
+      assert.equal(m.header.line, "OmaCal not found")
+      assert.match(m.header.tip, /reads your meetings from OmaCal/)
+      assert.match(m.header.tip, /omacal\.app/)
+      assert.doesNotMatch(m.header.tip, /https?:|www\.|\b(?:pacman|yay|paru|omarchy-pkg-add)\b/, "plain text, no link or install command")
+      assert.ok(m.tooltip.endsWith("OmaCal not found"))
+    })
+
+    test("a next start read before keeps its time, with no tip", () => {
+      const m = L.panelModel(status({ lastError: missing }), now)
+      assert.equal(m.header.line, "Next meeting 14:30")
+      assert.equal(m.header.tip, "")
+    })
+
+    test("another error, or none, keeps No meeting ahead, with no tip", () => {
+      for (const lastError of [L.readAgenda([], "", 124).error, L.readAgenda([], "", 137).error, ""]) {
+        const m = L.panelModel(status({ nextStart: null, lastError }), now)
+        assert.equal(m.header.line, "No meeting ahead", lastError)
+        assert.equal(m.header.tip, "", lastError)
+      }
+    })
+
+    test("not ready yet: the starting line, with no tip", () => {
+      const m = L.panelModel({ ready: false, lastError: missing, nextStart: null }, now)
+      assert.equal(m.header.line, "Ominous is starting")
+      assert.equal(m.header.tip, "")
+    })
+  })
+
   test("not ready: the starting line, no rows, no buttons", () => {
     for (const s of [null, undefined, {}, { ready: false, config: {} }, "x"]) {
       const m = L.panelModel(s, now)
@@ -232,6 +266,11 @@ describe("bar panel model", () => {
   test("no meeting title can reach the model", () => {
     const m = L.panelModel(status({ title: "SECRET_TITLE", events: [{ title: "SECRET_TITLE" }] }), now)
     assert.ok(!JSON.stringify(m).includes("SECRET_TITLE"))
+    // lastError is only compared, never shown: not even a title planted in it.
+    for (const lastError of ["SECRET_TITLE", "omacal exited with 127 SECRET_TITLE", L.readAgenda([], "", 127).error]) {
+      const e = L.panelModel(status({ nextStart: null, lastError, title: "SECRET_TITLE" }), now)
+      assert.ok(!JSON.stringify(e).includes("SECRET_TITLE"), lastError)
+    }
   })
 })
 

@@ -3162,6 +3162,9 @@ var PANEL_TEXT = {
   nextMeeting: "Next meeting",
   noMeeting: "No meeting ahead",
   starting: "Ominous is starting",
+  omacalMissing: "OmaCal not found",
+  omacalMissingTip: "Ominous reads your meetings from OmaCal, and the omacal command was not found. "
+    + "Install OmaCal from omacal.app; Ominous does not install it.",
   allCalendars: "All calendars",
   all: "All",
   choose: "Choose",
@@ -3250,7 +3253,10 @@ function poolCommands(ticked, items) {
 
 /**
  * The panel's content for a status: header, sections with their rows, and buttons. Never a
- * meeting's title, place, calendar or link: the status has none, and only `nextStart` is read.
+ * meeting's title, place, calendar or link: the status has none, and of the agenda only
+ * `nextStart` and `lastError` are read. With no next start and a `lastError` of "omacal exited
+ * with 127" (bash's "command not found", as readAgenda words it), the header line says "OmaCal
+ * not found" and `header.tip` says where to get it, as plain text; `header.tip` is "" otherwise.
  *
  * @param {*} status Service.statusObject(), or the parsed `status` reply; null before any.
  * @param {number} nowMs Now, epoch milliseconds.
@@ -3259,7 +3265,7 @@ function poolCommands(ticked, items) {
  * file" would move into ominous.json is set outside it (a source "panel" or "saved"); the pool
  * does not count, as saving leaves it in the panel.
  *
- * @returns {{ready: boolean, header: {title: string, line: string}, tooltip: string,
+ * @returns {{ready: boolean, header: {title: string, line: string, tip: string}, tooltip: string,
  *     sections: {title: string, rows: Object<string, *>[]}[], buttons: {id: string, label: string, tooltip?: string}[],
  *     moreButtons: {id: string, label: string, tooltip: string}[], moreHint: string, fileLine: string}}
  */
@@ -3267,8 +3273,13 @@ function panelModel(status, nowMs) {
   var startMs = status && typeof status.nextStart === "string" ? Date.parse(status.nextStart) : NaN
   var line = isFinite(startMs) ? PANEL_TEXT.nextMeeting + " " + clockLabel(startMs, nowMs) : PANEL_TEXT.noMeeting
   if (!status || status.ready !== true || !status.config || typeof status.config !== "object")
-    return { ready: false, header: { title: PANEL_TEXT.title, line: PANEL_TEXT.starting }, tooltip: PANEL_TEXT.title,
+    return { ready: false, header: { title: PANEL_TEXT.title, line: PANEL_TEXT.starting, tip: "" }, tooltip: PANEL_TEXT.title,
              sections: [], buttons: [], moreButtons: [], moreHint: "", fileLine: "" }
+  var tip = ""
+  if (!isFinite(startMs) && status.lastError === "omacal exited with 127") {
+    line = PANEL_TEXT.omacalMissing
+    tip = PANEL_TEXT.omacalMissingTip
+  }
   var cfg = status.config
   var sources = status.sources && typeof status.sources === "object" ? status.sources : {}
   // Without the panel's values: what Reset gives back. An older status has none: the effective.
@@ -3405,7 +3416,7 @@ function panelModel(status, nowMs) {
   var changedBehind = excluded.length > 0 || sections.some(function(sec) {
     return sec.rows.some(function(r) { return !r.always && r.resettable === true })
   })
-  return { ready: true, header: { title: PANEL_TEXT.title, line: line }, tooltip: PANEL_TEXT.title + PANEL_TEXT.separator + line,
+  return { ready: true, header: { title: PANEL_TEXT.title, line: line, tip: tip }, tooltip: PANEL_TEXT.title + PANEL_TEXT.separator + line,
            sections: sections, buttons: [{ id: "test", label: PANEL_TEXT.testCard, tooltip: PANEL_TEXT.testCardTip },
                      { id: "openConfig", label: PANEL_TEXT.openConfig, tooltip: PANEL_TEXT.openConfigTip }],
            moreButtons: [{ id: "save", label: PANEL_TEXT.saveConfig, tooltip: PANEL_TEXT.saveConfigTip },

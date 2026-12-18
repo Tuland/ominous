@@ -160,8 +160,8 @@ describe("glossary", () => {
     }
   })
 
-  test("names the panel's buttons and More settings", () => {
-    for (const k of ["more", "saveConfig", "resetSettings", "terminalCommands", "testCard", "openConfig"])
+  test("names the panel's buttons, More settings and OmaCal not found", () => {
+    for (const k of ["more", "saveConfig", "resetSettings", "terminalCommands", "testCard", "openConfig", "omacalMissing"])
       assert.ok(glossary.includes("**" + L.PANEL_TEXT[k] + "**"), "the glossary does not name " + L.PANEL_TEXT[k])
   })
 

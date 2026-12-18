@@ -3,6 +3,7 @@
 > **Requires [OmaCal](https://omacal.app)** ([source](https://github.com/x3me/omacal)), the native
 > desktop calendar for Google Calendar, iCloud and CalDAV. Ominous reads OmaCal's offline agenda
 > and has no calendar access of its own: no OmaCal, no alerts.
+> Ominous does not install it.
 
 *The ominous meeting.* An [Omarchy](https://omarchy.org) shell plugin that puts a big card in
 the middle of the focused monitor shortly before a meeting starts, over a dimmed screen. It
@@ -67,6 +68,7 @@ character, and **More settings** for the rest, **Save to config file**, **Reset 
 - Omarchy with shell plugins (the `omarchy plugin` command).
 - [OmaCal](https://omacal.app) ([install](https://omacal.app/download)), with the `omacal`
   command on your `PATH` and at least one calendar synced.
+  Installing Ominous does not install OmaCal: install it first, from its own site.
 
 ## Install
 

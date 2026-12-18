@@ -6,11 +6,11 @@ import qs.Ui
 import "../Logic.js" as Logic
 
 /**
- * The bar panel's content: header, the line about ominous.json and the last save or reset
- * reply, the always-visible rows of Logic.PANEL_ROWS by section, "More settings" with the other
- * rows and three buttons, then the two buttons. Every string comes from the model
- * (Logic.panelModel) or Logic.PANEL_TEXT; every Text is plain, one line and elided, since
- * calendar names are free strings.
+ * The bar panel's content: header (with a tooltip on its line when OmaCal was not found), the
+ * line about ominous.json and the last save or reset reply, the always-visible rows of
+ * Logic.PANEL_ROWS by section, "More settings" with the other rows and three buttons, then the
+ * two buttons. Every string comes from the model (Logic.panelModel) or Logic.PANEL_TEXT; every
+ * Text is plain, one line and elided, since calendar names are free strings.
  *
  * Laid out as the shell's own panels: one left edge for everything, a PanelSectionHeader per
  * section, and each setting on one line (name left, control right, Reset between them when
@@ -232,7 +232,8 @@ Item {
   width: panel.width
   spacing: Style.space(12)
 
-  // The header, at the scale of the shell's PanelHero: the name, then the next start, quieter.
+  // The header, at the scale of the shell's PanelHero: the name, then the next start, quieter;
+  // the line's tooltip is the model's header.tip, "" (none) unless OmaCal was not found.
   Column {
     width: panel.width
     spacing: Style.space(2)
@@ -259,6 +260,8 @@ Item {
       opacity: 0.7
       font.family: Style.font.family
       font.pixelSize: Style.font.caption
+
+      HoverTip { tip: panel.model.header.tip }
     }
   }
 

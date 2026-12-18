@@ -91,6 +91,18 @@ describe("README for the marketplace", () => {
     assert.match(s, /`omacal`/)
     assert.match(s, /omarchy plugin/)
   })
+
+  test("says installing Ominous does not install OmaCal, with no package-manager command", () => {
+    // Whitespace and blockquote markers folded, so rewrapping a line keeps the test green.
+    const flat = (text) => text.replace(/\n>?\s*/g, " ")
+    const top = readme.slice(0, readme.indexOf("\n## "))
+    const firstBlock = top.split(/\n\s*\n/).find((b) => !b.startsWith("#")) || ""
+    assert.ok(flat(firstBlock).includes("no OmaCal, no alerts. Ominous does not install it."), "top box")
+    const item = flat(section("Requirements")).split(" - ").find((i) => i.includes("[OmaCal](https://omacal.app)")) || ""
+    assert.ok(item.includes("Installing Ominous does not install OmaCal: install it first, from its own site."),
+              "the OmaCal requirement says so")
+    assert.doesNotMatch(readme, /\b(?:pacman|yay|paru|omarchy-pkg-add)\b/i)
+  })
 })
 
 describe("preview image", () => {

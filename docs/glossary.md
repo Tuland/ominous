@@ -73,6 +73,7 @@ one, with the saved mode and characters.
 | **Reset settings** | Brings every setting back to `ominous.json` or the default, the mode too; the pool stays (`omarchy-shell ominous reset "all"`). |
 | **Terminal commands** | Opens a terminal with the list of commands (`omarchy-shell ominous help`). |
 | **Open config** | Opens `ominous.json` in your editor. |
+| **OmaCal not found** | The panel's header line when the `omacal` command was not found and no meeting is ahead; hovering it says to install OmaCal from omacal.app. |
 
 ## Commands
 
