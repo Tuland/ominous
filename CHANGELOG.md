@@ -6,6 +6,8 @@ All notable changes to Ominous are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-18
+
 ### Added
 - `loopFrom` in a theme phase: the frames before it play once as an intro, then the rest loop.
   In angry with `shake`, the jolt comes when the loop starts. See
@@ -274,7 +276,8 @@ All notable changes to Ominous are listed here. The format follows
 - Configuration in `~/.config/omarchy/ominous.json`: `calendars`, `leadSeconds`, `dim`.
 - `omarchy-shell ominous test` and `status`.
 
-[Unreleased]: https://github.com/Tuland/ominous/compare/v0.3.5...HEAD
+[Unreleased]: https://github.com/Tuland/ominous/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/Tuland/ominous/compare/v0.3.5...v0.4.0
 [0.3.5]: https://github.com/Tuland/ominous/compare/v0.3.4...v0.3.5
 [0.3.4]: https://github.com/Tuland/ominous/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/Tuland/ominous/compare/v0.3.2...v0.3.3
