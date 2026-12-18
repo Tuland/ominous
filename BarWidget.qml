@@ -210,7 +210,8 @@ BarWidget {
     commandProc.running = true
   }
 
-  // The status on the IPC path: at most 256 KiB is read; anything unreadable keeps the last one.
+  // The status on the IPC path: collected whole and refused over 256 KiB; anything unreadable keeps
+  // the last one.
   Process {
     id: statusProc
     command: ["omarchy-shell", "ominous", "status"]
@@ -224,7 +225,8 @@ BarWidget {
     }
   }
 
-  // A command's reply: at most 4 KiB is read, and the panel shows one cleaned line of it.
+  // A command's reply: collected whole and cut to its first 4 KiB; the panel shows one cleaned line
+  // of it.
   Process {
     id: commandProc
     stdout: StdioCollector { id: commandOut; waitForEnd: true }

@@ -175,7 +175,7 @@ describe("links with no real host", () => {
     assert.equal(L.joinTarget("https://evil.example${HOME}@meet.google.com/abc", defaults).label, "")
   })
 
-  test("a link with --private is no link: the browser launcher rewrites it in every argument", () => {
+  test("a link with --private is no link: browser launchers before Omarchy 4.6 rewrite it inside any argument", () => {
     for (const url of ["https://meet--private.example.com/x", "https://meet.google.com/abc?x=--private"])
       assert.equal(L.safeUrl(url), "", url)
     assert.equal(L.safeUrl("https://meet.google.com/abc-private"), "https://meet.google.com/abc-private")

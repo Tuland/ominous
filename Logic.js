@@ -387,9 +387,10 @@ function cleanText(value, max) {
  *     docs/development.md), so `%` stays allowed outside the host, where percent-encoding is
  *     common in meeting links. A host with a `%` escape is refused, since the browser would
  *     decode it into another host than the one shown, and so is `--private`
- *     anywhere: omarchy-launch-browser rewrites it inside every argument
+ *     anywhere: omarchy-launch-browser before Omarchy 4.6 rewrites it inside every argument
  *     (`"${@/--private/$private_flag}"`), so `meet--private.example` would open
- *     `meet--incognito.example`.
+ *     `meet--incognito.example`; from 4.6 it replaces only an argument that is exactly
+ *     `--private`, and the refusal stays for the older launchers.
  */
 function safeUrl(url) {
   var s = String(url || "")
@@ -1551,10 +1552,13 @@ var MAX_CALENDARS = 64
 
 /**
  * OmaCal's calendar list for the bar panel: a fixed argument list, stopped after 10 s (killed 5 s
- * later), and at most CALENDARS_MAX_BYTES and one byte of output reach the shell.
+ * later), and at most CALENDARS_MAX_BYTES and one byte of output reach the shell. The memory limit,
+ * the 5 s kill delay and the TERM trap are AGENDA_COMMAND's: the trap keeps `bash` waiting, so GNU
+ * `timeout`'s kill also reaches an OmaCal that ignores SIGTERM.
  */
 var CALENDARS_COMMAND = ["timeout", "-k", "5", "10", "bash", "-c",
-                         "set -e -o pipefail; ulimit -d " + AGENDA_DATA_LIMIT_KIB + "; omacal calendars --json | head -c " + (CALENDARS_MAX_BYTES + 1)]
+                         "set -e -o pipefail; ulimit -d " + AGENDA_DATA_LIMIT_KIB +
+                         "; trap 'wait; exit 143' TERM; omacal calendars --json | head -c " + (CALENDARS_MAX_BYTES + 1)]
 
 /**
  * The calendars the panel offers, from `omacal calendars --json`: untrusted, so each name is one

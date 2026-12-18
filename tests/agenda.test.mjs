@@ -347,6 +347,41 @@ describe("agenda command", () => {
     assert.equal(r.signal, "SIGKILL")
     assert.ok(r.ms >= 1900 && r.ms < 5000, "took " + r.ms + " ms")
   })
+
+  // The calendar list's command, with the same 1 s deadline, 1 s grace and skip rule.
+  const calendarsCmd = () => {
+    const cmd = [...L.CALENDARS_COMMAND]
+    cmd[2] = "1"
+    cmd[3] = "1"
+    return cmd
+  }
+
+  test("an OmaCal that ignores SIGTERM while listing calendars is killed after the grace period", { skip: gnuTimeout || process.env.CI ? false : "no GNU coreutils timeout here" }, () => {
+    assert.ok(gnuTimeout, "no GNU coreutils timeout (timeout or gnutimeout) on the CI runner")
+    const r = run(["omacal", "head", ["timeout", gnuTimeout], "bash", "sleep"], "trap '' TERM; sleep 8", ":", calendarsCmd())
+    assert.equal(r.signal, "SIGKILL")
+    assert.ok(r.ms >= 1900 && r.ms < 5000, "took " + r.ms + " ms")
+  })
+
+  test("an OmaCal that obeys SIGTERM while listing calendars ends at the deadline", { skip: gnuTimeout || process.env.CI ? false : "no GNU coreutils timeout here" }, () => {
+    assert.ok(gnuTimeout, "no GNU coreutils timeout (timeout or gnutimeout) on the CI runner")
+    const r = run(["omacal", "head", ["timeout", gnuTimeout], "bash", "sleep"], "sleep 8", ":", calendarsCmd())
+    assert.equal(r.code, 124)
+    assert.ok(r.ms < 1900, "took " + r.ms + " ms")
+  })
+
+  test("a failed calendar-list read is logged and keeps the list", () => {
+    const service = readFileSync(new URL("../Service.qml", import.meta.url), "utf8")
+    assert.match(service, /^\s*command: Logic\.CALENDARS_COMMAND$/m)
+    const at = service.indexOf("id: calendarsProc")
+    assert.ok(at >= 0, "no calendarsProc in Service.qml")
+    const proc = service.slice(at)
+    const from = proc.indexOf("onExited:")
+    const to = proc.indexOf("calendarList = Logic.parseCalendars(")
+    assert.ok(from >= 0 && to > from, "no onExited before the list is set")
+    const exited = proc.slice(from, to)
+    assert.match(exited, /if \(exitCode !== 0\) \{\s*root\.log\("omacal calendars exited with " \+ exitCode\)\s*return\s*\}/)
+  })
 })
 
 describe("the open card follows its meeting", () => {
@@ -593,7 +628,8 @@ describe("calendars for the bar panel", () => {
   })
 
   test("the command is a fixed list, bounded in time and size", () => {
-    assert.deepEqual(plain(L.CALENDARS_COMMAND.slice(0, 4)), ["timeout", "-k", "5", "10"])
-    assert.match(L.CALENDARS_COMMAND[6], /^set -e -o pipefail; ulimit -d \d+; omacal calendars --json \| head -c \d+$/)
+    assert.deepEqual(plain(L.CALENDARS_COMMAND.slice(0, 6)), ["timeout", "-k", "5", "10", "bash", "-c"])
+    assert.equal(L.CALENDARS_COMMAND.length, 7)
+    assert.match(L.CALENDARS_COMMAND[6], /^set -e -o pipefail; ulimit -d \d+; trap 'wait; exit 143' TERM; omacal calendars --json \| head -c \d+$/)
   })
 })
