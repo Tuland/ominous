@@ -94,8 +94,14 @@ never edit it): entry QML files at the top, one pure logic file, reusable pieces
 - Reviews at three levels (`docs/development.md`, "Security"): the `pre-push` hook runs the unit
   checks (enable with `git config core.hooksPath .githooks`); the last task group of every change
   is "Review" (code and security review of its diff, required by `openspec/config.yaml`); the
-  `ominous-release` skill audits before a release, at the level its decision gives (full by
-  default; narrowed or skipped only as that decision says, never on elapsed time). APIs that run or load from a
+  `ominous-release` skill audits before a release, at the level its decision gives (full,
+  narrowed or skipped by the record, the environment and new names, never on elapsed time or
+  the version class). Only a blocker or a should-fix stops a release; its fixes take the
+  skill's audit-fix path (no plan review without a design choice; the auditor's re-check, plus
+  a code review when a fix changes logic). A doubt on a mechanical check takes the heavier
+  path; a judgment that picks a lighter one comes with a confidence from 0 to 1 and a cited
+  reason, and goes to the user below 0.80 or with no citation. The skill has the details and
+  the cases that always go to the user. APIs that run or load from a
   string (`eval`, `Loader`, `Image`...) are not allowed; `tests/style.test.mjs` enforces it.
 
 ## Checking a change

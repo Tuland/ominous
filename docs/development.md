@@ -172,9 +172,25 @@ meeting's title, place, calendar name and link. Reviews look at that path at thr
 |---|---|---|
 | Every push | Unit tests, lint, art check | `.githooks/pre-push`, and the CI |
 | End of every change | Code review and security review of the change's diff, against its proposal and specs and the map below | The last task group, "Review", required by `rules.tasks` in `openspec/config.yaml` |
-| Before every release | Audit at the level decided in order: the whole code (full) when the release is a minor or major, or no earlier full audit is on record, or the environment changed (a field missing from the record counts as a change); otherwise the diff since the last full audit (narrowed) when the shipped code changed beyond comments or the checks (`tests/`, `.githooks/`, `.github/`) changed; otherwise skipped. Then an update of the map | The "Review and audit" step of the `ominous-release` skill; a finding stops the release |
+| Before every release | Audit at the level decided in order: the whole code (full) when no valid full audit is on record, or the environment changed (a field missing from the record counts as a change), or the release brings a new name (a command, file, IPC verb or input field the code at the last full audit does not use); otherwise the diff since the last full audit plus the whole map rows of every source a changed shipped file handles, of every rule a changed check holds and of every row this section changed (narrowed) when the shipped code changed beyond comments, or the checks (`tests/`, `.githooks/`, `.github/`) or this section changed; otherwise skipped, but never right after a release whose fixes were only re-checked. Then an update of the map | The "Review and audit" step of the `ominous-release` skill; a blocker or a should-fix stops the release, and its fixes take the audit-fix path |
 
 ### The map: untrusted data to its uses
+
+Which sources each shipped file handles. A narrowed audit reads, for every shipped file its diff
+touches, the whole map rows of these sources; a touched shipped file with no line here makes the
+audit full. A file that starts handling another source updates its line in the same change.
+
+| Shipped path | Sources it handles (the map's "Source" column) |
+|---|---|
+| `Service.qml` | Every source but "Keys while the card opens": it reads the agenda, the calendar list, every state and theme file, builds the IPC payload and the `status` reply, logs, and runs the panel commands (`command()`), `set` and `save` |
+| `Alert.qml` | "OmaCal agenda: title, place, calendar name, link", "OmaCal agenda: link", "OmaCal agenda: a meeting changed while its card is open", "Keys while the card opens", "IPC payload", "`ominous.json`, `state.json`, `themes.json`" (it writes `state.json`), "User theme files" (captions and sprites through the payload), "Long text from a calendar" |
+| `BarWidget.qml` | "Calendar names and join hosts", "Panel commands", "OmaCal agenda: title and link" (the `status` reply, read whole), "OmaCal calendar list", "A host typed in the panel's Join hosts field", "`overrides.json`", "`ominous.json`, `overrides.json`, `state.json`, `themes.json` (all editable with the user's rights), on `save`" |
+| `components/ActionButton.qml`, `components/LinkNotice.qml`, `components/ModeSwitch.qml`, `components/PhaseSprite.qml`, `components/PixelSprite.qml`, `components/ProgressLine.qml` (the card's pieces) | The sources of `Alert.qml` |
+| `components/SettingsPanel.qml` (the panel's content) | The sources of `BarWidget.qml` |
+| `components/ThemeSlot.qml`, `components/ThemeFile.qml` (the service's theme reads) | "User theme files", "User theme file names", "`service.json`" (the character's file name) |
+| `Logic.js`, and any other `.js` file at the root | Every source |
+| `themes/` | "User theme files" (the shipped ones go through the same checks) |
+| `manifest.json` (beyond its `version` line) | Every source: it names the files the shell loads |
 
 | Source | Used for | Rule | Held by |
 |---|---|---|---|
@@ -268,40 +284,77 @@ change the list here and in the test in the same change.
 
 ### Auditing before a release
 
-The level is one decision, taken in order. The record is the newest release tag, ancestor of
-the release, with a line `Audit: full at <sha>`; the base is the commit that line names. A sha
-that does not resolve to one ancestor of the release, or a tag that differs from it in more than
-the release commit's files, counts as no record.
+The `ominous-release` skill ("Review and audit") holds the procedure and its commands; this is
+what it decides. `<C>` is the commit an audit read (for this release, `HEAD` when the audit runs
+or the skip is decided, whatever the level), `<F>` the last commit of the audit-fix change when
+there was one, the base the `<C>` of the newest valid full record. The record is the newest
+release tag, ancestor of the release, with a line `Audit: full at <C>`, optionally followed by
+`, fixes re-checked at <F>`. It is valid only when `<C>`, and `<F>` when present, each resolve to
+one commit that is an ancestor of the release (`git rev-parse --verify`,
+`git merge-base --is-ancestor`), `<C>` is an ancestor of `<F>` when there is one, and the tag differs from `<F>` (else `<C>`) only in
+`CHANGELOG.md`, the `version` line of `manifest.json` and `preview.png`; else it counts as no
+record. `v0.4.0`, written before these rules, names the fix commit `4a4317e` as `<C>`: the
+release after it is at least narrowed, and its brief includes `git diff 3679395 4a4317e`.
 
-1. **Full**, when the release is a minor or major, or there is no record, or the environment
-   measured now differs from the record's or has a field the record lacks.
-2. Otherwise **narrowed**, when the shipped files (the QML files, `components/`, `Logic.js`,
-   `themes/`, `manifest.json` except its `version` line) differ from the base beyond comments,
-   or the checks (`tests/`, `.githooks/`, `.github/`) differ: the audit reads the diff since the
-   base and every map row whose source, use or test that diff touches.
+1. **Full**, when there is no valid record, or the environment measured now differs from the
+   record's or has a field the record lacks, or the diff since the base brings a **new name**:
+   an external command, a file, an IPC verb or an input field that the code at the base does
+   not use. The skill gives the inventory of the diff, the four `git grep` lookups in the code
+   at the base, and the rule that a match counts only on a line that does the same thing (runs
+   the command, reads or writes the file, defines the verb, reads the field from data of the
+   same class, defines the verb in the `IpcHandler` or as a `case` of `command()`); any doubt
+   counts as new.
+2. Otherwise **narrowed**, when the shipped files (the QML files, `components/`, every `.js`
+   file at the root, `themes/`, `manifest.json` except its `version` line) differ from the base beyond comments,
+   or the checks (`tests/`, `.githooks/`, `.github/`) differ, or this "Security" section
+   differs: the audit reads the diff since the base and, whole (the functions each rule cites,
+   their QML callers, the twin command builder), the map rows of the sources the table above
+   gives for every shipped file the diff touches, the rows whose "Held by" names a check the
+   diff touches, and the rows the diff of this section touches. Its verdict says in one line whether it met a new
+   name; a yes, or no such line, makes it full.
 3. Otherwise **skipped**, and the user is told the base and the files compared. Any doubt on
-   "comments only" counts as narrowed.
+   "comments only" counts as narrowed. Never skipped right after a release whose record has
+   re-checked fixes: the fix has not been in a full read.
 
-Elapsed time is never a reason: an unchanged line can break in a new context (Qt 6.12 did), and
-the context is checked directly. The annotated tag records the level and the commit the audit
-read; after a full audit it also records the environment, the packages behind every command the
-map follows:
+Neither elapsed time nor the version class is a reason: an unchanged line can break in a new
+context (Qt 6.12 did), and the context is checked directly. The annotated tag records the level
+and the commits; after a full audit it also records the environment, the packages behind every
+command the map follows:
 
 ```
-Audit: full at <short sha>
+Audit: full at <C>, fixes re-checked at <F>
 Environment: omarchy <v>, qt6-base <v>, qt6-declarative <v>, quickshell <v>, systemd <v>, uwsm <v>, bash <v>, <owner of timeout> <v>, browser <package> <v>, omacal sha256 <12 hex>, marketplace <short sha>
 ```
 
-or `Audit: narrowed from vX.Y.Z at <short sha>` / `Audit: skipped, comments only since vX.Y.Z
-at <short sha>`. The `ominous-release` skill gives the command for each field. A full audit goes
-as follows.
+or `Audit: narrowed from vX.Y.Z at <C>, fixes re-checked at <F>` / `Audit: skipped, comments
+only since vX.Y.Z at <C>`; with no fix, the `, fixes re-checked at <F>` part is left out. The
+`ominous-release` skill gives the command for each field. A full audit goes as follows.
 
 Walk the map over the whole code, not the diff. For every place where calendar, IPC, config,
-state or theme data enters (`Service.qml`, `Alert.qml`, `Logic.js`), follow it to every use:
+state or theme data enters (every file of the table of sources above), follow it to every use:
 a `Text`, a process or `execDetached`, a file path, a log line, `status`. A use not in the map
 is a finding, and so is a line in the map that no longer holds. Check that the browser is
 started with an argument list and that nothing built from the data reaches a shell. Run the
-tests that hold each rule, then update the map. A finding that is not fixed stops the release.
+tests that hold each rule, then update the map and the table of sources.
+
+A blocker or a should-fix stops the release; a map line that claims a guarantee the code does
+not give is always should-fix. A nit does not: it goes to the maintainer's backlog, or is fixed
+with the others when it is map wording. The findings are fixed in one **audit-fix change** per
+audit, limited to the files of the listed fixes, their tests, the map and file-to-source lines they name,
+the change's own folder, spec deltas and the changelog; its re-check ties every hunk to a listed
+finding, and a hunk with none makes it an ordinary change. It has a plan review only for a fix with a
+design choice; its review is the auditor's re-check of the fix, plus a code review when a fix
+changes logic. The re-check is the audit of the fix: the audit runs again, full, only when the
+re-check finds a fault outside the fix; a change that grows beyond its list becomes an ordinary
+change, and the level is decided again, never lower.
+
+A doubt on a mechanical check (the record, the lookups, the table of sources, the verdict line,
+"comments only", the allowed paths) takes the heavier path without asking. A judgment that
+picks a lighter path (nit rather than should-fix, no code review or no plan review for an audit
+fix) comes with a confidence from 0 to 1 and a reason that cites a file, line or command; below
+0.80, or with no citation, the agent asks the maintainer. It always asks when an environment
+field cannot be measured or comes out empty, and when a finding is marked both a nit and a
+guarantee of the map.
 
 ## Drawing the shipped characters
 
@@ -345,14 +398,14 @@ the `ominous-release` skill, which also proposes the version from what changed.
 1. Every user-visible change is listed under `Unreleased` in [CHANGELOG.md](../CHANGELOG.md)
    (Keep a Changelog). Choose the version with SemVer: fix = patch, addition = minor, a break
    = major (a minor while in 0.x).
-2. Audit at the level "Auditing before a release" above decides; a finding stops the
-   release. Check that every new `ominous.json` key is in the changelog.
+2. Audit at the level "Auditing before a release" above decides; a blocker or a should-fix
+   stops the release and is fixed through the audit-fix change described there. Check that every new `ominous.json` key is in the changelog.
 3. Rename `Unreleased` to the version and date, set the same `version` in `manifest.json`
    (`tests/packaging.test.mjs` fails if they differ), and run `tests/run.sh --restart --refresh`. If
    the card looks different, also run `tests/theme-check.sh <dir>` and `tools/make-preview.sh`
    (under the Omarchy theme `ethereal`), and look at `preview.png` before committing it.
 4. Commit `Release X.Y.Z` on `main`, check that nothing but the release commit's files changed
-   since the audited commit, and push `main` only. Two gates on that commit: the GitHub `tests`
+   since the audited commit (`<F>` after an audit-fix change, else `<C>`), and push `main` only. Two gates on that commit: the GitHub `tests`
    workflow is green, and the marketplace's scripts (`validate-plugin-update.mjs`, or
    `validate-submission.mjs` for a new listing, and `security-baseline.mjs`) pass with no
    compatibility warning. Then tag that commit `vX.Y.Z` (annotated, with the audit record), push

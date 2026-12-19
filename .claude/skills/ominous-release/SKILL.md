@@ -78,37 +78,159 @@ diff each; this one sees the release.
    changes' Review tasks say who read what). When a separate reviewer already read the whole
    range, or every change of the release, and only small fixes verified by the checks came
    after, skip it: tell the user what was covered, and have a reviewer read only what none saw.
+   Not after an audit-fix change whose fix changed logic: then a reviewer reads at least
+   `git diff <C>..<F>` (the audit-fix change, below).
 2. **Security audit**, at the level of this decision, taken in order.
+
+   Names used here: **`<C>`** the commit an audit read: for this release, `HEAD` when the audit
+   runs or the decision to skip it is taken, whatever the level; **`<F>`** the last commit of
+   the audit-fix change (below), when there was one; the **base** the `<C>` of the newest valid
+   full record, the commit a narrowed audit diffs from (never this release's `<C>`); a **new
+   name** an external program, a file read or written, an IPC verb or an input field that the
+   code at the base does not use (step 1 of the decision). The **shipped files** are the QML
+   files at the root, `components/`, every `.js` file at the root (`Logic.js` today), `themes/`
+   and `manifest.json` except its `version` line; the **code files**, where names are looked
+   up, are `*.qml`, `components/*.qml` and `*.js` (theme JSON would make an agenda field named
+   like a theme key, `color`, look known).
 
    The **record** is the newest tag `vX.Y.Z` that is an ancestor of `HEAD` and has a line
    starting with `Audit: full at ` (`git tag --merged HEAD --sort=-v:refname --format='%(refname:short)%n%(contents)' 'v*'`).
-   The **base** is the commit that line names, not the tag. A line whose sha does not resolve to
-   one ancestor of `HEAD`, or whose tag differs from that sha in more than `CHANGELOG.md`, the
-   `version` line of `manifest.json` and `preview.png`, counts as no record. The **environment** is measured now
-   with the commands under "The record" in step 4, and compared field by field with the
-   record's `Environment:` line.
-   1. **Full**, when the release is a minor or major, or there is no record, or the
-      environment differs from the record's, or the record lacks a field measured now.
-   2. Otherwise **narrowed**, when the shipped files (the QML files, `components/`, `Logic.js`,
-      `themes/`, `manifest.json` except its `version` line) differ from the base beyond
-      comments, or anything under `tests/`, `.githooks/` or `.github/` differs: the audit reads
-      `git diff <base>..HEAD` and every map row whose source, use or test that diff touches,
-      with the points settled by measurement given in the brief as facts.
+   The sha after `Audit: full at ` and before `, fixes re-checked at` is `<C>`; the sha after
+   `, fixes re-checked at ` is `<F>`; a line with no such suffix has no `<F>` (`v0.4.0` reads as
+   `<C>` = `4a4317e`, no `<F>`). The record is **valid** only when all of these hold, else it
+   counts as no record:
+   - `<C>` resolves to one commit (`git rev-parse --verify <C>^{commit}`) that is an ancestor of
+     `HEAD` (`git merge-base --is-ancestor <C> HEAD`);
+   - `<F>`, when present, resolves the same way, is an ancestor of `HEAD`, and
+     `git merge-base --is-ancestor <C> <F>` holds;
+   - `git diff --name-only <F or, with no F, C> <tag>` lists only `CHANGELOG.md`,
+     `manifest.json` (its `version` line only, read in `git diff`) and `preview.png`.
+
+   `v0.4.0` only, written before these rules: its `4a4317e` is the commit of the audit fix
+   (`bound-calendars-child`), not the commit the full audit read. Read it as the rule says (base
+   `4a4317e`), but treat the next release as one right after re-checked fixes: at least
+   narrowed, and its audit brief includes `git diff 3679395 4a4317e`, the fix that no full read
+   covered. The tag is never moved.
+
+   The **environment** is measured now with the commands under "The record" in step 4, and
+   compared field by field with the record's `Environment:` line.
+
+   1. **Full**, when there is no valid record, or the environment differs from the record's, or
+      the record lacks a field measured now, or `git diff <base>..HEAD` brings a new name.
+      Find the new names this way:
+      - *Inventory*, from every added line of `git diff <base>..HEAD -- '*.qml'
+        'components/*.qml' '*.js'`. What counts is what the line does, not its form; the
+        forms below are the ones in the code today, not a closed list:
+        - programs: every external program a line runs, named as executed with its
+          subcommand (`omacal agenda`, `omacal calendars`, `timeout`, `head`), from an argument
+          list in a `command:`, an assignment to `.command`, a `*_COMMAND` constant, an
+          `execDetached`, or a `bash -c` string (shell builtins such as `set`, `ulimit`, `trap`,
+          `wait` are not programs);
+        - files: every file name, path or folder read, written or listed (`FileView`,
+          `FolderListModel`, `folder:`, a path built in `Logic.js`);
+        - IPC verbs: every `function <verb>(` inside an `IpcHandler`, and every `case "<verb>"`
+          of `command()`;
+        - input fields and keys, each with its **data class** (agenda entry, calendar list,
+          config, state or override file, IPC payload, `status` reply, theme): every
+          `key: "<name>"` and quoted `"<name>"` in `CONFIG_FIELDS` or `OVERRIDE_KEYS`, every
+          `has("<name>")`, every `<object>.<name>` or `<object>?.<name>` and every
+          `<object>["<name>"]` read from data of that class, whatever the variable is called
+          (`ev.`, `e.`, `raw.`, `c.`, `p.`, `st.`, `cfg.`, `theme.` are examples); a read by a
+          computed key (`raw[k]`) names every key the loop can take, and when those keys are
+          not a fixed list in the code, it counts as new.
+      - *Lookups* at the base, one per kind:
+
+        ```
+        command      git grep -nwF '<name>' <base> -- '*.qml' 'components/*.qml' '*.js'
+        file         git grep -nF '<file name>' <base> -- '*.qml' 'components/*.qml' '*.js'
+        IPC verb     git grep -nE 'function <name>\(|case "<name>"' <base> -- Service.qml   (inside the IpcHandler or command() only)
+        field, key   git grep -nE '\.<name>\b|"<name>"' <base> -- '*.qml' 'components/*.qml' '*.js'
+        ```
+
+      - *Same action*: a match counts only on a line that does the same thing at the base: runs
+        the command (an argument list, `execDetached`, a `*_COMMAND` string), reads or writes
+        the file, defines the verb inside the `IpcHandler` or as a `case` of `command()`, reads the field from data of the
+        same class (`manifest.id` or a monitor's `name` does not make an agenda field `id` or
+        `name` known). A match in a comment, a description, a log or an error text does not
+        count: at v0.3.5, `omacal calendars` matches only the description of the `calendars`
+        key, so the calendar list read was new. A name the inventory is unsure of, or an unclear
+        match, counts as new.
+   2. Otherwise **narrowed**, when the shipped files differ from the base beyond comments, or
+      anything under `tests/`, `.githooks/` or `.github/` differs, or the "Security" section of
+      `docs/development.md` differs. The audit reads:
+      - `git diff <base>..HEAD`;
+      - for every shipped file the diff touches, the sources that file handles, from the
+        file-to-source table above the map in `docs/development.md`, "Security"; a touched
+        shipped file with no line in that table makes the audit full;
+      - every map row of those sources, whole, at `HEAD`: the functions its rule cites, their
+        QML callers, and the twin command builder when the diff touches one (`AGENDA_COMMAND`
+        and `CALENDARS_COMMAND`);
+      - every map row whose "Held by" names a file under `tests/`, `.githooks/` or `.github/`
+        that the diff touches, whole, as above;
+      - every map row the diff of the "Security" section touches, whole, as above.
+
+      Its brief gives the base, the inventory and lookups of step 1, the same-action rule, and
+      the points settled by measurement as facts. Its verdict states in one line whether it met
+      a new name, that is a name with no match on a line that does the same thing at the base (a
+      grep hit alone is not enough). A yes, or no such line, makes the audit full; no question
+      is asked.
    3. Otherwise **skipped**: tell the user the base and the files compared. Any doubt on
-      "comments only" counts as narrowed.
+      "comments only" counts as narrowed. Never skipped right after a release whose record has
+      `, fixes re-checked at`: the fix has not been in a full read, so that release is at least
+      narrowed.
 
-   Never decide the level on elapsed time: what matters is the code and the context it runs in,
-   and both are checked directly. The full audit is as `docs/development.md` describes under
-   "Security", over the whole code and not the diff, by a separate reviewer agent given the map
-   and the threat model: `/security-review` covers only the pending changes, so it is not this
-   audit. Follow the data into the commands the plugin starts, too (`omarchy-launch-browser`
-   runs the browser through `systemd-run`, which expands `${VAR}`): follow each untrusted source
-   in the map to each of its uses, check the tests that hold each rule, and update the map where
-   the code changed. Note the commit the audit read: the tag records it.
+   Never decide the level on elapsed time or on the version class: what matters is the code and
+   the context it runs in, and both are checked directly. The full audit is as
+   `docs/development.md` describes under "Security", over the whole code and not the diff, by a
+   separate reviewer agent given the map and the threat model: `/security-review` covers only
+   the pending changes, so it is not this audit. Follow the data into the commands the plugin
+   starts, too (`omarchy-launch-browser` runs the browser through `systemd-run`, which expands
+   `${VAR}`): follow each untrusted source in the map to each of its uses, check the tests that
+   hold each rule, and update the map and the file-to-source table where the code changed. Note
+   `<C>`, the commit the audit read (for a skipped audit, `HEAD` when the decision was taken):
+   the tag records it.
 
-Report both to the user: the findings by severity, then a short table (source, use, verdict) for
-the audit. A finding that is not fixed stops the release: open an OpenSpec change for it and
-start again afterwards.
+Report both to the user: the findings by severity (blocker, should-fix, nit), then a short table
+(source, use, verdict) for the audit.
+
+**What stops a release.** A blocker or a should-fix stops it. A map line that claims a guarantee
+the code does not give is always should-fix, never a nit. A nit does not stop it: it goes to the
+maintainer's backlog (kept outside the repository), or is fixed in the audit-fix change when it
+is map wording.
+
+**The audit-fix change.** The findings that stop the release are fixed in one OpenSpec change
+per audit (findings of the code review of item 1 may join the same list). Its proposal lists
+each finding with the files its fix touches, and the **allowed paths**: those files and their
+tests, `docs/development.md` for the map and file-to-source lines the findings name, the change's folder
+(`openspec/changes/<name>/` and, after the archive, `openspec/changes/archive/<date>-<name>/`),
+`openspec/specs/` when it has spec deltas, and `CHANGELOG.md` when a fix is visible to users.
+Nothing outside them: `git diff --name-only <C> <F>` stays within the allowed paths, and the
+re-check lists every hunk of `git diff <C> <F>` with the finding it serves (in
+`docs/development.md`, only the map and file-to-source lines the findings name); a hunk with no
+finding makes it an ordinary change. Work beyond the list makes it an
+ordinary change, with the ordinary reviews, and the level is decided again on the new code,
+never lower than the one that ran.
+- Plan review: none when every fix is local and leaves no design choice (a missing trap, a
+  wrong map line); when a fix needs a design choice, a short plan review of that choice only.
+- Review: the auditor's re-check of the fix diff, finding by finding, plus anything new in that
+  diff; plus a code reviewer when a fix changes logic (a branch, a condition, a command, a
+  limit), not for map, docs or comment wording. Tests for every code fix and spec deltas when a
+  requirement changes stay, as for any change.
+- The change stays open until the re-check is clean: a failed re-check is fixed in the same
+  change. `<F>` is its last commit, after the archive.
+- The audit is not run again: the re-check is the audit of the fix. When the re-check finds a
+  fault outside the fix, the audit runs again, full. After a fix that changed logic, the code
+  review of item 1 also reads `git diff <C>..<F>`.
+
+**When to ask the user.** A doubt on a mechanical check (a record's validity, the name lookups,
+a shipped file in the file-to-source table, the narrowed verdict line, "comments only", the
+allowed paths) takes the heavier path without asking: no record, full, narrowed, ordinary
+change. A judgment that picks a lighter path (nit rather than should-fix, a fix that does not
+change logic so no code reviewer, a fix with no design choice so no plan review) comes with a
+confidence from 0 to 1 and a reason that cites a file and line or a command's output; below
+0.80, or with no citation, ask the user. Always ask when an environment field cannot be
+measured or comes out empty, and when the auditor marks a finding both a nit and a guarantee of
+the map. A choice towards more checking needs no question.
 
 The marketplace's own scanner (`scripts/security-baseline.mjs`) cannot run here: it reads the
 repository through the GitHub API at a pushed commit and has no local-folder mode. It runs at
@@ -134,9 +256,12 @@ gate 2 of step 4, right after the push, so keep this audit at least as strict as
 
 ## 4. Gates, then the tag
 
-1. Before any push: `git diff <audited commit>..HEAD` (read it whole, not only `--stat`)
+1. Before any push: `git diff <audited commit>..HEAD` (read it whole, not only `--stat`), where
+   the audited commit is `<F>` when there was an audit-fix change, else `<C>`; it
    touches only `CHANGELOG.md`, the `version` line of `manifest.json` and `preview.png` from
-   `tools/make-preview.sh`. Anything else goes back to step 2.5. Call the Release commit's full
+   `tools/make-preview.sh`. With an `<F>`, also `git log --oneline <C>..<F>` holds only the
+   commits of the audit-fix change and `git diff --name-only <C> <F>` stays within its allowed
+   paths (step 2.5), else the audit runs again. Anything else goes back to step 2.5. Call the Release commit's full
    SHA `<R>`.
 2. Tell the user to run `git push origin main`. That is the only push of the release branch:
    never push a working branch onto `main` by a refspec (`<branch>:main`), which ships whatever
@@ -157,7 +282,7 @@ gate 2 of step 4, right after the push, so keep this audit at least as strict as
 7. Show the user the changelog section and, with their consent, create the GitHub release:
    `gh release create vX.Y.Z --title "Ominous X.Y.Z" --notes-file <the section>`.
 
-A failed gate means a fix through an OpenSpec change, a new commit, and the sequence again from
+A failed gate means a fix through an ordinary OpenSpec change (not the audit-fix path), a new commit, and the sequence again from
 step 2.5 (the audit level is decided again on the new code). The version is not tagged until
 then. In step 3 on that second pass, the `## [X.Y.Z]` section and the manifest version are
 already there: add the fix to that section, do not rename `Unreleased` again.
@@ -167,12 +292,15 @@ already there: add the fix to that section, do not rename `Unreleased` again.
 ```
 Ominous X.Y.Z
 
-Audit: full at <short sha>
+Audit: full at <C>[, fixes re-checked at <F>]
 Environment: omarchy <v>, qt6-base <v>, qt6-declarative <v>, quickshell <v>, systemd <v>, uwsm <v>, bash <v>, <owner of timeout> <v>, browser <package> <v>, omacal sha256 <12 hex>, marketplace <short sha>
 ```
 
-or `Audit: narrowed from vX.Y.Z at <short sha>` / `Audit: skipped, comments only since vX.Y.Z
-at <short sha>`, with no `Environment:` line. `<short sha>` is the commit the audit read.
+or `Audit: narrowed from vX.Y.Z at <C>[, fixes re-checked at <F>]` / `Audit: skipped, comments
+only since vX.Y.Z at <C>`, with no `Environment:` line. Short shas: `<C>` is the commit the audit
+read, `<F>` the last commit of the audit-fix change; the suffix in brackets is written only when
+there was one (a skipped audit has no fixes). Never name `<F>` alone as the commit a full audit
+read.
 
 - `pacman -Q omarchy qt6-base qt6-declarative quickshell systemd uwsm bash`;
 - the owner of `timeout`: `pacman -Qo "$(command -v timeout)"` (GNU coreutils or uutils);

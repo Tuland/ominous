@@ -19,7 +19,7 @@ checks (tests, lint)  of the change's own diff,       + security audit of the wh
 |---|---|---|
 | Every push | A broken build, a lint failure | A `pre-push` git hook, and the CI |
 | End of every change | A defect in the lines just written, against what the change set out to do | The last group of the change's task list, "Review" |
-| Before every release | A line that became unsafe in a new context; what a per-change review cannot see | A step of the release procedure, with the audit level decided in order (see below); a finding stops the release |
+| Before every release | A line that became unsafe in a new context; what a per-change review cannot see | A step of the release procedure, with the audit level decided in order (see below); a blocker or a should-fix stops the release, a nit does not |
 
 Why three and not one at the end: a review of a small change, while it is fresh and against its
 stated intent, finds far more than a review of many changes at once; but it only sees the lines
@@ -89,29 +89,58 @@ the audit handed to a separate reviewer agent with the map. The audit should als
 data out of the project, into the commands it starts: in one project the browser launcher passed
 the link through a service manager that expands `${VAR}` in arguments, so a `$` in a calendar
 link could change the host the browser opened. Then follow each place where untrusted data
-enters to each place it is used, using a written map of both (see below). Findings that are not
-fixed stop the release.
+enters to each place it is used, using a written map of both (see below).
 
 The audit level is one decision, taken in order, from facts that can be checked at release
-time. Its base is the commit read by the last full audit on record.
+time. Its base is the commit read by the last full audit on record; a record that fails a check
+with the version control (its commits are not ancestors of the release, or the release differs
+from them in more than release metadata) counts as none.
 
-1. Full, when the release is a minor or major, or no earlier full audit is on record, or the
-   environment (the versions of the platform and of every external command the map follows)
-   differs from the one recorded with that audit (a field missing from the record counts as a
-   difference).
+1. Full, when no valid full audit is on record, or the environment (the versions of the
+   platform and of every external command the map follows) differs from the one recorded with
+   that audit (a field missing from the record counts as a difference), or the release brings a
+   **new name**: an external command, a file, an IPC verb or an input field that the shipped
+   code at the base does not use. That is checked mechanically: an inventory of the names on
+   the diff's added lines, one search per kind in the code at the base, and a match counts only
+   on a line that does the same thing there (runs the command, reads the file, reads the field
+   from the same kind of data), never in a comment or a description.
 2. Otherwise narrowed, when the shipped code changed beyond comments since the base, or the
-   checks that hold the rules changed: the diff since the base, plus every map row whose source,
-   use or test that diff touches.
+   checks that hold the rules changed, or the map changed. It is wider than the diff: a fixed
+   table says which sources each shipped file handles, and for every shipped file the diff
+   touches the audit reads every map row of those sources whole, at the release (a touched
+   shipped file the table does not list makes it full); it also reads whole the rows held by a
+   check the diff changes and the rows the diff of the map changes. Its verdict says whether it met a new name; if so, or if it
+   does not say, the audit is full.
 3. Otherwise skipped, telling whoever releases the base and the files compared; any doubt on
-   "comments only" counts as narrowed.
+   "comments only" counts as narrowed. Never skipped right after a release whose audit fixes
+   were only re-checked: they have not been in a full read.
 
-Never decide it on elapsed time: time is only a proxy for "the context changed", and the context
-can be checked directly. A platform update can break unchanged code with no diff at all. The base
-is always the last full audit, never a narrowed one, so old code is reread at the latest when
-the environment or the release class says so. The release's tag (or whatever marks it) records
-the level, the commit the audit read and, for a full audit, the environment. The tag goes on
-only after the release commit is shown to differ from the audited one in release metadata alone
-and the checks have passed on the pushed commit.
+Never decide it on elapsed time, nor on the version number: time is only a proxy for "the
+context changed", and the context can be checked directly; a version class says what users see,
+not what reaches untrusted data. A platform update can break unchanged code with no diff at all.
+The base is always the last full audit, never a narrowed one, so old code is reread at the
+latest when the environment or a new name says so. The release's tag (or whatever marks it)
+records the level, the commit the audit read and, when findings were fixed, the commit where
+the fixes were re-checked, and, for a full audit, the environment. The tag goes on only after
+the release commit is shown to differ from the last audited or re-checked commit in release
+metadata alone and the checks have passed on the pushed commit.
+
+### What stops a release, and how audit findings are fixed
+Only a blocker or a should-fix stops a release. A line of the map that claims a guarantee the
+code does not give is always should-fix. A nit goes to a backlog, with no stop; when one person
+keeps the project, that backlog can be private, and the choice is worth revisiting once a second
+contributor joins.
+
+The fixes for one audit form one change, limited to the files of the listed findings, their
+tests and the map lines they name: anything more makes it an ordinary change with the ordinary
+reviews. It skips the plan review unless a fix carries a design choice, and its review is the
+auditor's re-check of the fix, plus a code review when a fix changes logic. The re-check is the
+audit of the fix; the audit runs again, full, only when the re-check finds a fault outside the
+fix. Running the whole cycle again for every finding turned a one-line fix into a day.
+
+A doubt on a mechanical check takes the heavier path without asking. A judgment that picks a
+lighter path (a nit rather than a should-fix, no code review or no plan review for a fix) comes with a confidence
+and a reason that cites the evidence, and below a stated threshold it goes to the maintainer.
 
 ### A written map of untrusted data
 A table of sources of untrusted data, where each is used, the rule that keeps that use safe and
@@ -141,9 +170,11 @@ do, the review in a separate context, and use the hook for the push.
 3. Write the map: sources of untrusted data, uses, rules, tests; and the list of APIs not allowed
    with a test that enforces it. Start with the entry points (files, network, IPC, user config).
 4. Add to the release procedure a step with a code review of the whole release diff and the
-   security audit at the level of the decision above (full, then narrowed, then skipped, never on
-   elapsed time), both in a separate context, a record of the level and environment with each
-   release, and the rule that an unfixed finding stops the release.
+   security audit at the level of the decision above (full on a new name, a new environment or
+   no record, then a narrowed audit that reads whole map rows, then skipped; never on elapsed
+   time or version class), both in a separate context, a record of the level, the commits read
+   and re-checked and the environment with each release, the rule that only a blocker or a
+   should-fix stops it, the lighter path for audit fixes, and when to ask.
 5. Add tests for the hand-written lists the project keeps, if any.
 
 ## Sources

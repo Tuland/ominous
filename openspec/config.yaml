@@ -27,6 +27,12 @@ rules:
       agent): the author reads what they meant, a separate reviewer reads what is there. One
       code review and one security review per diff; their re-check rounds are part of them.
       Fix what it finds inside the change; a finding that needs a decision goes to the user.
+      An audit-fix change (as the `ominous-release` skill defines it, step 2.5) has instead,
+      as its Review, the auditor's re-check of its diff, finding by finding, plus a code
+      review when a fix changes logic (a branch, a condition, a command, a limit); a
+      judgment that a fix does not change logic comes with a confidence from 0 to 1 and a
+      reason that cites a file, line or command, and goes to the user below 0.80 or with no
+      citation (the skill lists the cases that always go to the user).
       The change is done only when the Review group is ticked, and it is committed after it.
     - >-
       A change that adds or renames a user-facing term (a card or panel label, a setting, a
