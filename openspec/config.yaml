@@ -5,11 +5,11 @@ context: |
   (permanent). Service.qml polls `omacal agenda --json` (OmaCal's offline DB) and summons
   Alert.qml, an overlay card centred on the focused monitor, before a meeting starts; three
   phases (relaxed, tense, angry), a professional and a playful mode, JSON themes.
-  Every decision is a pure function in Logic.js (.pragma library), unit tested under node;
-  the QML files and components/ are glue. Config keys, IPC commands and theme format are
-  documented in docs/; CLAUDE.md has the layout, the rules and the checks
-  (`tests/run.sh`: unit, art, lint, live). Code style: doc comments everywhere
-  (docs/development.md, "Code style").
+  Logic.js (.pragma library) runs under node; where each kind of code goes:
+  docs/contributing/development.md, "Design". Config keys, IPC commands and theme format are
+  documented in docs/; CLAUDE.md has the agent's rules; docs/contributing/development.md
+  has the layout, the checks (`tests/run.sh`: unit, art, lint, live) and the code style
+  ("Code style"), and docs/contributing/security.md the map of untrusted data.
   Behavior, config, commands and packaging changes get spec deltas; tooling, tests, CI and
   agent skills set skip_specs: true. User-visible changes go under Unreleased in CHANGELOG.md.
   Everything in English. No personal or employer data in code, docs, tests or examples.
@@ -21,18 +21,16 @@ rules:
     - >-
       The last group of every change is "Review", the last task of the change: a code review
       and a security review of the change's own diff, read against its proposal, specs and
-      design and against the "Security" section of docs/development.md (untrusted input,
-      sinks, APIs not allowed). Run it in a context separate from the one that wrote the
+      design, against docs/contributing/security.md (untrusted input, sinks, APIs not
+      allowed), and against the "Design" section of docs/contributing/development.md, graded
+      as that section says ("Grading a copy"); the Review notes the outcome of every Design
+      finding. Run it in a context separate from the one that wrote the
       change (for example `/code-review` and `/security-review` in Claude Code, or a reviewer
       agent): the author reads what they meant, a separate reviewer reads what is there. One
       code review and one security review per diff; their re-check rounds are part of them.
       Fix what it finds inside the change; a finding that needs a decision goes to the user.
-      An audit-fix change (as the `ominous-release` skill defines it, step 2.5) has instead,
-      as its Review, the auditor's re-check of its diff, finding by finding, plus a code
-      review when a fix changes logic (a branch, a condition, a command, a limit); a
-      judgment that a fix does not change logic comes with a confidence from 0 to 1 and a
-      reason that cites a file, line or command, and goes to the user below 0.80 or with no
-      citation (the skill lists the cases that always go to the user).
+      An audit-fix change has instead the Review the `ominous-release` skill gives it
+      (step 2.5, "The audit-fix change").
       The change is done only when the Review group is ticked, and it is committed after it.
     - >-
       A change that adds or renames a user-facing term (a card or panel label, a setting, a

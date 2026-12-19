@@ -193,7 +193,7 @@ var AGENDA_KILL_AFTER_SECONDS = 5
 // waits on, alive until the pipeline is gone, so a part that ignores SIGTERM still gets GNU
 // `timeout`'s SIGKILL 5 s later (which ends `timeout` too); children get the default TERM action,
 // as a trap with a command is not inherited. `head` bounds the bytes that reach the shell, and
-// OmaCal gets SIGPIPE. See "Security" in docs/development.md.
+// OmaCal gets SIGPIPE. See docs/contributing/security.md.
 var AGENDA_COMMAND = ["timeout", "-k", String(AGENDA_KILL_AFTER_SECONDS), String(AGENDA_TIMEOUT_SECONDS),
                       "bash", "-c", "set -e -o pipefail; ulimit -d " + AGENDA_DATA_LIMIT_KIB +
                       "; trap 'wait; exit 143' TERM; omacal agenda --days 2 --json | head -c " + (AGENDA_MAX_BYTES + 1)]
@@ -427,8 +427,8 @@ function cleanText(value, max) {
  *     browser is started through systemd, which expands `${VAR}` in its arguments, so a `$`
  *     could change the host the browser opens. systemd's `%` specifiers (`%h`, `%u`...) are not
  *     expanded there: `systemd-run` sends the command over D-Bus as an argument list, which
- *     takes no specifiers (checked through the real launcher chain, see "Security" in
- *     docs/development.md), so `%` stays allowed outside the host, where percent-encoding is
+ *     takes no specifiers (checked through the real launcher chain, see
+ *     docs/contributing/security.md), so `%` stays allowed outside the host, where percent-encoding is
  *     common in meeting links. A host with a `%` escape is refused, since the browser would
  *     decode it into another host than the one shown, and so is `--private`
  *     anywhere: omarchy-launch-browser before Omarchy 4.6 rewrites it inside every argument

@@ -195,15 +195,15 @@ standards above bind.
      spaces;
    - pixel to letter: alpha 0 is `.`; any other alpha must match exactly the RGBA of one
      letter, written `#rrggbb` at alpha 255 and `#rrggbbaa` otherwise (drawn over the card: the
-     shiba's mist); an unknown RGBA fails the export, naming the pixel. Every letter has a
+     shiba's mist, the boss's smoke); an unknown RGBA fails the export, naming the pixel. Every letter has a
      distinct RGBA. Letters are printable ASCII other than `.`, `"` and `\` (about 90); past that,
      only single BMP letters that are neither combining nor whitespace. A role letter (`accent`, `urgent`, ...) uses a fixed stand-in RGB chosen in
      the draft, not the live theme color.
 
    The exporter enforces the pixel-to-letter rules (RGBA, distinct letters, the letter budget).
    `tools/draw-themes.py` reads the grids (`read_grids`, which stops on a grid that is not UTF-8,
-   has a row of the wrong length, a stray blank line, trailing spaces or a letter missing from
-   the palette, naming the file and line; it does not check the palette's colors) and keeps owning the palette, captions, `frameMs`,
+   has a row of the wrong length, a stray blank line, trailing spaces, a letter missing from
+   the palette or a size over 40x40 or 64 frames, naming the file and line; it does not check the palette's colors) and keeps owning the palette, captions, `frameMs`,
    `loopFrom`, `shake` and the JSON.
 4. Then the checks in "Workflow" below, from step 2.
 

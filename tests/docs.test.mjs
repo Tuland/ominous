@@ -7,15 +7,19 @@ import { generated } from "../tools/make-config-docs.mjs"
 
 const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8")
 const exists = (path) => existsSync(new URL("../" + path, import.meta.url))
-const docs = readdirSync(new URL("../docs/", import.meta.url)).filter((f) => f.endsWith(".md"))
+const listMd = (dir) => readdirSync(new URL("../" + dir, import.meta.url)).filter((f) => f.endsWith(".md")).map((f) => dir + f)
+// User pages at the top of docs/; pages for people working on Ominous in docs/contributing/.
+const docs = listMd("docs/")
+const contributing = listMd("docs/contributing/")
+const folder = (page) => page.slice(0, page.lastIndexOf("/") + 1)
 // Markdown links to local files: [text](path), without anchors or web addresses.
 const localLinks = (md) => [...md.matchAll(/\]\(([^)#\s]+)(#[^)]*)?\)/g)].map((m) => m[1]).filter((p) => !/^[a-z]+:/.test(p))
 
 describe("README", () => {
   const readme = read("README.md")
 
-  test("indexes every page in docs/", () => {
-    for (const f of docs) assert.ok(readme.includes("](docs/" + f + ")"), "README links docs/" + f)
+  test("indexes every page in docs/ and docs/contributing/", () => {
+    for (const f of [...docs, ...contributing]) assert.ok(readme.includes("](" + f + ")"), "README links " + f)
   })
 
   test("every local link leads to a file", () => {
@@ -25,8 +29,8 @@ describe("README", () => {
 
 describe("docs", () => {
   test("every local link leads to a file", () => {
-    for (const f of docs)
-      for (const p of localLinks(read("docs/" + f))) assert.ok(exists("docs/" + p), f + " links a missing " + p)
+    for (const f of [...docs, ...contributing])
+      for (const p of localLinks(read(f))) assert.ok(exists(folder(f) + p), f + " links a missing " + p)
   })
 
   test("configuration.md documents every config key", () => {
@@ -80,8 +84,8 @@ describe("docs", () => {
 describe("pictures", () => {
   // Markdown pictures ![alt](path): every one exists, and every file in docs/images/ is shown.
   const pictures = (md) => [...md.matchAll(/!\[[^\]]*\]\(([^)\s]+)\)/g)].map((m) => m[1])
-  const pages = [["README.md", ""], ...docs.map((f) => ["docs/" + f, "docs/"])]
-  const shown = pages.flatMap(([page, base]) => pictures(read(page)).map((p) => [page, (base + p).replace(/^docs\/\.\.\//, "")]))
+  const pages = ["README.md", ...docs, ...contributing]
+  const shown = pages.flatMap((page) => pictures(read(page)).map((p) => [page, new URL(folder(page) + p, "file:///").pathname.slice(1)]))
   const files = readdirSync(new URL("../docs/images/", import.meta.url)).map((f) => "docs/images/" + f)
   const characters = readdirSync(new URL("../tools/art/", import.meta.url), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)
 
@@ -138,7 +142,7 @@ describe("ominous skills", () => {
   const skills = readdirSync(new URL("../.claude/skills/", import.meta.url)).filter((d) => d.startsWith("ominous-"))
 
   test("exist", () => {
-    for (const s of ["ominous-theme", "ominous-release"]) assert.ok(skills.includes(s), "skill " + s)
+    for (const s of ["ominous-theme", "ominous-release", "ominous-design"]) assert.ok(skills.includes(s), "skill " + s)
   })
 
   for (const s of skills) {
@@ -153,13 +157,47 @@ describe("ominous skills", () => {
   }
 })
 
+describe("one home per rule", () => {
+  // docs/contributing/development.md, "Design": a rule is written in one contributor file and
+  // the others point to it. Each anchor is a distinctive phrase of one rule's conditions, with
+  // the only file allowed to hold it; white space is collapsed, so a wrapped line still matches.
+  const HOMES = [
+    ["each replacing it whole", "docs/contributing/development.md"],                  // Layout
+    ["hold 0 ends it", "docs/contributing/development.md"],                           // Checks
+    ["`Globals:`", "docs/contributing/development.md"],                               // Code style
+    ["approximates what they want", "docs/contributing/development.md"],              // Settings
+    ["Only copies the diff adds count", "docs/contributing/development.md"],          // Design, grading
+    ["never reaching into the file that uses them", "docs/contributing/development.md"], // Architecture
+    ["Unit tests, lint, art check", "docs/contributing/security.md"],                 // the three review levels
+    ["one security review per diff", "openspec/config.yaml"],                         // the Review task
+    ["Audit: full at", ".claude/skills/ominous-release/SKILL.md"],                    // the audit record
+    ["Walk the map over the whole code", ".claude/skills/ominous-release/SKILL.md"],  // the full audit
+    ["0.80", ".claude/skills/ominous-release/SKILL.md"],                              // the lighter path
+    ["validate-plugin-update.mjs", ".claude/skills/ominous-release/SKILL.md"],        // release gates
+    ["Before a breaking change starts", ".claude/skills/ominous-release/SKILL.md"],   // after an archive
+    ["relaxed 1; tense 3", ".claude/skills/ominous-theme/SKILL.md"],                  // film counts
+  ]
+  const skillFiles = (dir) => readdirSync(new URL("../" + dir, import.meta.url), { withFileTypes: true })
+    .flatMap((e) => e.isDirectory() ? skillFiles(dir + e.name + "/") : [dir + e.name])
+  const files = [...contributing, "CLAUDE.md", "openspec/config.yaml",
+                 ...readdirSync(new URL("../.claude/skills/", import.meta.url)).filter((d) => d.startsWith("ominous-")).flatMap((d) => skillFiles(".claude/skills/" + d + "/"))]
+  const text = Object.fromEntries(files.map((f) => [f, read(f).replace(/\s+/g, " ")]))
+
+  for (const [anchor, home] of HOMES)
+    test(JSON.stringify(anchor) + " lives only in " + home, () => {
+      assert.ok(home in text, home + " is a contributor file")
+      assert.ok(text[home].includes(anchor), home + " holds " + JSON.stringify(anchor))
+      for (const f of files) if (f !== home) assert.ok(!text[f].includes(anchor), f + " copies " + JSON.stringify(anchor) + ": point to " + home)
+    })
+})
+
 describe("glossary", () => {
   // docs/glossary.md: one name for one thing, in the panel, the commands and the docs.
   const glossary = read("docs/glossary.md")
   const section = (title) => (glossary.split(/^## /m).find((s) => s.startsWith(title + "\n")) || "")
   const retired = ["sample", "notification", "scrim", "skip", "lead time", "Come back when it starts"]
-  // User docs: README and docs/ but the pages for contributors.
-  const userDocs = ["README.md", ...docs.filter((f) => !["development.md", "review-gates.md"].includes(f)).map((f) => "docs/" + f)]
+  // User docs: README and the pages at the top of docs/.
+  const userDocs = ["README.md", ...docs]
 
   test("names every label and section of the bar panel", () => {
     for (const sec of L.PANEL_ROWS) {

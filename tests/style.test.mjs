@@ -1,5 +1,5 @@
 // Every function, component and script carries a doc comment in the repository's style
-// (docs/development.md, "Code style"): JSDoc in Logic.js and QML, the Google Shell Style Guide
+// (docs/contributing/development.md, "Code style"): JSDoc in Logic.js and QML, the Google Shell Style Guide
 // in scripts, Google docstrings in Python. These checks read the source as text: they prove
 // a comment is there and names each parameter, not that it is true.
 import { readFileSync, readdirSync } from "node:fs"
@@ -264,7 +264,7 @@ function bareEventIdLogs(text) {
 }
 
 describe("APIs that run or load from a string", () => {
-  // Argued in docs/development.md, "Security", which lists the same names.
+  // Argued in docs/contributing/security.md, which lists the same names.
   const forbidden = ["eval(", "createQmlObject", "openUrlExternally", "Loader", "Image", "AnimatedImage", "XMLHttpRequest", "ToolTip",
                      "Qt.createComponent", "Qt.include", "FontLoader", "BorderImage", "AnimatedSprite", "MediaPlayer", "Video", "SoundEffect",
                      "Function("]
@@ -274,7 +274,7 @@ describe("APIs that run or load from a string", () => {
     test(file + " uses none of them", () => {
       const text = blank(read(file), false)   // only code counts: a comment may name an API to say it is not used
       for (const api of forbidden) {
-        assert.doesNotMatch(text, apiPattern(api), file + " uses " + api + "; argue it in docs/development.md, \"Security\", first")
+        assert.doesNotMatch(text, apiPattern(api), file + " uses " + api + "; argue it in docs/contributing/security.md first")
       }
     })
 
@@ -289,16 +289,16 @@ describe("APIs that run or load from a string", () => {
     assert.match(blank("new Function // build\n(\"x\")", false), apiPattern("Function("))
   })
 
-  test("docs/development.md lists exactly these APIs", () => {
-    const md = read("docs/development.md")
-    const section = md.split("### APIs not allowed")[1].split("\n#")[0]
+  test("docs/contributing/security.md lists exactly these APIs", () => {
+    const md = read("docs/contributing/security.md")
+    const section = md.split("## APIs not allowed")[1].split("\n#")[0]
     const listed = [...section.matchAll(/^- `([^`]+)`$/gm)].map((m) => m[1])
     assert.deepEqual(listed, forbidden)
   })
 })
 
 describe("the journal", () => {
-  // docs/development.md, "Security": a log line names an event by its id, never by its title,
+  // docs/contributing/security.md: a log line names an event by its id, never by its title,
   // place or calendar, which belong to whoever owns the calendar. A check of each log line,
   // not of the data flow: a value copied to a variable first would pass, so review still counts.
   for (const file of ["Service.qml", "Alert.qml", "BarWidget.qml", ...list("components", ".qml")])
@@ -324,7 +324,7 @@ describe("the journal", () => {
 })
 
 describe("calendar text on the card", () => {
-  // docs/development.md, "Security", "Long text from a calendar": elision bounds the lines,
+  // docs/contributing/security.md, "Long text from a calendar": elision bounds the lines,
   // clip keeps combining marks stacked on a letter from drawing outside its item.
   test("every Text of Alert.qml showing a title, place or calendar name clips", () => {
     assert.deepEqual(unclippedCalendarText(read("Alert.qml")), [])
@@ -345,7 +345,7 @@ describe("calendar text on the card", () => {
 })
 
 describe("the card's input guard", () => {
-  // docs/development.md, "Security": every key and click that can join, dismiss or flip the
+  // docs/contributing/security.md: every key and click that can join, dismiss or flip the
   // mode asks guardedNow() at the moment of the input. ActionButton has no guard of its own.
   test("every input handler of Alert.qml asks guardedNow()", () => {
     const lines = read("Alert.qml").split("\n")
@@ -366,7 +366,7 @@ describe("the card's input guard", () => {
 })
 
 describe("a still card", () => {
-  // docs/development.md, "Security": `still` fixes what the card draws, never the input guard,
+  // docs/contributing/security.md: `still` fixes what the card draws, never the input guard,
   // and a still card never closes by itself. The QML stays glue, so these read the source.
   const alert = read("Alert.qml")
   const fn = (name) => alert.slice(alert.indexOf("function " + name + "("), alert.indexOf("\n  }\n", alert.indexOf("function " + name + "(")))
@@ -469,17 +469,17 @@ describe("lists written by hand that must not fall behind", () => {
       assert.match(index, new RegExp("\\b" + m[1] + "\\b"), "Logic.js: " + m[1] + " is not in the index at the top")
   })
 
-  test("every component is named in docs/development.md and CLAUDE.md", () => {
+  test("every component is named in docs/contributing/development.md", () => {
     for (const file of list("components", ".qml")) {
       const name = file.replace(/^components\//, "").replace(/\.qml$/, "")
-      for (const doc of ["docs/development.md", "CLAUDE.md"])
+      for (const doc of ["docs/contributing/development.md"])
         assert.ok(read(doc).includes("`" + name + "`"), doc + " does not name the component `" + name + "`")
     }
   })
 })
 
 describe("the bar panel", () => {
-  // docs/development.md, "Security": calendar names reach the panel as free strings, and every
+  // docs/contributing/security.md: calendar names reach the panel as free strings, and every
   // label comes from Logic.PANEL_ROWS and PANEL_TEXT, so the glossary check sees all of them.
   /** Each `Text {` block of a source, as [1-based line, block text]. */
   const textBlocks = (src) => {

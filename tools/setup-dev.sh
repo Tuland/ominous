@@ -7,7 +7,7 @@
 # objects at one pinned commit, so nothing of the fetched tree is checked out, no hook or filter
 # runs on it, and nothing from it is executed. They are written as regular files to
 # .claude/skills/codixel/, which the plugin never ships. Moving to a new commit means reading
-# its code first (docs/development.md, at the top). If a run is interrupted, run it again.
+# its code first (docs/contributing/development.md, at the top). If a run is interrupted, run it again.
 
 set -euo pipefail
 

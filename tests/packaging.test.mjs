@@ -16,7 +16,7 @@ describe("plugin ID", () => {
 
   test("every plugin ID written in code, scripts and docs is the manifest's", () => {
     const files = ["Alert.qml", "Service.qml", "BarWidget.qml", "README.md", "CLAUDE.md", "openspec/config.yaml",
-                   ...listDir("components", ".qml"), ...listDir("tests", ".sh"), ...listMd("docs")]
+                   ...listDir("components", ".qml"), ...listDir("tests", ".sh"), ...listMd("docs"), ...listMd("docs/contributing")]
     let seen = 0
     for (const f of files) {
       for (const m of read(f).matchAll(/\b(?:[a-z0-9-]+\.)+ominous\b/g)) {

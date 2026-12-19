@@ -156,18 +156,21 @@ diff each; this one sees the release.
         key, so the calendar list read was new. A name the inventory is unsure of, or an unclear
         match, counts as new.
    2. Otherwise **narrowed**, when the shipped files differ from the base beyond comments, or
-      anything under `tests/`, `.githooks/` or `.github/` differs, or the "Security" section of
-      `docs/development.md` differs. The audit reads:
+      anything under `tests/`, `.githooks/` or `.github/` differs, or
+      `docs/contributing/security.md` (any line of it: the levels table, the map, the
+      file-to-source table, the browser notes, the APIs not allowed) differs. An edit to this audit procedure alone does not make it narrowed: it ties no map
+      row to read, the Review of the change that makes it reads it against the map and the
+      threat model, and the next release applies the skill as it stands. The audit reads:
       - `git diff <base>..HEAD`;
       - for every shipped file the diff touches, the sources that file handles, from the
-        file-to-source table above the map in `docs/development.md`, "Security"; a touched
+        file-to-source table above the map in `docs/contributing/security.md`; a touched
         shipped file with no line in that table makes the audit full;
       - every map row of those sources, whole, at `HEAD`: the functions its rule cites, their
         QML callers, and the twin command builder when the diff touches one (`AGENDA_COMMAND`
         and `CALENDARS_COMMAND`);
       - every map row whose "Held by" names a file under `tests/`, `.githooks/` or `.github/`
         that the diff touches, whole, as above;
-      - every map row the diff of the "Security" section touches, whole, as above.
+      - every map row the diff of `docs/contributing/security.md` touches, whole, as above.
 
       Its brief gives the base, the inventory and lookups of step 1, the same-action rule, and
       the points settled by measurement as facts. Its verdict states in one line whether it met
@@ -180,13 +183,18 @@ diff each; this one sees the release.
       narrowed.
 
    Never decide the level on elapsed time or on the version class: what matters is the code and
-   the context it runs in, and both are checked directly. The full audit is as
-   `docs/development.md` describes under "Security", over the whole code and not the diff, by a
-   separate reviewer agent given the map and the threat model: `/security-review` covers only
-   the pending changes, so it is not this audit. Follow the data into the commands the plugin
-   starts, too (`omarchy-launch-browser` runs the browser through `systemd-run`, which expands
-   `${VAR}`): follow each untrusted source in the map to each of its uses, check the tests that
-   hold each rule, and update the map and the file-to-source table where the code changed. Note
+   the context it runs in, and both are checked directly; an unchanged line can break in a new
+   context (Qt 6.12 did). The full audit runs over the whole code and not the diff, by a
+   separate reviewer agent given the map (`docs/contributing/security.md`) and the threat
+   model: `/security-review` covers only the pending changes, so it is not this audit. Walk the
+   map over the whole code, not the diff. For every place where calendar, IPC, config, state or
+   theme data enters (every file of the table of sources above the map), follow it to every
+   use: a `Text`, a process or `execDetached`, a file path, a log line, `status`. A use not in
+   the map is a finding, and so is a line in the map that no longer holds. Check that the
+   browser is started with an argument list and that nothing built from the data reaches a
+   shell. Follow the data into the commands the plugin starts, too (`omarchy-launch-browser`
+   runs the browser through `systemd-run`, which expands `${VAR}`). Run the tests that hold each
+   rule, then update the map and the table of sources where the code changed. Note
    `<C>`, the commit the audit read (for a skipped audit, `HEAD` when the decision was taken):
    the tag records it.
 
@@ -201,12 +209,12 @@ is map wording.
 **The audit-fix change.** The findings that stop the release are fixed in one OpenSpec change
 per audit (findings of the code review of item 1 may join the same list). Its proposal lists
 each finding with the files its fix touches, and the **allowed paths**: those files and their
-tests, `docs/development.md` for the map and file-to-source lines the findings name, the change's folder
+tests, `docs/contributing/security.md` for the map and file-to-source lines the findings name, the change's folder
 (`openspec/changes/<name>/` and, after the archive, `openspec/changes/archive/<date>-<name>/`),
 `openspec/specs/` when it has spec deltas, and `CHANGELOG.md` when a fix is visible to users.
 Nothing outside them: `git diff --name-only <C> <F>` stays within the allowed paths, and the
 re-check lists every hunk of `git diff <C> <F>` with the finding it serves (in
-`docs/development.md`, only the map and file-to-source lines the findings name); a hunk with no
+`docs/contributing/security.md`, only the map and file-to-source lines the findings name); a hunk with no
 finding makes it an ordinary change. Work beyond the list makes it an
 ordinary change, with the ordinary reviews, and the level is decided again on the new code,
 never lower than the one that ran.
@@ -238,7 +246,7 @@ gate 2 of step 4, right after the push, so keep this audit at least as strict as
 
 ## 3. Cut it
 
-1. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z] - <today, YYYY-MM-DD>` and put a
+1. In `CHANGELOG.md` (Keep a Changelog), rename `## [Unreleased]` to `## [X.Y.Z] - <today, YYYY-MM-DD>` and put a
    new empty `## [Unreleased]` above it. Check the entries: user-visible only, and every `ominous.json` key added since the last tag is
    named (`git show <tag>:Logic.js | grep -o '^  { key: "[A-Za-z]*"'` against the same on the
    working tree; before the tag has `CONFIG_FIELDS`, compare `DEFAULTS` by eye), grouped as
@@ -334,6 +342,12 @@ again, since the process may change.
   approved, the site shows the new version as unverified. Prepare the SHA and a one-paragraph
   summary for them.
 
+- **First listing**, once only, with the repository public: submit it through the marketplace's
+  [plugin submission form](https://github.com/omacom/omarchy-plugin-marketplace/issues/new?template=submit-plugin.yml):
+  category **Productivity**, tags **quickshell** and **hyprland**. The marketplace reads the
+  name, description, version and license from `manifest.json`, and the picture from
+  `preview.png`.
+
 Afterwards:
 
 - Reply to a maintainer's review within seven days: the marketplace closes requests left
@@ -343,8 +357,9 @@ Afterwards:
 
 ## When a release is worth it
 
-After an OpenSpec change is archived, its user-visible items go under `Unreleased`. Then say
-whether to release:
+After an OpenSpec change is archived, its user-visible items go under `## [Unreleased]` in
+`CHANGELOG.md`. Then say whether a release is worth it now and which version (the version lives
+only in `manifest.json`):
 
 - Now, as a patch: a fix for something users meet (a card that does not show, text out of
   the card).
