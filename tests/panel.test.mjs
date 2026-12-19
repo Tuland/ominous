@@ -2,6 +2,7 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 import { L } from "./helpers.mjs"
+import { readFileSync } from "node:fs"
 
 const plain = (v) => JSON.parse(JSON.stringify(v))
 const now = new Date(2026, 11, 9, 10, 0).getTime()   // a Wednesday, local time
@@ -295,5 +296,33 @@ describe("join hosts menu: added hosts the base would not keep", () => {
     const { d: own } = roundTrip({ joinHosts: ["meet.google.com", "own.example"], joinHostsRemove: ["own.example"], joinHostsAdd: ["own.example"] })
     assert.deepEqual(own.joinHostsRemove, [])
     assert.ok(L.resolveJoinHosts(L.withOverrides(L.normalizeConfig({ joinHosts: ["meet.google.com", "own.example"] }), own)).includes("own.example"))
+  })
+})
+
+// The keys the panel saves (OVERRIDE_KEYS), the ones it changes elsewhere (mode, themes), the
+// file-only keys, the Panel column of docs/configuration.md and the panel's rows must agree.
+describe("panel keys and file-only keys", () => {
+  const declared = [...L.CONFIG_FIELDS.map((f) => f.key)]
+  const panelKeys = [...L.OVERRIDE_KEYS, "mode", "themes"]
+  const fileOnly = declared.filter((k) => !panelKeys.includes(k))
+
+  test("the panel saves only declared keys, each once", () => {
+    for (const k of L.OVERRIDE_KEYS) assert.ok(declared.includes(k), k)
+    assert.equal(new Set(panelKeys).size, panelKeys.length)
+  })
+
+  test("the file-only keys are the rows with no panel label in docs/configuration.md", () => {
+    const md = readFileSync(new URL("../docs/configuration.md", import.meta.url), "utf8")
+    const rows = md.split("\n").map((l) => l.match(/^\| `(\w+)` \| ([^|]+) \|/)).filter((m) => m && declared.includes(m[1]))
+    assert.deepEqual(rows.map((m) => m[1]).sort(), [...declared].sort())
+    assert.deepEqual(rows.filter((m) => m[2].trim() === "—").map((m) => m[1]).sort(), fileOnly.sort())
+  })
+
+  test("the panel's rows cover the panel keys", () => {
+    // A row stands for the keys it changes; next and pool are no keys.
+    const rowKeys = { joinHosts: ["joinServicesRemove", "joinHostsAdd", "joinHostsRemove"], "themes.playful": ["themes"],
+                      next: [], pool: [] }
+    const covered = L.PANEL_ROWS.flatMap((s) => s.rows).flatMap((r) => rowKeys[r.key] || [r.key])
+    assert.deepEqual([...covered].sort(), [...panelKeys].sort())
   })
 })

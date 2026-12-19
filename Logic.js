@@ -7,11 +7,11 @@
 // `leadSeconds` is Card appears, `tenseSeconds` is Turns tense.
 //
 //   Constants
-//   Values and links ......... numberOrNaN, quoted, cleanText, isThemeName, safeUrl, hostOf, linkHost, displayHost, shortHost, checkHostList, resolveJoinHosts, joinChoices, joinDifferences, hostList, hostIn, joinTarget, unknownLinkTip
-//   Config and saved state ... knownEpoch, defaultsFor, isStrategy, checkConfig, normalizeConfig, stripJsonc, parseConfig, inlineJson, formatConfig, configSchema, resolveMode, savedMode, parseThemeOverrides, resolveThemes
+//   Values and links ......... isPlainObject, numberOrNaN, quoted, cleanText, isThemeName, safeUrl, hostOf, linkHost, displayHost, shortHost, checkHostList, resolveJoinHosts, joinChoices, joinDifferences, hostList, hostIn, joinTarget, unknownLinkTip
+//   Config and saved state ... knownEpoch, defaultsFor, isStrategy, isModeTheme, checkSeconds, checkVeil, checkBoolean, checkMode, checkCalendars, checkHosts, checkServiceNames, checkThemes, keysSet, checkConfig, normalizeConfig, stripJsonc, parseConfig, inlineJson, formatConfig, configSchema, resolveMode, savedMode, parseThemeOverrides, resolveThemes
 //   Panel settings ........... checkOverride, parseOverrides, fileValues, withOverrides, overridesText, overrideLabel, setCommand, resetCommand, modeCommand, configSources
 //   Saving to the file ....... inUseConfig, saveRefusal, saveDocument, savedConfigText, settingsDiff
-//   Agenda ................... calendarKey, parseCalendars, hasDateStart, inChosenCalendars, alertRefusal (ALERT_RULES), isAlertable, isConfirmed, eventKey, nextDue, inAlertWindow, isDueNow, claimDue, newRefusals, pruneFired, statusSnapshot, utf8Over, readAgenda
+//   Agenda ................... calendarKey, parseCalendars, isDateMs, hasDateStart, inChosenCalendars, alertRefusal (ALERT_RULES), isAlertable, isConfirmed, eventKey, nextDue, inAlertWindow, isDueNow, claimDue, newRefusals, pruneFired, statusSnapshot, utf8Over, readAgenda
 //   The open card ............ validEventId, shownFor, changedFields, closingKind, closingFollow, calendarFollow, followShown, closingUntil, holdsAlerts, holdCommand, holdLeft
 //   Timing on the card ....... phase, tenseIntroMs, tenseThresholdMs, tenseWindowMs, tenseStartFrame, latchedTenseThresholdMs, isNewCard, progress, countdown, countdownSample, unusedDescent, isOver, shouldClose, clockLabel, noticeText
 //   Card input ............... isGuarded, initialSelection, nextSelection, activation, isRealScreen, pickScreen, nextScreen
@@ -54,6 +54,21 @@ var OPTIONAL_JOIN_HOSTS = [
 ]
 
 /**
+ * A host in ominous.json's JSON Schema, for editors: wider than the runtime on purpose (upper
+ * case and a trailing dot pass), since the runtime cleans a host before HOST_PATTERN checks it.
+ */
+var SCHEMA_HOST_PATTERN = "^[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+\\.?$"
+
+/**
+ * A cleaned host (trimmed, lower case, no trailing dot): letters, digits and hyphens in at least
+ * two dot-separated labels. The config's host lists and the Join button use it.
+ */
+var HOST_PATTERN = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/
+
+/** The longest timing, in seconds, of "Card appears" and "Turns tense" (and of a payload's). */
+var TIMING_MAX_SECONDS = 3600
+
+/**
  * The one declaration of every key ominous.json reads, in the order the printed config shows
  * them. The defaults, the comments of `config`, the example file and the JSON Schema all come
  * from here; normalizeConfig stays hand-written and a test checks it accepts each default.
@@ -69,25 +84,25 @@ var CONFIG_FIELDS = [
     schema: { type: "boolean" } },
   { key: "joinHosts", default: DEFAULT_JOIN_HOSTS, optional: OPTIONAL_JOIN_HOSTS,
     description: "Meeting hosts where Join is selected first (subdomains too); your list replaces this one. Recognized means the service, not the meeting.",
-    schema: { type: "array", items: { type: "string", pattern: "^[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+\\.?$" } } },
+    schema: { type: "array", items: { type: "string", pattern: SCHEMA_HOST_PATTERN } } },
   // The three below change joinHosts without restating it (resolveJoinHosts).
   { key: "joinServicesRemove", default: [],
     description: "Meeting services to take out of joinHosts, by name (Meet, Zoom, Teams...): all their hosts go.",
     schema: { type: "array", items: { type: "string", enum: JOIN_SERVICE_NAMES } } },
   { key: "joinHostsAdd", default: [],
     description: "Hosts to add to joinHosts, such as one of the commented ones above.",
-    schema: { type: "array", items: { type: "string", pattern: "^[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+\\.?$" } } },
+    schema: { type: "array", items: { type: "string", pattern: SCHEMA_HOST_PATTERN } } },
   { key: "joinHostsRemove", default: [],
     description: "Single hosts to take out of joinHosts.",
-    schema: { type: "array", items: { type: "string", pattern: "^[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+\\.?$" } } },
+    schema: { type: "array", items: { type: "string", pattern: SCHEMA_HOST_PATTERN } } },
   // "Card appears" in the panel and the docs.
   { key: "leadSeconds", default: 60,
-    description: "Seconds before the start when the card appears (0-3600).",
-    schema: { type: "number", minimum: 0, maximum: 3600 } },
+    description: "Seconds before the start when the card appears (0-" + TIMING_MAX_SECONDS + ").",
+    schema: { type: "number", minimum: 0, maximum: TIMING_MAX_SECONDS } },
   // "Turns tense" in the panel and the docs.
   { key: "tenseSeconds", default: 15,
-    description: "Seconds before the start when the card turns tense (0-3600); 0 = never.",
-    schema: { type: "number", minimum: 0, maximum: 3600 } },
+    description: "Seconds before the start when the card turns tense (0-" + TIMING_MAX_SECONDS + "); 0 = never.",
+    schema: { type: "number", minimum: 0, maximum: TIMING_MAX_SECONDS } },
   { key: "fullTenseIntro", default: false,
     description: "true = turn tense earlier, while the card is open, so the tense intro plays whole.",
     schema: { type: "boolean" } },
@@ -185,13 +200,27 @@ var AGENDA_COMMAND = ["timeout", "-k", String(AGENDA_KILL_AFTER_SECONDS), String
 // How long a card that follows a removed, declined, quiet or moved meeting stays before closing.
 var CLOSING_SECONDS = 15
 // The longest any wait for new alerts lasts: a hold (the `hold` command) or a closing card's
-// countdown (at most 60 s, normalizeNotice). A wait further away than this counts as over, so a
+// countdown (normalizeNotice). A wait further away than this counts as over, so a
 // wall clock stepped back cannot stretch it.
 var HOLD_MAX_SECONDS = 60
 // The card fields a "changed" note can name, in the order it names them, with the payload key
 // each one stands for.
 var NOTICE_FIELDS = [["title", "title"], ["end", "endMs"], ["place", "location"], ["calendar", "calendar"], ["link", "url"]]
-var NOTICE_KINDS = ["changed", "moved", "removed", "declined", "quiet"]
+/**
+ * Each kind of notice, and the card line it shows (before the closing countdown): only a fixed
+ * vocabulary, field names and a time, never text from the calendar or from the payload's sender.
+ * Read only by own keys (NOTICE_KINDS, noticeText), so `__proto__` or `toString` is no kind.
+ *
+ * @type {Object<string, (n: Notice, nowMs: number) => string>}
+ */
+var NOTICES = {
+  changed: function(n) { return "Changed in your calendar: " + n.fields.join(", ") },
+  moved: function(n, nowMs) { return "Moved to " + clockLabel(n.movedToMs, nowMs) },
+  removed: function() { return "Removed from your calendar" },
+  declined: function() { return "Declined in your calendar" },
+  quiet: function() { return "Quiet in OmaCal" }
+}
+var NOTICE_KINDS = Object.keys(NOTICES)
 var WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
 var MAX_SPRITE = 40
@@ -317,6 +346,16 @@ var THEME_USAGE = 'usage: theme "<name> [professional|playful]" or theme "reset 
  */
 
 // ---------------------------------------------------------------- Values and links
+
+/**
+ * Whether a value is a plain object: an object that is neither null nor an array.
+ *
+ * @param {*} v Any value.
+ * @returns {boolean}
+ */
+function isPlainObject(v) {
+  return !!v && typeof v === "object" && !Array.isArray(v)
+}
 
 /**
  * A number from a config or payload value. null, "" and booleans must not read as 0: a 0
@@ -580,7 +619,7 @@ function checkHostList(raw) {
   if (!Array.isArray(raw)) return { hosts: hosts, rejected: rejected }
   raw.forEach(function(/** @type {*} */ h) {
     var host = typeof h === "string" ? h.trim().toLowerCase().replace(/\.$/, "") : ""
-    if (host.length > 253 || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host)) rejected.push(h)
+    if (host.length > 253 || !HOST_PATTERN.test(host)) rejected.push(h)
     else if (hosts.indexOf(host) < 0) hosts.push(host)
   })
   return { hosts: hosts, rejected: rejected }
@@ -622,7 +661,7 @@ function joinTarget(url, hosts) {
   if (host === "") return { host: "", recognized: false, label: "" }
   // A host with anything but letters, digits, hyphens and dots (a leftover port, a % escape,
   // an invisible character) is never recognized, whatever it ends with.
-  var recognized = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) && hostIn(host, hosts)
+  var recognized = HOST_PATTERN.test(host) && hostIn(host, hosts)
   var label = shortHost(displayHost(host), 32)
   if (recognized)
     for (var i = 0; i < JOIN_SERVICES.length; i++)
@@ -686,6 +725,163 @@ function isStrategy(name) {
 }
 
 /**
+ * Whether a name may be a mode's theme choice: a theme name, and for professional never a
+ * strategy (a strategy picks a playful character).
+ *
+ * @param {string} mode "professional" or "playful".
+ * @param {*} name Any value.
+ * @returns {boolean}
+ */
+function isModeTheme(mode, name) {
+  return isThemeName(name) && !(mode === "professional" && isStrategy(name))
+}
+
+// One check per kind of value in ominous.json. Each gets a value the file has and returns the
+// value to keep (undefined: the default stays) and the refused values, which checkConfig reports.
+
+/**
+ * Seconds from 0 to TIMING_MAX_SECONDS, a number or a numeric string, rounded.
+ *
+ * @param {*} v The file's value.
+ * @returns {{value: (number|undefined), refused: *[]}}
+ */
+function checkSeconds(v) {
+  var n = numberOrNaN(v)
+  return isFinite(n) && n >= 0 && n <= TIMING_MAX_SECONDS ? { value: Math.round(n), refused: [] } : { value: undefined, refused: [v] }
+}
+
+/**
+ * The veil: from 0 to 1, a number or a numeric string; null keeps the default without a report.
+ *
+ * @param {*} v The file's value.
+ * @returns {{value: (number|undefined), refused: *[]}}
+ */
+function checkVeil(v) {
+  var n = numberOrNaN(v)
+  if (isFinite(n) && n >= 0 && n <= 1) return { value: n, refused: [] }
+  return { value: undefined, refused: v === null ? [] : [v] }
+}
+
+/**
+ * A boolean, nothing else.
+ *
+ * @param {*} v The file's value.
+ * @returns {{value: (boolean|undefined), refused: *[]}}
+ */
+function checkBoolean(v) {
+  return typeof v === "boolean" ? { value: v, refused: [] } : { value: undefined, refused: [v] }
+}
+
+/**
+ * A mode, exactly as written.
+ *
+ * @param {*} v The file's value.
+ * @returns {{value: (string|undefined), refused: *[]}}
+ */
+function checkMode(v) {
+  return MODES.indexOf(v) >= 0 ? { value: v, refused: [] } : { value: undefined, refused: [v] }
+}
+
+/**
+ * Calendars by name or id: each a string or a number, as calendarKey writes it, at most
+ * MAX_CALENDARS, no duplicates.
+ *
+ * @param {*} v The file's value.
+ * @returns {{value: (string[]|undefined), refused: *[]}} The refused entries, or the value when
+ *     it is no list.
+ */
+function checkCalendars(v) {
+  if (!Array.isArray(v)) return { value: undefined, refused: [v] }
+  /** @type {string[]} */
+  var out = []
+  /** @type {*[]} */
+  var refused = []
+  v.forEach(function(/** @type {*} */ c) {
+    var name = typeof c === "string" || typeof c === "number" ? calendarKey(String(c)) : ""
+    if (name === "" || out.length >= MAX_CALENDARS) refused.push(c)
+    else if (out.indexOf(name) < 0) out.push(name)
+  })
+  return { value: out, refused: refused }
+}
+
+/**
+ * A list of hosts, cleaned by checkHostList.
+ *
+ * @param {*} v The file's value.
+ * @returns {{value: (string[]|undefined), refused: *[]}} The refused entries, or the value when
+ *     it is no list.
+ */
+function checkHosts(v) {
+  if (!Array.isArray(v)) return { value: undefined, refused: [v] }
+  var checked = checkHostList(v)
+  return { value: checked.hosts, refused: checked.rejected }
+}
+
+/**
+ * A list of meeting service names from JOIN_SERVICE_NAMES, no duplicates.
+ *
+ * @param {*} v The file's value.
+ * @returns {{value: (string[]|undefined), refused: *[]}} The refused entries, or the value when
+ *     it is no list.
+ */
+function checkServiceNames(v) {
+  if (!Array.isArray(v)) return { value: undefined, refused: [v] }
+  /** @type {string[]} */
+  var out = []
+  /** @type {*[]} */
+  var refused = []
+  v.forEach(function(/** @type {*} */ n) {
+    if (JOIN_SERVICE_NAMES.indexOf(n) < 0) refused.push(n)
+    else if (out.indexOf(n) < 0) out.push(n)
+  })
+  return { value: out, refused: refused }
+}
+
+/**
+ * The theme of each mode (isModeTheme). Refusals name their key, as a mode's theme is reported
+ * as `themes.<mode>`.
+ *
+ * @param {*} v The file's value.
+ * @returns {{value: ThemeChoice, refused: {key: string, value: *}[]}} Only the modes kept.
+ */
+function checkThemes(v) {
+  /** @type {ThemeChoice} */
+  var out = {}
+  if (!isPlainObject(v)) return { value: out, refused: [{ key: "themes", value: v }] }
+  /** @type {{key: string, value: *}[]} */
+  var refused = []
+  Object.keys(v).forEach(function(/** @type {string} */ m) {
+    // The name comes from the file: anything but a plain word is shown quoted and escaped.
+    if (MODES.indexOf(/** @type {Mode} */ (m)) < 0) refused.push({ key: "themes." + (/^[\w-]+$/.test(m) ? m : quoted(m)), value: v[m] })
+    else if (isModeTheme(m, v[m])) out[/** @type {Mode} */ (m)] = v[m]
+    else refused.push({ key: "themes." + m, value: v[m] })
+  })
+  return { value: out, refused: refused }
+}
+
+/**
+ * The keys a parsed file sets to a value that was kept: the file has the key and it was not
+ * refused as a whole; `themes.<mode>` for a theme.
+ *
+ * @param {Object<string, *>} raw The parsed file, an object.
+ * @param {string[]} ignored The refusals checkConfig reported.
+ * @returns {string[]} In DEFAULTS order.
+ */
+function keysSet(raw, ignored) {
+  /** @type {string[]} */
+  var out = []
+  Object.keys(DEFAULTS).forEach(function(k) {
+    if (k === "themes") {
+      MODES.forEach(function(m) {
+        if (raw.themes && typeof raw.themes === "object" && raw.themes[m] !== undefined
+            && ignored.indexOf("themes." + m + ": " + quoted(raw.themes[m])) < 0) out.push("themes." + m)
+      })
+    } else if (raw[k] !== undefined && ignored.indexOf(k + ": " + quoted(raw[k])) < 0) out.push(k)
+  })
+  return out
+}
+
+/**
  * Cleans a parsed ominous.json: every known key with a valid value is kept, everything else
  * gets the default of the epoch, and each value that was refused is listed so the user can be
  * told. Normalizing a valid value (rounding, lower case, trimming) is not refusing it.
@@ -697,88 +893,34 @@ function isStrategy(name) {
  *     the keys the file sets to a value that was kept, `themes.<mode>` for a theme.
  */
 function checkConfig(raw, epoch) {
-  var cfg = defaultsFor(epoch)
+  var cfg = /** @type {Object<string, *>} */ (/** @type {*} */ (defaultsFor(epoch)))
   /** @type {string[]} */
   var ignored = []
-  /** @type {string[]} */
-  var setKeys = []
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+  if (!isPlainObject(raw)) {
     // undefined is what a file that could not be parsed leaves; anything else parsed but is no
     // object.
     if (raw !== undefined) ignored.push("file: " + quoted(raw))
-    return { config: cfg, ignored: ignored, setKeys: setKeys }
+    return { config: /** @type {Config} */ (/** @type {*} */ (cfg)), ignored: ignored, setKeys: [] }
   }
-  /** @param {string} key @param {*} value */
-  var ignore = function(key, value) { ignored.push(key + ": " + quoted(value)) }
-  var has = function(/** @type {string} */ k) { return raw[k] !== undefined }
-
-  if (has("calendars")) {
-    if (Array.isArray(raw.calendars)) {
-      cfg.calendars = []
-      raw.calendars.forEach(function(/** @type {*} */ c) {
-        var name = typeof c === "string" || typeof c === "number" ? calendarKey(String(c)) : ""
-        if (name === "" || cfg.calendars.length >= MAX_CALENDARS) ignore("calendars", c)
-        else if (cfg.calendars.indexOf(name) < 0) cfg.calendars.push(name)
-      })
-    } else ignore("calendars", raw.calendars)
-  }
-  var lead = numberOrNaN(raw.leadSeconds)
-  if (isFinite(lead) && lead >= 0 && lead <= 3600) cfg.leadSeconds = Math.round(lead)
-  else if (has("leadSeconds")) ignore("leadSeconds", raw.leadSeconds)
-  var dim = numberOrNaN(raw.dim)
-  if (isFinite(dim) && dim >= 0 && dim <= 1) cfg.dim = dim
-  else if (has("dim") && raw.dim !== null) ignore("dim", raw.dim)
-  var tense = numberOrNaN(raw.tenseSeconds)
-  if (isFinite(tense) && tense >= 0 && tense <= 3600) cfg.tenseSeconds = Math.round(tense)
-  else if (has("tenseSeconds")) ignore("tenseSeconds", raw.tenseSeconds)
-  if (typeof raw.fullTenseIntro === "boolean") cfg.fullTenseIntro = raw.fullTenseIntro
-  else if (has("fullTenseIntro")) ignore("fullTenseIntro", raw.fullTenseIntro)
-  if (typeof raw.returnWhenStarted === "boolean") cfg.returnWhenStarted = raw.returnWhenStarted
-  else if (has("returnWhenStarted")) ignore("returnWhenStarted", raw.returnWhenStarted)
-  if (MODES.indexOf(raw.mode) >= 0) cfg.mode = raw.mode
-  else if (has("mode")) ignore("mode", raw.mode)
-  if (has("themes")) {
-    if (raw.themes && typeof raw.themes === "object" && !Array.isArray(raw.themes))
-      Object.keys(raw.themes).forEach(function(/** @type {string} */ m) {
-        // The name comes from the file: anything but a plain word is shown quoted and escaped.
-        if (MODES.indexOf(/** @type {Mode} */ (m)) < 0) ignore("themes." + (/^[\w-]+$/.test(m) ? m : quoted(m)), raw.themes[m])
-        // A strategy picks a playful character; professional always names a theme.
-        else if (isThemeName(raw.themes[m]) && !(m === "professional" && isStrategy(raw.themes[m])))
-          cfg.themes[/** @type {Mode} */ (m)] = raw.themes[m]
-        else ignore("themes." + m, raw.themes[m])
-      })
-    else ignore("themes", raw.themes)
-  }
-  if (typeof raw.onlyWithLink === "boolean") cfg.onlyWithLink = raw.onlyWithLink
-  else if (has("onlyWithLink")) ignore("onlyWithLink", raw.onlyWithLink)
-  ;["joinHosts", "joinHostsAdd", "joinHostsRemove"].forEach(function(k) {
-    if (!has(k)) return
-    if (Array.isArray(raw[k])) {
-      var checked = checkHostList(raw[k])
-      var target = /** @type {*} */ (cfg)
-      target[k] = checked.hosts
-      checked.rejected.forEach(function(r) { ignore(k, r) })
-    } else ignore(k, raw[k])
+  // The order of the reports.
+  /** @type {Array<[string, (v: *) => *]>} */
+  var checks = [["calendars", checkCalendars], ["leadSeconds", checkSeconds], ["dim", checkVeil], ["tenseSeconds", checkSeconds],
+                ["fullTenseIntro", checkBoolean], ["returnWhenStarted", checkBoolean], ["mode", checkMode], ["themes", checkThemes],
+                ["onlyWithLink", checkBoolean], ["joinHosts", checkHosts], ["joinHostsAdd", checkHosts],
+                ["joinHostsRemove", checkHosts], ["joinServicesRemove", checkServiceNames]]
+  checks.forEach(function(c) {
+    var key = c[0]
+    if (raw[key] === undefined) return
+    var r = c[1](raw[key])
+    if (key === "themes") {
+      for (var m in r.value) cfg.themes[m] = r.value[m]
+      r.refused.forEach(function(/** @type {{key: string, value: *}} */ x) { ignored.push(x.key + ": " + quoted(x.value)) })
+      return
+    }
+    if (r.value !== undefined) cfg[key] = r.value
+    r.refused.forEach(function(/** @type {*} */ v) { ignored.push(key + ": " + quoted(v)) })
   })
-  if (has("joinServicesRemove")) {
-    if (Array.isArray(raw.joinServicesRemove)) {
-      cfg.joinServicesRemove = []
-      raw.joinServicesRemove.forEach(function(/** @type {*} */ n) {
-        if (JOIN_SERVICE_NAMES.indexOf(n) < 0) ignore("joinServicesRemove", n)
-        else if (cfg.joinServicesRemove.indexOf(n) < 0) cfg.joinServicesRemove.push(n)
-      })
-    } else ignore("joinServicesRemove", raw.joinServicesRemove)
-  }
-  // A key counts as set when the file has it and it was not refused as a whole.
-  Object.keys(DEFAULTS).forEach(function(k) {
-    if (k === "themes") {
-      MODES.forEach(function(m) {
-        if (raw.themes && typeof raw.themes === "object" && raw.themes[m] !== undefined
-            && ignored.indexOf("themes." + m + ": " + quoted(raw.themes[m])) < 0) setKeys.push("themes." + m)
-      })
-    } else if (has(k) && ignored.indexOf(k + ": " + quoted(raw[k])) < 0) setKeys.push(k)
-  })
-  return { config: cfg, ignored: ignored, setKeys: setKeys }
+  return { config: /** @type {Config} */ (/** @type {*} */ (cfg)), ignored: ignored, setKeys: keysSet(raw, ignored) }
 }
 
 /**
@@ -863,7 +1005,7 @@ function parseConfig(text, epoch) {
   try { raw = JSON.parse(stripped.trim() === "" ? "{}" : stripped) } catch (e) { error = "config parse failed, using defaults" }
   /** @type {string[]} */
   var unknownKeys = []
-  if (raw && typeof raw === "object" && !Array.isArray(raw))
+  if (isPlainObject(raw))
     unknownKeys = Object.keys(raw).filter(function(/** @type {string} */ k) {
       return k !== "$schema" && !Object.prototype.hasOwnProperty.call(DEFAULTS, k)
     }).sort()
@@ -1005,8 +1147,8 @@ function parseThemeOverrides(saved) {
   }
   /** @type {ThemeChoice} */
   var out = {}
-  if (raw && typeof raw === "object" && !Array.isArray(raw))
-    MODES.forEach(function(m) { if (isThemeName(raw[m]) && !(m === "professional" && isStrategy(raw[m]))) out[m] = raw[m] })
+  if (isPlainObject(raw))
+    MODES.forEach(function(m) { if (isModeTheme(m, raw[m])) out[m] = raw[m] })
   return out
 }
 
@@ -1026,7 +1168,8 @@ function resolveThemes(saved, cfg) {
 // overrides.json: the keys the bar panel (and `set`) can change, each over ominous.json's.
 
 /**
- * The keys the bar panel and the `set` command save in overrides.json, in the panel's order.
+ * The keys the bar panel and the `set` command save in overrides.json. Their order is the one of
+ * overrides.json, `set`'s usage and the comment `config` prints, not the panel's rows.
  * Terms follow docs/glossary.md: `leadSeconds` is "Card appears", `tenseSeconds` "Turns tense",
  * `dim` "Veil".
  */
@@ -1102,7 +1245,7 @@ function parseOverrides(text) {
   /** @type {*} */
   var raw
   try { raw = JSON.parse(s) } catch (e) { return { values: values, ignored: ["file: not valid JSON, ignored"] } }
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { values: values, ignored: ["file: " + quoted(raw)] }
+  if (!isPlainObject(raw)) return { values: values, ignored: ["file: " + quoted(raw)] }
   Object.keys(raw).forEach(function(k) {
     var name = /^[\w-]+$/.test(k) ? k : quoted(k)
     if (OVERRIDE_KEYS.indexOf(k) < 0) { ignored.push(name + ": " + quoted(raw[k])); return }
@@ -1342,7 +1485,7 @@ function saveDocument(text, fileConfig, inUse) {
   })
   MODES.forEach(function(m) {
     if (use.themes[m] === file.themes[m]) return
-    if (!obj.themes || typeof obj.themes !== "object" || Array.isArray(obj.themes)) obj.themes = {}
+    if (!isPlainObject(obj.themes)) obj.themes = {}
     obj.themes[m] = use.themes[m]
     changed.push("themes." + m)
   })
@@ -1383,6 +1526,17 @@ function settingsDiff(a, b) {
 // ---------------------------------------------------------------- Agenda
 
 /**
+ * Whether a time is one a Date can hold, after the epoch: a number in (0, 8.64e15]. Only the
+ * bound: each caller reads its value its own way first.
+ *
+ * @param {number} ms A time, epoch milliseconds.
+ * @returns {boolean}
+ */
+function isDateMs(ms) {
+  return ms > 0 && ms <= 8.64e15
+}
+
+/**
  * Whether an event's start is one a Date can hold: status prints it with toISOString, which
  * throws beyond 8.64e15.
  *
@@ -1391,7 +1545,7 @@ function settingsDiff(a, b) {
  */
 function hasDateStart(ev) {
   var start = Number(ev.startMs)
-  return start > 0 && start <= 8.64e15
+  return isDateMs(start)
 }
 
 /**
@@ -1816,7 +1970,7 @@ function calendarFollow(shown, events, nowMs) {
   for (var j = 0; j < list.length && shown.eventId !== null && shown.single; j++) {
     var e = list[j], start = Number(e.startMs)
     if (validEventId(e.eventId) !== shown.eventId || e.recurring !== false || start === old) continue
-    if (!(start > 0 && start <= 8.64e15)) continue
+    if (!isDateMs(start)) continue
     if (!best || Math.abs(Number(e.startMs) - old) < Math.abs(Number(best.startMs) - old)) best = e
   }
   if (!best) return closingFollow(shown, "removed", 0)
@@ -2120,15 +2274,11 @@ function clockLabel(ms, nowMs) {
  * @param {?Notice} notice The normalized notice, or null.
  * @param {number} nowMs Now, epoch milliseconds.
  * @param {number} closesAtMs When the card closes by itself, or 0.
- * @returns {string} "" without a notice.
+ * @returns {string} "" without a notice, or for a kind NOTICES lacks.
  */
 function noticeText(notice, nowMs, closesAtMs) {
-  if (!notice) return ""
-  var text = notice.kind === "changed" ? "Changed in your calendar: " + notice.fields.join(", ")
-           : notice.kind === "moved" ? "Moved to " + clockLabel(notice.movedToMs, nowMs)
-           : notice.kind === "declined" ? "Declined in your calendar"
-           : notice.kind === "quiet" ? "Quiet in OmaCal"
-           : "Removed from your calendar"
+  if (!notice || typeof notice.kind !== "string" || !Object.prototype.hasOwnProperty.call(NOTICES, notice.kind)) return ""
+  var text = NOTICES[notice.kind](notice, nowMs)
   if (closesAtMs > 0) text += " - closing in " + Math.max(0, Math.ceil((closesAtMs - nowMs) / 1000)) + " s"
   return text
 }
@@ -2258,7 +2408,7 @@ function nextScreen(screens, currentName) {
  *     frames: Object<string, string[][]>}} null when there is no sprite or it is malformed.
  */
 function normalizeSprite(rawPalette, rawPhases) {
-  if (!rawPalette || typeof rawPalette !== "object" || Array.isArray(rawPalette)) return null
+  if (!isPlainObject(rawPalette)) return null
   /** @type {Object<string, string>} */
   var palette = {}
   for (var key in rawPalette) {
@@ -2331,7 +2481,7 @@ function isEmojiBase(c) {
  * @returns {string} The emoji, or "" (the panel then shows FALLBACK_EMOJI).
  */
 function themeEmoji(raw) {
-  var e = raw && typeof raw === "object" && !Array.isArray(raw) ? raw.emoji : undefined
+  var e = isPlainObject(raw) ? raw.emoji : undefined
   if (typeof e !== "string" || e.length === 0 || e.length > MAX_EMOJI_UNITS) return ""
   /** @type {number[]} */
   var cps = []
@@ -2366,7 +2516,7 @@ function themeEmoji(raw) {
  * @returns {?Theme} null if it is not an object.
  */
 function normalizeTheme(raw) {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null
+  if (!isPlainObject(raw)) return null
   var rawPhases = raw.phases && typeof raw.phases === "object" ? raw.phases : {}
   var sprite = normalizeSprite(raw.palette, rawPhases)
   /** @type {Theme} */
@@ -2699,7 +2849,7 @@ function parseServiceState(saved) {
   if (typeof raw === "string") {
     try { raw = raw.length <= MAX_SERVICE_CHARS ? JSON.parse(raw) : null } catch (e) { raw = null }
   }
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) raw = {}
+  if (!isPlainObject(raw)) raw = {}
   var e = raw.defaults
   /** @param {string} k @returns {Object<string, *>} */
   var picker = function(k) {
@@ -3138,24 +3288,29 @@ function formatExclude(d) {
 function defaultsDiff(from, to, setKeys, savedMode, savedThemes, panelKeys) {
   var a = /** @type {Object<string, *>} */ (/** @type {*} */ (defaultsFor(from)))
   var b = /** @type {Object<string, *>} */ (/** @type {*} */ (defaultsFor(to)))
+  // The source of each key comes from configSources, so the order panel, saved, ominous.json,
+  // default is written once. A null prototype keeps any key name an own property.
+  var panel = /** @type {Object<string, *>} */ (Object.create(null))
+  ;(panelKeys || []).forEach(function(k) { panel[k] = true })
+  var sources = configSources(setKeys, panel, savedMode, savedThemes)
   /** @type {{key: string, from: *, to: *}[]} */
   var changes = []
   /** @type {{key: string, where: string, undo: string}[]} */
   var kept = []
-  /** @param {string} key @param {*} x @param {*} y @param {string} where @param {string} undo */
-  var add = function(key, x, y, where, undo) {
+  /** @param {string} key @param {*} x @param {*} y */
+  var add = function(key, x, y) {
     if (JSON.stringify(x) === JSON.stringify(y)) return
-    if ((panelKeys || []).indexOf(key) >= 0) kept.push({ key: key, where: "the panel", undo: "omarchy-shell ominous reset \"" + key + "\"" })
-    else if (setKeys.indexOf(key) >= 0) kept.push({ key: key, where: "ominous.json", undo: "remove \"" + key + "\" from ominous.json" })
-    else if (where) kept.push({ key: key, where: where, undo: undo })
+    var source = sources[key]
+    var mode = key.indexOf("themes.") === 0 ? key.slice(7) : ""
+    if (source === "panel") kept.push({ key: key, where: "the panel", undo: "omarchy-shell ominous reset \"" + key + "\"" })
+    else if (source === "saved" && mode !== "") kept.push({ key: key, where: "the theme command", undo: "omarchy-shell ominous theme reset " + mode })
+    else if (source === "saved") kept.push({ key: key, where: "the mode switch", undo: "press M on the card, or click its switch" })
+    else if (source === "ominous.json") kept.push({ key: key, where: "ominous.json", undo: "remove \"" + key + "\" from ominous.json" })
     else changes.push({ key: key, from: x, to: y })
   }
   Object.keys(b).forEach(function(k) {
-    if (k === "themes") MODES.forEach(function(m) {
-      add("themes." + m, a.themes[m], b.themes[m], savedThemes && savedThemes[m] ? "the theme command" : "",
-          "omarchy-shell ominous theme reset " + m)
-    })
-    else add(k, a[k], b[k], k === "mode" && savedMode ? "the mode switch" : "", "press M on the card, or click its switch")
+    if (k === "themes") MODES.forEach(function(m) { add("themes." + m, a.themes[m], b.themes[m]) })
+    else add(k, a[k], b[k])
   })
   return { changes: changes, kept: kept }
 }
@@ -3428,8 +3583,6 @@ function panelModel(status, nowMs) {
       case "seconds":
         var sec2 = Number(cfg[row.key]) || 0
         r = base(row.key, sec2)
-        r.min = 0
-        r.max = 3600
         r.display = row.key === "tenseSeconds" && sec2 === 0 ? PANEL_TEXT.never : sec2 + " " + PANEL_TEXT.secondsBefore
         // Beside the number field, which shows the number itself.
         r.unit = row.key === "tenseSeconds" && sec2 === 0 ? PANEL_TEXT.never : PANEL_TEXT.secondsBefore
@@ -3758,10 +3911,10 @@ function normalizeNotice(n) {
     if (out.fields.length === 0) return null
   }
   var c = n.closeInSeconds
-  if (typeof c === "number" && Math.floor(c) === c && c >= 1 && c <= 60) out.closeInSeconds = c
+  if (typeof c === "number" && Math.floor(c) === c && c >= 1 && c <= HOLD_MAX_SECONDS) out.closeInSeconds = c
   if (out.kind === "moved") {
     var m = n.movedToMs
-    if (!(typeof m === "number" && m > 0 && m <= 8.64e15)) return null
+    if (!(typeof m === "number" && isDateMs(m))) return null
     out.movedToMs = m
   }
   return out
@@ -3778,7 +3931,7 @@ function normalizeNotice(n) {
 function normalizeStill(s) {
   if (!s || typeof s !== "object") return null
   var t = s.nowMs, f = s.frame
-  if (!(typeof t === "number" && Math.floor(t) === t && t > 0 && t <= 8.64e15)) return null
+  if (!(typeof t === "number" && Math.floor(t) === t && isDateMs(t))) return null
   if (!(typeof f === "number" && Math.floor(f) === f && f >= 0 && f <= Number.MAX_SAFE_INTEGER)) return null
   return { nowMs: t, frame: f }
 }
@@ -3811,8 +3964,8 @@ function normalizePayload(p) {
     location: cleanText(p.location, 200), calendar: cleanText(p.calendar, 80), url: safeUrl(p.url),
     // The config's ranges again: a payload can come from any caller of the shell's IPC.
     dim: typeof p.dim === "number" && p.dim >= 0 && p.dim <= 1 ? p.dim : null,
-    leadSeconds: isFinite(lead) && lead >= 0 && lead <= 3600 ? lead : DEFAULTS.leadSeconds,
-    tenseSeconds: isFinite(tense) && tense >= 0 && tense <= 3600 ? tense : DEFAULTS.tenseSeconds,
+    leadSeconds: isFinite(lead) && lead >= 0 && lead <= TIMING_MAX_SECONDS ? lead : DEFAULTS.leadSeconds,
+    tenseSeconds: isFinite(tense) && tense >= 0 && tense <= TIMING_MAX_SECONDS ? tense : DEFAULTS.tenseSeconds,
     fullTenseIntro: p.fullTenseIntro === true,
     returnWhenStarted: p.returnWhenStarted === true,
     mode: p.mode === "playful" ? "playful" : "professional",
@@ -3844,7 +3997,7 @@ function previewPayload(spec, nowMs) {
   var overrides = {}
   if (hasMode) overrides.mode = words[1]
   if (phase !== "angry") overrides.leadSeconds = 900
-  if (phase === "tense") overrides.tenseSeconds = 3600
+  if (phase === "tense") overrides.tenseSeconds = TIMING_MAX_SECONDS
   return {
     payload: { title: title !== "" ? title : "Ominous preview meeting",
                startMs: phase === "angry" ? nowMs - 20000 : nowMs + 600000, endMs: nowMs + 30 * 60000,

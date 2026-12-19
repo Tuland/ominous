@@ -228,3 +228,31 @@ describe("join hosts in the payload", () => {
     assert.deepEqual([...L.normalizePayload({ joinHosts: [] }).joinHosts], [])
   })
 })
+
+// The schema's host pattern is an editor hint and the runtime is the authority: the two may
+// differ only where the runtime repairs a host (spaces, a trailing dot, upper case) or caps it
+// (over 253 characters).
+describe("the schema's host pattern and the runtime's", () => {
+  const schema = new RegExp(L.SCHEMA_HOST_PATTERN)
+  const runtime = (h) => L.checkHostList([h]).hosts.length === 1
+  const samples = [
+    ["same", ["zoom.us", "meet.google.com", "8x8.vc", "a-b.c-d.e", "localhost", "zoom..us", ".zoom.us", "zoom.us/x",
+              "zoom.us:443", "a_b.com", "zoom us", "", "zo%6fm.us", "zoöm.us", "zoom.us​", "-.x"]],
+    ["spaces", [" zoom.us ", "\tmeet.google.com", "zoom.us\n"]],
+    ["dot", ["zoom.us.", "meet.google.com."]],
+    ["upper", ["Zoom.US", "MEET.google.com"]],
+    ["long", ["a".repeat(250) + ".com", ("abcdefghi.").repeat(26) + "com"]],
+  ]
+
+  for (const [kind, hosts] of samples)
+    test(kind, () => {
+      for (const h of hosts) {
+        const s = schema.test(h), raw = L.HOST_PATTERN.test(h), r = runtime(h)
+        const got = JSON.stringify(h) + ` schema ${s}, pattern ${raw}, runtime ${r}`
+        if (kind === "same") assert.ok(s === raw && raw === r, got)
+        else if (kind === "spaces") assert.ok(!s && r, got)
+        else if (kind === "long") assert.ok(s && raw && !r, got)
+        else assert.ok(s && !raw && r, got)
+      }
+    })
+})

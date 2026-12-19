@@ -162,7 +162,7 @@ Item {
     root.still = p.still
     root.returnWhenStarted = p.returnWhenStarted
     root.openedAtMs = now
-    root.closesAtMs = p.notice && p.notice.closeInSeconds > 0 ? drawMs + p.notice.closeInSeconds * 1000 : 0
+    root.closesAtMs = Logic.closingUntil(p, drawMs)
     root.title = p.title
     root.startMs = p.startMs
     root.endMs = p.endMs

@@ -486,7 +486,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 value: row.control === "seconds" ? row.modelData.value : 0
                 from: 0
-                to: 3600
+                to: Logic.TIMING_MAX_SECONDS
                 stepSize: 15
                 onModified: function(v) { panel.command("set", row.modelData.key + " " + v) }
               }

@@ -423,6 +423,10 @@ describe("the rules that refuse an alert", () => {
                    [{}, cfg, ""]]
     for (const [o, c, reason] of cases) assert.equal(L.alertRefusal(ev(o), c), reason, JSON.stringify(o))
     for (const bad of [null, undefined, 7, "x"]) assert.equal(L.alertRefusal(bad, cfg), "notEvent", String(bad))
+    // Pinned before the date bound became a shared helper: a numeric string is a valid start,
+    // and a list passes the event test and fails on its start.
+    assert.equal(L.alertRefusal(ev({ startMs: String(now + 30_000) }), cfg), "")
+    assert.equal(L.alertRefusal([], cfg), "badStart")
   })
 
   test("the first rule wins: declined, then quiet, then the others", () => {

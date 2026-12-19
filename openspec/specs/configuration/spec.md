@@ -225,7 +225,8 @@ does not have.
 ### Requirement: Moving to newer defaults
 `omarchy-shell ominous defaults` SHALL print, changing nothing, the user's epoch, the latest one,
 each key whose value would change by moving to the latest (current and new value), and each key
-whose default changed but that the user chose, naming where and how to undo it.
+whose default changed but that the user chose, naming where and how to undo it; where is the
+layer whose value the card uses.
 `adopt "latest"`, or `adopt "<n>"` for a known epoch, SHALL save that epoch; any other
 argument SHALL be refused, with nothing saved.
 
@@ -252,6 +253,18 @@ argument SHALL be refused, with nothing saved.
 #### Scenario: Back to the old defaults
 - **WHEN** a user at epoch 2 runs `adopt "1"`
 - **THEN** keys left unset take the epoch 1 defaults again
+
+#### Scenario: A mode both saved and in the file
+- **WHEN** the user switched the card to professional with `M`, `ominous.json` also sets `mode`, and the user runs `defaults` from an epoch whose default mode differs
+- **THEN** `mode` is listed as kept by the mode switch with how to change it, not as kept by `ominous.json`, and `status` shows `mode` with the source `saved`
+
+#### Scenario: A theme both saved and in the file
+- **WHEN** the `theme` command saved `shiba` for the playful mode, `ominous.json` also sets `themes.playful`, and the user runs `defaults` from an epoch whose default playful theme differs
+- **THEN** `themes.playful` is listed as kept by the `theme` command with `omarchy-shell ominous theme reset playful`, not as kept by `ominous.json`
+
+#### Scenario: Only the file sets it
+- **WHEN** `ominous.json` sets `mode` and `themes.playful`, nothing is saved by the switch or the `theme` command, and the user runs `defaults` from an epoch whose defaults for them differ
+- **THEN** both are listed as kept by `ominous.json`, with removing the key from the file as the undo
 
 ### Requirement: Status reports the defaults epoch
 `omarchy-shell ominous status` SHALL include the user's epoch and the latest one, so a user on

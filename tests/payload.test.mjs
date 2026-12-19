@@ -180,6 +180,21 @@ describe("the note about a calendar change", () => {
     assert.equal(text({ kind: "moved", movedToMs: at(9, 0, 1), closeInSeconds: 15 }, closes),
                  "Moved to " + ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(at(9, 0, 1)).getDay()] + " 09:00 - closing in 15 s")
     assert.equal(L.noticeText(null, nowMs, 0), "")
+    // Only the table's own kinds have a text: no fallback, nothing from the prototype.
+    for (const kind of ["other", "__proto__", "constructor", "toString", "hasOwnProperty"])
+      assert.equal(L.noticeText({ kind, fields: [], closeInSeconds: 0, movedToMs: 0 }, nowMs, closes), "", kind)
+    // A kind that only turns into a known one as a property key is no kind.
+    for (const kind of [["changed"], { toString: () => "quiet" }])
+      assert.equal(L.noticeText({ kind, fields: ["title"], closeInSeconds: 0, movedToMs: 0 }, nowMs, closes), "", String(kind))
+  })
+
+  test("every notice kind has its own text, and only the table's kinds pass", () => {
+    assert.deepEqual([...L.NOTICE_KINDS], Object.keys(L.NOTICES))
+    const texts = L.NOTICE_KINDS.map((kind) => L.noticeText({ kind, fields: ["title"], closeInSeconds: 0, movedToMs: 1000 }, 0, 0))
+    for (const [i, t] of texts.entries()) assert.ok(t.length > 0, L.NOTICE_KINDS[i])
+    assert.equal(new Set(texts).size, texts.length)
+    for (const kind of L.NOTICE_KINDS)
+      assert.ok(L.normalizeNotice({ kind, fields: ["title"], movedToMs: 1000 }), kind)
   })
 
   test("the countdown goes 15, 14 ... 1", () => {
@@ -257,5 +272,89 @@ describe("a card held still for a screenshot", () => {
     for (const phase of ["relaxed", "tense", "angry"]) assert.equal("still" in L.previewPayload(phase, 0).payload, false, phase)
     const service = readFileSync(new URL("../Service.qml", import.meta.url), "utf8")
     assert.doesNotMatch(service, /\bstill\s*:|\.still\b|\["still"\]/, "Service.qml builds the test card and every payload without it")
+  })
+})
+
+// Today's outputs of normalizePayload and normalizeNotice, written out before the shared rules
+// (timing range, date bound, notice table) replaced their own copies.
+describe("payload checks: pinned outputs", () => {
+  const plain = (v) => JSON.parse(JSON.stringify(v))
+  const HOSTS = ["meet.google.com", "zoom.us", "zoom.com", "zoomgov.com", "teams.microsoft.com", "teams.live.com",
+                 "teams.microsoft.us", "teams.cloud.microsoft", "webex.com", "meet.jit.si", "whereby.com",
+                 "gotomeeting.com", "meet.goto.com", "v.ringcentral.com", "8x8.vc", "meet.proton.me",
+                 "facetime.apple.com"]
+  const base = (o) => ({ title: "Meeting", startMs: 0, endMs: 0, location: "", calendar: "", url: "", dim: null,
+                         leadSeconds: 60, tenseSeconds: 15, fullTenseIntro: false, returnWhenStarted: false,
+                         mode: "professional", joinHosts: HOSTS, notice: null, still: null, ...o })
+  const withoutThemes = (p) => { const o = plain(p); delete o.themes; return o }
+  const payloads = [
+    ["empty", {}, base({})],
+    ["not an object", "x", base({})],
+    ["a list", [1], base({})],
+    // Where the payload differs from the config on purpose: fractions kept, a numeric string
+    // for the veil refused, an unknown mode made professional without a report.
+    ["the measured differences", { leadSeconds: 90.4, dim: "0.5", mode: "work", tenseSeconds: "20" },
+      base({ leadSeconds: 90.4, tenseSeconds: 20 })],
+    ["every field valid",
+      { title: "Sync", startMs: 5000, endMs: 9000, location: "R1", calendar: "work", url: "https://meet.google.com/x",
+        dim: 0.3, leadSeconds: 3600, tenseSeconds: 0, fullTenseIntro: true, returnWhenStarted: true, mode: "playful",
+        joinHosts: ["Zoom.US", "bad host"], notice: { kind: "quiet", closeInSeconds: 15 }, still: { nowMs: 1000, frame: 2 } },
+      base({ title: "Sync", startMs: 5000, endMs: 9000, location: "R1", calendar: "work", url: "https://meet.google.com/x",
+             dim: 0.3, leadSeconds: 3600, tenseSeconds: 0, fullTenseIntro: true, returnWhenStarted: true, mode: "playful",
+             joinHosts: ["zoom.us"], notice: { kind: "quiet", fields: [], closeInSeconds: 15, movedToMs: 0 },
+             still: { nowMs: 1000, frame: 2 } })],
+    ["every field refused",
+      { title: 7, startMs: "soon", endMs: -1, url: "http://x", dim: 2, leadSeconds: 3601, tenseSeconds: -1,
+        fullTenseIntro: "true", returnWhenStarted: 1, mode: "PLAYFUL", joinHosts: "zoom.us",
+        notice: { kind: "__proto__" }, still: { nowMs: 1.5, frame: 0 } },
+      base({ title: "7", endMs: -1 })],
+    ["a still given as a list with a valid nowMs and frame",
+      { still: Object.assign([], { nowMs: 1000, frame: 1 }) }, base({ still: { nowMs: 1000, frame: 1 } })],
+  ]
+  for (const [name, p, expected] of payloads)
+    test("payload: " + name, () => assert.deepEqual(withoutThemes(L.normalizePayload(p)), expected))
+
+  const notice = (kind, o) => ({ kind, fields: [], closeInSeconds: 0, movedToMs: 0, ...o })
+  const notices = [
+    ["null", null, null], ["a list", [], null], ["an unknown kind", { kind: "other" }, null],
+    ["__proto__", { kind: "__proto__" }, null], ["constructor", { kind: "constructor" }, null],
+    ["toString", { kind: "toString" }, null],
+    ["changed, fields in the table's order", { kind: "changed", fields: ["link", "title", "bogus"], closeInSeconds: 15 },
+      notice("changed", { fields: ["title", "link"], closeInSeconds: 15 })],
+    ["changed with no known field", { kind: "changed", fields: ["bogus"] }, null],
+    ["changed with fields not in a list", { kind: "changed", fields: "title" }, null],
+    ["moved", { kind: "moved", movedToMs: 2000, closeInSeconds: 60 }, notice("moved", { closeInSeconds: 60, movedToMs: 2000 })],
+    ["moved to a numeric string", { kind: "moved", movedToMs: "2000" }, null],
+    ["moved past a Date's range", { kind: "moved", movedToMs: 8.64e15 + 1 }, null],
+    ["removed, countdown over the bound", { kind: "removed", closeInSeconds: 61 }, notice("removed")],
+    ["declined, fractional countdown", { kind: "declined", closeInSeconds: 1.5 }, notice("declined")],
+    ["quiet, countdown 0", { kind: "quiet", closeInSeconds: 0 }, notice("quiet")],
+    ["a list carrying a kind", Object.assign([], { kind: "removed" }), notice("removed")],
+  ]
+  for (const [name, n, expected] of notices)
+    test("notice: " + name, () => assert.deepEqual(plain(L.normalizeNotice(n)), expected))
+})
+
+// The service builds a payload from eventPayload and look; the card reads it back through
+// normalizePayload and open(). The three lists of keys must agree.
+describe("payload keys", () => {
+  const themes = { professional: L.normalizeTheme({}), playful: L.normalizeTheme({}) }
+  const sent = [...Object.keys(L.eventPayload({ startMs: 1 })), ...Object.keys(L.look(L.normalizeConfig({}), "playful", themes))]
+  const read = Object.keys(L.normalizePayload({}))
+
+  test("what the service sends is what the card checks, less notice and still", () => {
+    assert.deepEqual([...sent].sort(), read.filter((k) => k !== "notice" && k !== "still").sort())
+  })
+
+  test("the timing a card keeps is part of the look", () => {
+    const lookKeys = Object.keys(L.look(L.normalizeConfig({}), "playful", themes))
+    for (const k of L.CARD_TIMING_KEYS) assert.ok(lookKeys.includes(k), k)
+  })
+
+  test("open() assigns every key the card checks", () => {
+    const alert = readFileSync(new URL("../Alert.qml", import.meta.url), "utf8")
+    const start = alert.indexOf("function open(")
+    const open = alert.slice(start, alert.indexOf("\n  }\n", start))
+    for (const k of read) assert.match(open, new RegExp("root\\.\\w+ = p\\." + k + "\\b"), k)
   })
 })

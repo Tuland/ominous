@@ -35,6 +35,14 @@ describe("docs", () => {
       assert.ok(md.includes("| `" + key + "` |"), "configuration.md documents " + key)
   })
 
+  test("configuration.md writes the timing keys' range from the constant", () => {
+    const md = read("docs/configuration.md")
+    for (const key of ["leadSeconds", "tenseSeconds"]) {
+      const row = md.split("\n").find((l) => l.startsWith("| `" + key + "` |"))
+      assert.match(row, new RegExp("\\(0–" + L.TIMING_MAX_SECONDS + "\\)"), key)
+    }
+  })
+
   test("custom-themes.md has a theme example that is valid and keeps its sprite", () => {
     const md = read("docs/custom-themes.md")
     const example = md.split("```json").slice(1).map((b) => b.split("```")[0]).find((b) => b.includes('"phases"'))

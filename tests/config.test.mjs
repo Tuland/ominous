@@ -649,6 +649,41 @@ describe("overrides.json: settings saved from the panel", () => {
     assert.equal(s["themes.professional"], "ominous.json")
     assert.equal(s.themes, undefined)
   })
+
+  // The order panel, saved, ominous.json, default is written once in configSources; resolveMode,
+  // resolveThemes and withOverrides apply it to values. For every key and every mix of layers,
+  // the layer configSources names must hold the value inUseConfig uses.
+  test("the source named is the layer whose value is used", () => {
+    // Per key, values other than the default first; the layers present take them in order, so
+    // they always differ from each other, and a single layer differs from the default.
+    const pool = {
+      calendars: [["work"], ["home"]], onlyWithLink: [true, false], joinHosts: [["zoom.us"], ["meet.google.com"]],
+      joinServicesRemove: [["Zoom"], ["Teams"]], joinHostsAdd: [["doxy.me"], ["tuple.app"]],
+      joinHostsRemove: [["zoom.com"], ["webex.com"]], leadSeconds: [90, 120], tenseSeconds: [5, 25],
+      fullTenseIntro: [true, false], dim: [0.4, 0.7], returnWhenStarted: [true, false],
+      mode: ["professional", "playful"], "themes.professional": ["boss", "shiba"], "themes.playful": ["boss", "marine"],
+    }
+    const keys = Object.keys(L.DEFAULTS).flatMap((k) => k === "themes" ? ["themes.professional", "themes.playful"] : [k])
+    assert.deepEqual(Object.keys(pool).sort(), [...keys].sort())
+    const valueOf = (c, key) => key.startsWith("themes.") ? c.themes[key.slice(7)] : c[key]
+    for (const key of keys) {
+      const mode = key.startsWith("themes.") ? key.slice(7) : ""
+      const layers = [...(L.OVERRIDE_KEYS.includes(key) ? ["panel"] : []), ...(key === "mode" || mode ? ["saved"] : []), "ominous.json"]
+      for (let mask = 0; mask < 1 << layers.length; mask++) {
+        const present = layers.filter((_, i) => mask & (1 << i))
+        const v = Object.fromEntries(present.map((l, i) => [l, pool[key][i]]))
+        const file = mode ? { themes: { [mode]: v["ominous.json"] } } : { [key]: v["ominous.json"] }
+        const checked = L.checkConfig("ominous.json" in v ? file : {})
+        const values = "panel" in v ? { [key]: v.panel } : {}
+        const state = key === "mode" && "saved" in v ? { mode: v.saved } : {}
+        const themes = mode && "saved" in v ? { [mode]: v.saved } : {}
+        const source = L.configSources(checked.setKeys, values, !!state.mode, L.parseThemeOverrides(themes))[key]
+        const expected = source === "default" ? valueOf(L.DEFAULTS, key) : v[source]
+        const inUse = valueOf(L.inUseConfig(checked.config, values, state, themes), key)
+        assert.deepEqual(plain(inUse), plain(expected), `${key} with ${present.join(", ") || "nothing"}: ${source}`)
+      }
+    }
+  })
 })
 
 describe("config printed with values from the panel", () => {
@@ -838,4 +873,88 @@ describe("save to the config file", () => {
       assert.match(L.HELP_TEXT, new RegExp("^  " + c + "\\b", "m"), c)
     assert.doesNotMatch(L.HELP_TEXT, /title|location|organizer/i)
   })
+})
+
+// Today's outputs of checkConfig, written out before it was split into one helper per kind of
+// value: config, ignored (in order) and setKeys must not change.
+describe("checkConfig: pinned outputs", () => {
+  const plain = (v) => JSON.parse(JSON.stringify(v))
+  const HOSTS = ["meet.google.com", "zoom.us", "zoom.com", "zoomgov.com", "teams.microsoft.com", "teams.live.com",
+                 "teams.microsoft.us", "teams.cloud.microsoft", "webex.com", "meet.jit.si", "whereby.com",
+                 "gotomeeting.com", "meet.goto.com", "v.ringcentral.com", "8x8.vc", "meet.proton.me",
+                 "facetime.apple.com"]
+  const base = (o) => ({ calendars: [], onlyWithLink: false, joinHosts: HOSTS, joinServicesRemove: [], joinHostsAdd: [],
+                         joinHostsRemove: [], leadSeconds: 60, tenseSeconds: 15, fullTenseIntro: false, dim: null,
+                         returnWhenStarted: false, mode: "playful",
+                         themes: { professional: "classic", playful: "shuffle" }, ...o })
+  const cases = [
+    ["empty", {}, undefined, base({}), [], []],
+    ["every key valid",
+      { calendars: ["Work@Example.com", 42, "work@example.com"], onlyWithLink: true,
+        joinHosts: [" Zoom.US. ", "meet.google.com"], joinServicesRemove: ["Teams", "Teams"], joinHostsAdd: ["doxy.me"],
+        joinHostsRemove: ["zoom.com"], leadSeconds: 120, tenseSeconds: 30, fullTenseIntro: true, dim: 0.4,
+        returnWhenStarted: true, mode: "professional", themes: { professional: "boss", playful: "daily" } }, undefined,
+      base({ calendars: ["work@example.com", "42"], onlyWithLink: true, joinHosts: ["zoom.us", "meet.google.com"],
+             joinServicesRemove: ["Teams"], joinHostsAdd: ["doxy.me"], joinHostsRemove: ["zoom.com"], leadSeconds: 120,
+             tenseSeconds: 30, fullTenseIntro: true, dim: 0.4, returnWhenStarted: true, mode: "professional",
+             themes: { professional: "boss", playful: "daily" } }),
+      [],
+      ["calendars", "onlyWithLink", "joinHosts", "joinServicesRemove", "joinHostsAdd", "joinHostsRemove", "leadSeconds",
+       "tenseSeconds", "fullTenseIntro", "dim", "returnWhenStarted", "mode", "themes.professional", "themes.playful"]],
+    ["every key refused, epoch 1",
+      { calendars: "Work", onlyWithLink: "yes", joinHosts: "zoom.us", joinServicesRemove: ["Skype"],
+        joinHostsAdd: ["bad host"], joinHostsRemove: 3, leadSeconds: 4000, tenseSeconds: -1, fullTenseIntro: 1,
+        dim: 2, returnWhenStarted: "true", mode: "PLAYFUL", themes: { professional: "shuffle", playful: "../x", work: "x" } }, 1,
+      base({ mode: "professional", themes: { professional: "classic", playful: "marine" } }),
+      ['calendars: "Work"', "leadSeconds: 4000", "dim: 2", "tenseSeconds: -1", "fullTenseIntro: 1",
+       'returnWhenStarted: "true"', 'mode: "PLAYFUL"', 'themes.professional: "shuffle"', 'themes.playful: "../x"',
+       'themes.work: "x"', 'onlyWithLink: "yes"', 'joinHosts: "zoom.us"', 'joinHostsAdd: "bad host"', "joinHostsRemove: 3",
+       'joinServicesRemove: "Skype"'],
+      ["joinServicesRemove", "joinHostsAdd"]],
+    ["mixed", { leadSeconds: "soon", tenseSeconds: 20, dim: "0.5", mode: "playful", themes: ["shiba"], joinHosts: ["zoom.us", "a b", 7] },
+      undefined, base({ joinHosts: ["zoom.us"], tenseSeconds: 20, dim: 0.5 }),
+      ['leadSeconds: "soon"', 'themes: ["shiba"]', 'joinHosts: "a b"', "joinHosts: 7"],
+      ["joinHosts", "tenseSeconds", "dim", "mode"]],
+    ["numeric strings", { leadSeconds: "90", tenseSeconds: " 10 ", dim: "0.25" }, undefined,
+      base({ leadSeconds: 90, tenseSeconds: 10, dim: 0.25 }), [], ["leadSeconds", "tenseSeconds", "dim"]],
+    ["fractional seconds", { leadSeconds: 90.4, tenseSeconds: 14.5, dim: 0.333 }, undefined,
+      base({ leadSeconds: 90, tenseSeconds: 15, dim: 0.333 }), [], ["leadSeconds", "tenseSeconds", "dim"]],
+    ["dim null", { dim: null }, undefined, base({}), [], ["dim"]],
+    ["unknown keys", { leed: 5, $schema: "x", leadSeconds: 30 }, undefined, base({ leadSeconds: 30 }), [], ["leadSeconds"]],
+    ["a list", [1, 2], undefined, base({}), ["file: [1,2]"], []],
+    ["a string", "x", undefined, base({}), ['file: "x"'], []],
+    ["null", null, undefined, base({}), ["file: null"], []],
+    ["unparsed", undefined, undefined, base({}), [], []],
+  ]
+  for (const [name, raw, epoch, config, ignored, setKeys] of cases)
+    test(name, () => {
+      const r = plain(L.checkConfig(raw, epoch))
+      assert.deepEqual(r, { config, ignored, setKeys })
+    })
+})
+
+// CONFIG_FIELDS declares the keys; checkConfig reads each one by hand. Every declared key, given a
+// valid value other than its default, must be kept and counted as set.
+describe("every declared key is read by the config check", () => {
+  const plain = (v) => JSON.parse(JSON.stringify(v))
+  const sample = {
+    calendars: ["work"], onlyWithLink: true, joinHosts: ["zoom.us"], joinServicesRemove: ["Zoom"], joinHostsAdd: ["doxy.me"],
+    joinHostsRemove: ["zoom.com"], leadSeconds: 90, tenseSeconds: 25, fullTenseIntro: true, dim: 0.4,
+    returnWhenStarted: true, mode: "professional", themes: { professional: "boss", playful: "marine" },
+  }
+
+  test("the sample covers exactly the declared keys", () => {
+    assert.deepEqual(Object.keys(sample).sort(), [...L.CONFIG_FIELDS.map((f) => f.key)].sort())
+  })
+
+  for (const f of L.CONFIG_FIELDS)
+    test(f.key, () => {
+      const v = sample[f.key]
+      assert.notDeepEqual(plain(v), plain(f.default), "the sample differs from the default")
+      const r = L.checkConfig({ [f.key]: v })
+      assert.deepEqual(plain(r.config[f.key]), v)
+      assert.deepEqual([...r.ignored], [])
+      const expected = f.key === "themes" ? Object.keys(v).map((m) => "themes." + m) : [f.key]
+      assert.deepEqual([...r.setKeys].sort(), expected.sort())
+    })
 })

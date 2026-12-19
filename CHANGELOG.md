@@ -17,6 +17,10 @@ All notable changes to Ominous are listed here. The format follows
   event id and rule (`declined`, `quiet`, `allDay`, `noLink`, `calendar`), never by title:
   `journalctl --user -t omarchy-shell --grep "ominous: no alert"`.
 
+### Fixed
+- `defaults` names the mode switch or the `theme` command, not `ominous.json`, for a mode or a
+  playful or professional theme you set in both: the saved choice is the one the card uses.
+
 ## [0.4.0] - 2026-12-18
 
 ### Added

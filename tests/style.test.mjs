@@ -381,7 +381,7 @@ describe("a still card", () => {
     const open = fn("open")
     assert.match(open, /var drawMs = p\.still \? p\.still\.nowMs : now/)
     assert.match(open, /root\.nowMs = drawMs/)
-    assert.match(open, /root\.closesAtMs = [^\n]*\bdrawMs \+/)
+    assert.match(open, /root\.closesAtMs = Logic\.closingUntil\(p, drawMs\)/)
     assert.match(open, /root\.startMs - drawMs\)/)
     assert.match(open, /sprite\.reset\(drawMs\)/)
     assert.doesNotMatch(open, /root\.nowMs = now\b|root\.startMs - root\.openedAtMs/)
@@ -517,6 +517,13 @@ describe("the bar panel", () => {
     const line = textBlocks(read("components/SettingsPanel.qml")).find(([, body]) => /text: panel\.model\.header\.line\b/.test(body))
     assert.ok(line, "the header line's Text")
     assert.match(line[1], /HoverTip \{ tip: panel\.model\.header\.tip \}/)
+  })
+
+  test("SettingsPanel.qml bounds the seconds field by Logic's longest timing", () => {
+    const src = read("components/SettingsPanel.qml")
+    const field = src.slice(src.indexOf("NumberField {"), src.indexOf("}", src.indexOf("NumberField {")))
+    assert.match(field, /visible: row\.control === "seconds"/)
+    assert.match(field, /\n\s*to: Logic\.TIMING_MAX_SECONDS\n/)
   })
 
   test("the widget starts processes from argument lists only", () => {

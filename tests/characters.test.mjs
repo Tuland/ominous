@@ -392,10 +392,31 @@ describe("defaults and adopt", () => {
     assert.deepEqual([...d.changes.map((c) => c.key)], ["themes.playful"])
     assert.deepEqual(JSON.parse(JSON.stringify(d.kept.map((c) => [c.key, c.where]))), [["mode", "the mode switch"]])
     assert.match(L.formatDefaults(d), /mode  the mode switch  \(to change it: press M/)
+    // Saved by the theme command and set in ominous.json: the saved choice is the one in use.
     const own = L.defaultsCommand("defaults", "", ctx({ setKeys: ["themes.playful"], savedThemes: { playful: "shiba" } }))
-    assert.deepEqual(JSON.parse(JSON.stringify(own.kept.map((c) => [c.key, c.where]))), [["themes.playful", "ominous.json"]])
+    assert.deepEqual(JSON.parse(JSON.stringify(own.kept.map((c) => [c.key, c.where]))), [["themes.playful", "the theme command"]])
     const cmd = L.defaultsCommand("defaults", "", ctx({ savedThemes: { playful: "shiba" } }))
     assert.deepEqual(JSON.parse(JSON.stringify(cmd.kept.map((c) => [c.key, c.where]))), [["themes.playful", "the theme command"]])
+  })
+
+  const keptOf = (d) => JSON.parse(JSON.stringify(d.kept.map((c) => [c.key, c.where, c.undo])))
+
+  test("a mode both saved and in the file is kept by the mode switch", () => {
+    const d = L.defaultsCommand("defaults", "", ctx({ savedMode: true, setKeys: ["mode"] }))
+    assert.deepEqual(keptOf(d), [["mode", "the mode switch", "press M on the card, or click its switch"]])
+    assert.equal(L.configSources(["mode"], {}, true, {}).mode, "saved")
+  })
+
+  test("a theme both saved and in the file is kept by the theme command", () => {
+    const d = L.defaultsCommand("defaults", "", ctx({ savedThemes: { playful: "shiba" }, setKeys: ["themes.playful"] }))
+    assert.deepEqual(keptOf(d), [["themes.playful", "the theme command", "omarchy-shell ominous theme reset playful"]])
+  })
+
+  test("only the file sets them: kept by ominous.json", () => {
+    const d = L.defaultsCommand("defaults", "", ctx({ setKeys: ["mode", "themes.playful"] }))
+    assert.deepEqual(keptOf(d), [["mode", "ominous.json", 'remove "mode" from ominous.json'],
+                                 ["themes.playful", "ominous.json", 'remove "themes.playful" from ominous.json']])
+    assert.deepEqual([...d.changes], [])
   })
 
   test("already the latest", () => {
