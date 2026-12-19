@@ -20,7 +20,8 @@ thing has one name: when a label and a config key differ, the table says which g
 
 | Term | Meaning |
 |---|---|
-| **Meeting** | A calendar event that can alert: not all-day, not declined. |
+| **Meeting** | A calendar event that can alert: not all-day, not declined, not quiet. |
+| **Quiet** | An event whose title is on OmaCal's Quiet events list; it never alerts. |
 | **Link** | The meeting's `https://` conference link from OmaCal. |
 | **Join host** | A meeting host where Join is selected first. |
 | **Alert window** | The time in which a meeting's card may open: from the moment the card appears until two minutes after the start. |

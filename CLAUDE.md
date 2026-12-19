@@ -48,6 +48,9 @@ never edit it): entry QML files at the top, one pure logic file, reusable pieces
 - No personal or employer data anywhere: no real emails, calendar names, meeting links, home
   paths. Use placeholders such as `work@example.com`.
 - Calendar data is untrusted input: only `https://` URLs are ever opened (`Logic.safeUrl`), and Join is the default only for a host in `joinHosts` (`Logic.joinTarget`).
+- Settings (`docs/development.md`, "Settings"): a fact OmaCal's agenda gives about an event is
+  followed with no key; keys are for the card, in two lists (panel keys, file-only keys); the
+  cases listed there go to the user before a change is written.
 - The status IPC never prints meeting titles.
 - Theme art is original: no traced or copied third-party art, no third-party names or trademarks in theme names; references only CC0, public domain or own (a photo or an image the author generated); only an own reference may be pixelated into shipped frames, and shipped art never resembles a recognizable person, character or mascot (`ominous-theme` skill).
 - The plugin ID `io.github.tuland.ominous` is permanent (marketplace rule): never change it.

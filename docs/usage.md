@@ -32,10 +32,10 @@ While the card is open, it follows your calendar (read once a minute):
 - If the title, end, place, calendar or link changes, the card shows the new values and a line
   such as "Changed in your calendar: link". The usual rule picks the selected button for the
   new link, and input is ignored again for a second.
-- If the meeting is removed, declined or moved to another time, the card keeps what it showed,
-  hides Join, and says so ("Removed from your calendar", "Declined in your calendar",
-  "Moved to 15:00") with a countdown: it closes after 15 seconds (or when the meeting ends, if
-  sooner), or at once with `Esc` or Dismiss. A moved meeting alerts again for its new start while that start is still in its alert window.
+- If the meeting is removed, declined, made quiet in OmaCal or moved to another time, the card
+  keeps what it showed, hides Join, and says so ("Removed from your calendar", "Declined in your
+  calendar", "Quiet in OmaCal", "Moved to 15:00") with a countdown: it closes after 15 seconds
+  (or when the meeting ends, if sooner), or at once with `Esc` or Dismiss. A moved meeting alerts again for its new start while that start is still in its alert window.
   While the countdown runs, a new alert waits for it to end (or for you to close the card).
 - A card you dismissed does not come back for a change.
 
@@ -44,6 +44,11 @@ Which meetings alert:
 - Only calendars listed in `calendars` (all of them when the list is empty); see
   [configuration](configuration.md).
 - All-day events and declined invitations never alert.
+- Meetings OmaCal marks quiet never alert: the titles listed under Settings → Menu bar → Quiet
+  events (OmaCal 6.10.0 or later). To get a card for one, remove its title from that list.
+- When a meeting reaches its alert window without a card, the shell's log says why, once, by
+  event id and rule (`declined`, `quiet`, `allDay`, `noLink`, `calendar`), never by title:
+  `journalctl --user -t omarchy-shell --grep "ominous: no alert"`.
 - With `onlyWithLink`, only meetings with an `https://` join link alert.
 - A meeting that started less than two minutes ago still alerts, to cover a suspend, a shell
   restart or a late sync.

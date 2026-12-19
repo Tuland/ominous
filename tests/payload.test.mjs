@@ -152,6 +152,8 @@ describe("the note about a calendar change", () => {
     assert.equal(notice({ kind: "changed", fields: [] }), null)
     assert.equal(notice({ kind: "changed", fields: ["nope"] }), null)
     assert.equal(notice({ kind: "removed" }).kind, "removed")
+    assert.deepEqual(JSON.parse(JSON.stringify(notice({ kind: "quiet", closeInSeconds: 15, fields: ["title"], movedToMs: 1, title: "x" }))),
+                     { kind: "quiet", fields: [], closeInSeconds: 15, movedToMs: 0 })
   })
 
   test("the countdown is a whole number of seconds from 1 to 60, else none", () => {
@@ -173,6 +175,7 @@ describe("the note about a calendar change", () => {
     assert.equal(text({ kind: "changed", fields: ["place", "title"] }), "Changed in your calendar: title, place")
     assert.equal(text({ kind: "removed", closeInSeconds: 15 }, closes), "Removed from your calendar - closing in 15 s")
     assert.equal(text({ kind: "declined", closeInSeconds: 15 }, closes), "Declined in your calendar - closing in 15 s")
+    assert.equal(text({ kind: "quiet", closeInSeconds: 15 }, closes), "Quiet in OmaCal - closing in 15 s")
     assert.equal(text({ kind: "moved", movedToMs: at(15, 0), closeInSeconds: 15 }, closes), "Moved to 15:00 - closing in 15 s")
     assert.equal(text({ kind: "moved", movedToMs: at(9, 0, 1), closeInSeconds: 15 }, closes),
                  "Moved to " + ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(at(9, 0, 1)).getDay()] + " 09:00 - closing in 15 s")

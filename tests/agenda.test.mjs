@@ -384,6 +384,69 @@ describe("agenda command", () => {
   })
 })
 
+describe("quiet meetings", () => {
+  const withLink = L.normalizeConfig({ onlyWithLink: true })
+  const link = "https://meet.google.com/abc-defg-hij"
+
+  test("only quiet === true skips the meeting", () => {
+    assert.equal(L.isAlertable(ev({ quiet: true }), cfg), false)
+    assert.equal(L.isAlertable(ev({ quiet: true, conference: link }), withLink), false)
+    for (const quiet of [undefined, false, "true", 1, null])
+      assert.equal(L.isAlertable(ev({ quiet }), cfg), true, String(quiet))
+  })
+
+  test("a quiet meeting in its alert window is not due, with onlyWithLink on or off", () => {
+    assert.equal(L.nextDue([ev({ quiet: true })], now, cfg, {}), null)
+    assert.equal(L.nextDue([ev({ quiet: true, conference: link })], now, { ...withLink, leadSeconds: 60 }, {}), null)
+  })
+
+  test("status counts every row but neither the quiet meeting nor its start", () => {
+    const events = [ev({ eventId: 1, startMs: now + 20_000, quiet: true }), ev({ eventId: 2, startMs: now + 50_000 })]
+    const s = L.statusSnapshot(events, cfg, now)
+    assert.equal(s.events, 2)
+    assert.equal(s.upcomingAlertable, 1)
+    assert.equal(s.nextStart, new Date(now + 50_000).toISOString())
+  })
+
+  test("a quiet meeting beside an invitation at the same start: the invitation gets its card", () => {
+    const quiet = ev({ eventId: "hold", quiet: true })
+    const invite = ev({ eventId: "invite", response: "needsAction", organizer: false })
+    assert.equal(L.claimDue([quiet, invite], now, cfg, {})?.eventId, "invite")
+  })
+})
+
+describe("the rules that refuse an alert", () => {
+  test("each rule by name, an entry that is not an event, and an event that alerts", () => {
+    const cases = [[{ response: "declined" }, cfg, "declined"], [{ quiet: true }, cfg, "quiet"], [{ allDay: true }, cfg, "allDay"],
+                   [{ startMs: NaN }, cfg, "badStart"], [{ startMs: 9e15 }, cfg, "badStart"],
+                   [{}, L.normalizeConfig({ onlyWithLink: true }), "noLink"], [{ calendar: "Family", calendarId: 1 }, cfg, "calendar"],
+                   [{}, cfg, ""]]
+    for (const [o, c, reason] of cases) assert.equal(L.alertRefusal(ev(o), c), reason, JSON.stringify(o))
+    for (const bad of [null, undefined, 7, "x"]) assert.equal(L.alertRefusal(bad, cfg), "notEvent", String(bad))
+  })
+
+  test("the first rule wins: declined, then quiet, then the others", () => {
+    assert.equal(L.alertRefusal(ev({ allDay: true, quiet: true }), cfg), "quiet")
+    assert.equal(L.alertRefusal(ev({ response: "declined", quiet: true }), cfg), "declined")
+    assert.equal(L.alertRefusal(ev({ calendar: "Family", calendarId: 1, quiet: true }), cfg), "quiet")
+  })
+
+  test("the journal names each refused event in its window once", () => {
+    const logged = {}
+    const events = [ev({ eventId: 1, title: "Unavailable", quiet: true }), ev({ eventId: 2, calendar: "Family", calendarId: 1 }),
+                    ev({ eventId: 3 }), ev({ eventId: 4, quiet: true, startMs: now + 3_600_000 }),
+                    ev({ eventId: 5, startMs: NaN }), null, 7]
+    const first = L.newRefusals(events, now, cfg, logged)
+    assert.deepEqual(JSON.parse(JSON.stringify(first)), [{ eventId: 1, reason: "quiet" }, { eventId: 2, reason: "calendar" }])
+    assert.doesNotMatch(JSON.stringify(first), /Unavailable/)
+    assert.deepEqual(L.newRefusals(events, now + 5_000, cfg, logged).length, 0)                              // not again
+    assert.deepEqual(JSON.parse(JSON.stringify(L.newRefusals([ev({ eventId: 1, quiet: true, startMs: now + 40_000 })], now, cfg, logged))),
+                     [{ eventId: 1, reason: "quiet" }])                                                            // a new start
+    L.pruneFired(logged, now + 25 * 3600_000)
+    assert.equal(Object.keys(logged).length, 0)
+  })
+})
+
 describe("the open card follows its meeting", () => {
   const base = (o) => ev({ title: "Sync", endMs: now + 1_800_000, location: "Room 4", conference: "https://meet.google.com/abc",
                            recurring: false, ...o })
@@ -448,6 +511,16 @@ describe("the open card follows its meeting", () => {
     assert.equal(follow(shown({}), [base({ allDay: true })]).payload.notice.kind, "removed")
   })
 
+  test("made quiet, declined and quiet, a new title that is quiet", () => {
+    const quiet = follow(shown({}), [base({ quiet: true })])
+    assert.equal(quiet.payload.notice.kind, "quiet")
+    assert.equal(quiet.payload.notice.closeInSeconds, 15)
+    assert.equal(quiet.payload.url, "")
+    assert.equal(follow(shown({}), [base({ quiet: true, response: "declined" })]).payload.notice.kind, "declined")
+    assert.equal(follow(shown({}), [base({ quiet: true, title: "Unavailable" })]).payload.notice.kind, "quiet")
+    assert.equal(follow(shown({}), [base({ quiet: true, allDay: true })]).payload.notice.kind, "quiet")
+  })
+
   test("moved: the same meeting at another start counts down with the old values", () => {
     const r = follow(shown({}), [base({ startMs: now + 3_600_000, conference: "https://evil.example/x" })])
     assert.equal(r.payload.notice.kind, "moved")
@@ -462,6 +535,11 @@ describe("the open card follows its meeting", () => {
   test("moved and declined, moved out of the calendars", () => {
     assert.equal(follow(shown({}), [base({ startMs: now + 600_000, response: "declined" })]).payload.notice.kind, "declined")
     assert.equal(follow(shown({}), [base({ startMs: now + 600_000, calendar: "Family", calendarId: 1 })]).payload.notice.kind, "removed")
+  })
+
+  test("moved and quiet, moved, declined and quiet", () => {
+    assert.equal(follow(shown({}), [base({ startMs: now + 600_000, quiet: true })]).payload.notice.kind, "quiet")
+    assert.equal(follow(shown({}), [base({ startMs: now + 600_000, quiet: true, response: "declined" })]).payload.notice.kind, "declined")
   })
 
   test("only recurring === false can move: a series, a missing or odd flag reads as removed", () => {

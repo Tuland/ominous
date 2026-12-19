@@ -130,6 +130,9 @@ Item {
   // window for several ticks. Lost on shell restart, which at worst repeats an
   // alert still inside its window.
   property var fired: ({})
+  // eventKey -> startMs of the events whose refusal was logged (Logic.newRefusals), so each
+  // gets one journal line; pruned with `fired`.
+  property var refusalsLogged: ({})
   // The agenda card on screen, so a refresh can follow its meeting (Logic.followShown), or
   // null. Set only when a summon succeeds; `test` and `preview` clear it.
   property var shown: null
@@ -483,6 +486,8 @@ Item {
     // First: a demo ends on time, even while a hold returns early below.
     if (root.demoScene !== "" && Logic.holdLeft(root.demoUntilMs, Date.now()) === 0) root.endDemo()
     if (!root.ready) return
+    for (const r of Logic.newRefusals(root.events, Date.now(), root.effectiveConfig, root.refusalsLogged))
+      root.log("no alert for event " + Logic.quoted(r.eventId) + ": " + r.reason)
     if (Logic.holdsAlerts(root.holdUntilMs, null, Date.now())) return
     if (root.holdUntilMs !== 0) {
       root.holdUntilMs = 0
@@ -539,8 +544,11 @@ Item {
     root.shown = null
   }
 
-  /** Forgets alerts older than a day. */
-  function prune(): void { Logic.pruneFired(root.fired, Date.now()) }
+  /** Forgets alerts, and logged refusals, older than a day. */
+  function prune(): void {
+    Logic.pruneFired(root.fired, Date.now())
+    Logic.pruneFired(root.refusalsLogged, Date.now())
+  }
 
   ReadGate { id: configGate; view: configFile }
 

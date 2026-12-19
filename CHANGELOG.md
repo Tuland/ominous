@@ -6,6 +6,17 @@ All notable changes to Ominous are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Meetings OmaCal marks quiet (titles listed under Settings → Menu bar → Quiet events, OmaCal
+  6.10.0 or later) no longer get a card, and are not counted as upcoming in `status` or the
+  panel. To get a card for one, remove its title from that list. A card already on screen whose
+  meeting becomes quiet says "Quiet in OmaCal" and closes after 15 seconds. Thanks to
+  @cwilliams5 for the request ([#1](https://github.com/Tuland/ominous/issues/1)). See
+  [which meetings alert](docs/usage.md).
+- When a meeting reaches its alert window without a card, the shell's log says why, once, by
+  event id and rule (`declined`, `quiet`, `allDay`, `noLink`, `calendar`), never by title:
+  `journalctl --user -t omarchy-shell --grep "ominous: no alert"`.
+
 ## [0.4.0] - 2026-12-18
 
 ### Added

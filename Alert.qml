@@ -13,7 +13,7 @@ import "Logic.js" as Logic
  * The alert overlay: a large card in the middle of the focused monitor, over a dimmed
  * screen; or, set aside, the same card on another monitor with no veil and without the
  * keyboard. It stays until dismissed or until the meeting ends (or, for a card that says its
- * meeting was removed, declined or moved, until its countdown runs out): a corner toast is
+ * meeting was removed, declined, made quiet or moved, until its countdown runs out): a corner toast is
  * exactly what gets missed. The decisions are in Logic.js; this file wires them to the window, the keys
  * and the state file.
  *

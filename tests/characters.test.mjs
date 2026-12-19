@@ -262,6 +262,12 @@ describe("the time a pick is for", () => {
     const started = ev({ eventId: 4, startMs: now - 60_000 })
     assert.equal(L.pickTime([started, later], now, cfg, {}), now - 60_000)
   })
+
+  test("a quiet meeting in its alert window does not set the time", () => {
+    const later = ev({ eventId: 2, startMs: now + 3600_000 })
+    const quiet = ev({ eventId: 3, startMs: now + 30_000, quiet: true })
+    assert.equal(L.pickTime([later, quiet], now, cfg, {}), now + 3600_000)
+  })
 })
 
 describe("next and pin", () => {

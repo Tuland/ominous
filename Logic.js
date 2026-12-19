@@ -11,8 +11,8 @@
 //   Config and saved state ... knownEpoch, defaultsFor, isStrategy, checkConfig, normalizeConfig, stripJsonc, parseConfig, inlineJson, formatConfig, configSchema, resolveMode, savedMode, parseThemeOverrides, resolveThemes
 //   Panel settings ........... checkOverride, parseOverrides, fileValues, withOverrides, overridesText, overrideLabel, setCommand, resetCommand, modeCommand, configSources
 //   Saving to the file ....... inUseConfig, saveRefusal, saveDocument, savedConfigText, settingsDiff
-//   Agenda ................... calendarKey, parseCalendars, isAlertable, isConfirmed, eventKey, nextDue, isDueNow, claimDue, pruneFired, statusSnapshot, utf8Over, readAgenda
-//   The open card ............ validEventId, shownFor, changedFields, closingFollow, calendarFollow, followShown, closingUntil, holdsAlerts, holdCommand, holdLeft
+//   Agenda ................... calendarKey, parseCalendars, hasDateStart, inChosenCalendars, alertRefusal (ALERT_RULES), isAlertable, isConfirmed, eventKey, nextDue, inAlertWindow, isDueNow, claimDue, newRefusals, pruneFired, statusSnapshot, utf8Over, readAgenda
+//   The open card ............ validEventId, shownFor, changedFields, closingKind, closingFollow, calendarFollow, followShown, closingUntil, holdsAlerts, holdCommand, holdLeft
 //   Timing on the card ....... phase, tenseIntroMs, tenseThresholdMs, tenseWindowMs, tenseStartFrame, latchedTenseThresholdMs, isNewCard, progress, countdown, countdownSample, unusedDescent, isOver, shouldClose, clockLabel, noticeText
 //   Card input ............... isGuarded, initialSelection, nextSelection, activation, isRealScreen, pickScreen, nextScreen
 //   Themes ................... isEmojiBase, themeEmoji, normalizeSprite, normalizeTheme, pickTheme, frameAt, nextFrame, joltOnEnter, joltOnStep, sameArt, spriteTop
@@ -182,7 +182,7 @@ var AGENDA_KILL_AFTER_SECONDS = 5
 var AGENDA_COMMAND = ["timeout", "-k", String(AGENDA_KILL_AFTER_SECONDS), String(AGENDA_TIMEOUT_SECONDS),
                       "bash", "-c", "set -e -o pipefail; ulimit -d " + AGENDA_DATA_LIMIT_KIB +
                       "; trap 'wait; exit 143' TERM; omacal agenda --days 2 --json | head -c " + (AGENDA_MAX_BYTES + 1)]
-// How long a card that follows a removed, declined or moved meeting stays before closing.
+// How long a card that follows a removed, declined, quiet or moved meeting stays before closing.
 var CLOSING_SECONDS = 15
 // The longest any wait for new alerts lasts: a hold (the `hold` command) or a closing card's
 // countdown (at most 60 s, normalizeNotice). A wait further away than this counts as over, so a
@@ -191,7 +191,7 @@ var HOLD_MAX_SECONDS = 60
 // The card fields a "changed" note can name, in the order it names them, with the payload key
 // each one stands for.
 var NOTICE_FIELDS = [["title", "title"], ["end", "endMs"], ["place", "location"], ["calendar", "calendar"], ["link", "url"]]
-var NOTICE_KINDS = ["changed", "moved", "removed", "declined"]
+var NOTICE_KINDS = ["changed", "moved", "removed", "declined", "quiet"]
 var WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
 var MAX_SPRITE = 40
@@ -248,8 +248,13 @@ var THEME_USAGE = 'usage: theme "<name> [professional|playful]" or theme "reset 
  * @property {string} conference  The join link, if any.
  * @property {boolean} allDay
  * @property {string} response  The user's answer, e.g. "declined".
+ * @property {boolean} [quiet]  Whether the title is on the user's OmaCal quiet list.
  * @property {boolean} organizer  Whether the user organizes it.
  * @property {boolean} recurring  Whether it is an occurrence of a recurring series.
+ *
+ * @typedef {Object} AlertRule  One reason an event does not alert (ALERT_RULES).
+ * @property {string} refuses  The rule's name, as alertRefusal gives it.
+ * @property {(ev: AgendaEvent, cfg: Config) => boolean} test  True when the rule refuses the event.
  *
  * @typedef {Object} PhaseLook  One phase of a theme.
  * @property {string} color  A color token, or "" for the card's default.
@@ -293,7 +298,7 @@ var THEME_USAGE = 'usage: theme "<name> [professional|playful]" or theme "reset 
  * @property {number} frame  The sprite frame shown in every phase (stillFrame).
  *
  * @typedef {Object} Notice  A note on the card about a change in the calendar (normalizeNotice).
- * @property {string} kind  "changed", "moved", "removed" or "declined".
+ * @property {string} kind  "changed", "moved", "removed", "declined" or "quiet".
  * @property {string[]} fields  For "changed": the names of the changed card fields, in order.
  * @property {number} closeInSeconds  Seconds until the card closes by itself, or 0 for never.
  * @property {number} movedToMs  For "moved": the new start, epoch milliseconds; else 0.
@@ -1378,24 +1383,74 @@ function settingsDiff(a, b) {
 // ---------------------------------------------------------------- Agenda
 
 /**
- * Whether an agenda event may raise an alert: timed, not declined, in a configured calendar,
- * and with a join link when `onlyWithLink` is set.
+ * Whether an event's start is one a Date can hold: status prints it with toISOString, which
+ * throws beyond 8.64e15.
+ *
+ * @param {AgendaEvent} ev The event.
+ * @returns {boolean}
+ */
+function hasDateStart(ev) {
+  var start = Number(ev.startMs)
+  return start > 0 && start <= 8.64e15
+}
+
+/**
+ * Whether an event is in a calendar `calendars` lists, by name or id; every calendar when the
+ * list is empty.
+ *
+ * @param {AgendaEvent} ev The event.
+ * @param {Config} cfg The config.
+ * @returns {boolean}
+ */
+function inChosenCalendars(ev, cfg) {
+  if (cfg.calendars.length === 0) return true
+  var name = calendarKey(String(ev.calendar || ""))
+  var id = calendarKey(String(ev.calendarId))
+  return cfg.calendars.indexOf(name) >= 0 || cfg.calendars.indexOf(id) >= 0
+}
+
+/**
+ * The reasons an event does not alert, in order: the first rule whose test is true refuses it.
+ * The order is also the precedence of a closing card's line (closingKind): the reasons the card
+ * names, declined then quiet, come first.
+ *
+ * @type {AlertRule[]}
+ */
+var ALERT_RULES = [
+  { refuses: "declined", test: function(ev, cfg) { return ev.response === "declined" } },
+  // OmaCal sets it for the titles on the user's Quiet events list; only the boolean true counts.
+  { refuses: "quiet", test: function(ev, cfg) { return ev.quiet === true } },
+  { refuses: "allDay", test: function(ev, cfg) { return !!ev.allDay } },
+  { refuses: "badStart", test: function(ev, cfg) { return !hasDateStart(ev) } },
+  // The same rule as the Join button: only an https conference link counts.
+  { refuses: "noLink", test: function(ev, cfg) { return cfg.onlyWithLink && safeUrl(ev.conference) === "" } },
+  { refuses: "calendar", test: function(ev, cfg) { return !inChosenCalendars(ev, cfg) } }
+]
+
+/**
+ * Why an agenda event does not alert: the name of the first rule of ALERT_RULES that refuses
+ * it, "notEvent" for an entry that is not an object, or "" when it alerts.
+ *
+ * @param {*} ev The event (untrusted).
+ * @param {Config} cfg The config.
+ * @returns {string}
+ */
+function alertRefusal(ev, cfg) {
+  if (!ev || typeof ev !== "object") return "notEvent"
+  for (var i = 0; i < ALERT_RULES.length; i++)
+    if (ALERT_RULES[i].test(ev, cfg)) return ALERT_RULES[i].refuses
+  return ""
+}
+
+/**
+ * Whether an agenda event may raise an alert: no rule of ALERT_RULES refuses it.
  *
  * @param {?AgendaEvent} ev The event.
  * @param {Config} cfg The config.
  * @returns {boolean}
  */
 function isAlertable(ev, cfg) {
-  if (!ev || ev.allDay || ev.response === "declined") return false
-  // A start a Date can hold: status prints it with toISOString, which throws beyond 8.64e15.
-  var start = Number(ev.startMs)
-  if (!(start > 0 && start <= 8.64e15)) return false
-  // The same rule as the Join button: only an https conference link counts.
-  if (cfg.onlyWithLink && safeUrl(ev.conference) === "") return false
-  if (cfg.calendars.length === 0) return true
-  var name = calendarKey(String(ev.calendar || ""))
-  var id = calendarKey(String(ev.calendarId))
-  return cfg.calendars.indexOf(name) >= 0 || cfg.calendars.indexOf(id) >= 0
+  return alertRefusal(ev, cfg) === ""
 }
 
 /**
@@ -1451,9 +1506,47 @@ function nextDue(events, nowMs, cfg, fired) {
  * @returns {boolean}
  */
 function isDueNow(ev, nowMs, cfg) {
-  if (!isAlertable(ev, cfg)) return false
+  return isAlertable(ev, cfg) && inAlertWindow(ev, nowMs, cfg)
+}
+
+/**
+ * Whether now is inside an event's alert window, alertable or not: from `leadSeconds` before
+ * its start to the end of the grace after it.
+ *
+ * @param {AgendaEvent} ev The event.
+ * @param {number} nowMs Now, epoch milliseconds.
+ * @param {Config} cfg The config.
+ * @returns {boolean}
+ */
+function inAlertWindow(ev, nowMs, cfg) {
   var start = Number(ev.startMs)
   return nowMs >= start - cfg.leadSeconds * 1000 && nowMs < start + GRACE_SECONDS * 1000
+}
+
+/**
+ * The events in their alert window that do not alert and were not reported yet, with the rule
+ * that refused each, for one journal line per event and start. Marks them in `logged`
+ * (eventKey -> start, pruned like `fired` by pruneFired). An entry that is not an object or
+ * whose start is not a date has no window and is never reported. Never carries a title.
+ *
+ * @param {AgendaEvent[]} events The agenda.
+ * @param {number} nowMs Now, epoch milliseconds.
+ * @param {Config} cfg The config.
+ * @param {Object<string, number>} logged Keys already reported; updated in place.
+ * @returns {{eventId: *, reason: string}[]}
+ */
+function newRefusals(events, nowMs, cfg, logged) {
+  /** @type {{eventId: *, reason: string}[]} */
+  var out = []
+  for (var i = 0; i < (events || []).length; i++) {
+    var ev = events[i]
+    var reason = alertRefusal(ev, cfg)
+    if (reason === "" || reason === "notEvent" || reason === "badStart") continue
+    if (!inAlertWindow(ev, nowMs, cfg) || logged[eventKey(ev)]) continue
+    logged[eventKey(ev)] = Number(ev.startMs)
+    out.push({ eventId: ev.eventId, reason: reason })
+  }
+  return out
 }
 
 /**
@@ -1653,11 +1746,25 @@ function changedFields(a, b) {
 }
 
 /**
- * The card that says the meeting is gone, declined or moved: the values the user has been
+ * Why a meeting that no longer alerts closes its card, from alertRefusal: "declined" and
+ * "quiet" name themselves (in ALERT_RULES order), any other refusal reads as removed; "" for a
+ * meeting that still alerts.
+ *
+ * @param {AgendaEvent} ev The meeting as the new agenda holds it.
+ * @param {Config} cfg The config the card opened with.
+ * @returns {string} "declined", "quiet", "removed", or "".
+ */
+function closingKind(ev, cfg) {
+  var refusal = alertRefusal(ev, cfg)
+  return refusal === "" || refusal === "declined" || refusal === "quiet" ? refusal : "removed"
+}
+
+/**
+ * The card that says the meeting is gone, declined, quiet or moved: the values the user has been
  * reading, no link, and a note that closes the card after CLOSING_SECONDS.
  *
  * @param {Shown} shown The card on screen.
- * @param {string} kind "removed", "declined" or "moved".
+ * @param {string} kind "removed", "declined", "quiet" or "moved".
  * @param {number} movedToMs For "moved", the new start; else 0.
  * @returns {Follow}
  */
@@ -1688,7 +1795,8 @@ function calendarFollow(shown, events, nowMs) {
   for (var i = 0; i < list.length && !same; i++)
     if (eventKey(list[i]) === shown.key) same = list[i]
   if (same) {
-    if (!isAlertable(same, shown.cfg)) return closingFollow(shown, same.response === "declined" ? "declined" : "removed", 0)
+    var kind = closingKind(same, shown.cfg)
+    if (kind !== "") return closingFollow(shown, kind, 0)
     if (isOver(Number(same.endMs) || 0, nowMs)) return { action: "close" }
     /** @type {Object<string, *>} */
     var fields = eventPayload(same)
@@ -1711,9 +1819,9 @@ function calendarFollow(shown, events, nowMs) {
     if (!(start > 0 && start <= 8.64e15)) continue
     if (!best || Math.abs(Number(e.startMs) - old) < Math.abs(Number(best.startMs) - old)) best = e
   }
-  if (best && best.response === "declined") return closingFollow(shown, "declined", 0)
-  if (best && isAlertable(best, shown.cfg)) return closingFollow(shown, "moved", Number(best.startMs))
-  return closingFollow(shown, "removed", 0)
+  if (!best) return closingFollow(shown, "removed", 0)
+  var bestKind = closingKind(best, shown.cfg)
+  return bestKind === "" ? closingFollow(shown, "moved", Number(best.startMs)) : closingFollow(shown, bestKind, 0)
 }
 
 /**
@@ -2019,6 +2127,7 @@ function noticeText(notice, nowMs, closesAtMs) {
   var text = notice.kind === "changed" ? "Changed in your calendar: " + notice.fields.join(", ")
            : notice.kind === "moved" ? "Moved to " + clockLabel(notice.movedToMs, nowMs)
            : notice.kind === "declined" ? "Declined in your calendar"
+           : notice.kind === "quiet" ? "Quiet in OmaCal"
            : "Removed from your calendar"
   if (closesAtMs > 0) text += " - closing in " + Math.max(0, Math.ceil((closesAtMs - nowMs) / 1000)) + " s"
   return text
