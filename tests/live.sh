@@ -62,6 +62,22 @@ jsonget() { omarchy-shell ominous status | python3 -c "import json,sys; d=json.l
 settle() { sleep 1.6; }
 # Retries a command ($2...) every 0.2 s, up to $1 times; 1 if it never succeeds.
 wait_for() { local n=$1; shift; local i; for ((i = 0; i < n; i++)); do "$@" && return 0; sleep 0.2; done; return 1; }
+#######################################
+# Copies a user file aside before a check changes it; put_back restores it, whatever the result.
+# Globals:
+#   BK
+# Arguments:
+#   The file.
+#######################################
+keep() { rm -f "$BK/kept"; [[ ! -f $1 ]] || cp -p "$1" "$BK/kept"; }
+#######################################
+# Puts back the file keep set aside (removes it when there was none) and lets the service read it.
+# Globals:
+#   BK
+# Arguments:
+#   The file.
+#######################################
+put_back() { if [[ -f $BK/kept ]]; then cp -p "$BK/kept" "$1"; else rm -f "$1"; fi; settle; }
 # Whether the shell answers on the ominous IPC target.
 status_ok() { omarchy-shell ominous status >/dev/null 2>&1; }
 # Whether the card's layer is on screen.
@@ -284,6 +300,43 @@ status_new_fields() {
   jsonget "isinstance(d['sources'], dict) and isinstance(d['overrides'], dict) and isinstance(d['ignoredOverrides'], list) and isinstance(d['characters'], list) and d['ready'] is True" | grep -qx True
 }
 check "status reports sources, overrides, ignoredOverrides, characters and ready" status_new_fields
+# The service follows its files after it wrote them itself (configuration, "Saved files followed
+# after every change").
+mode_then_hand_edit() {
+  local r=1
+  keep "$STATE"
+  # A saved mode on disk first: the fault needs a file the service then rewrites.
+  echo '{"mode":"playful"}' > "$STATE"
+  if wait_for 10 mode_is playful && [[ $(omarchy-shell ominous mode "professional") == "mode: professional"* ]]; then
+    settle; echo '{"mode":"playful"}' > "$STATE"
+    wait_for 10 mode_is playful && r=0
+  fi
+  put_back "$STATE"; return $r
+}
+check "mode professional, then state.json written by hand: the service follows it" mode_then_hand_edit
+# Whether the lead time in use is $1.
+lead_is() { [[ $(jsonget "d['config']['leadSeconds']") == "$1" ]]; }
+back_to_earlier_overrides() {
+  local r=1
+  keep "$OVERRIDES"
+  if omarchy-shell ominous set "leadSeconds 90" >/dev/null; then
+    settle; cp "$OVERRIDES" "$BK/overrides.first"
+    if omarchy-shell ominous set "leadSeconds 30" >/dev/null; then
+      settle; cp "$BK/overrides.first" "$OVERRIDES"
+      wait_for 10 lead_is 90 && r=0
+    fi
+  fi
+  omarchy-shell ominous reset "leadSeconds" >/dev/null; put_back "$OVERRIDES"; return $r
+}
+check "set leadSeconds 90, then 30, then the first overrides.json written back: 90 is in use" back_to_earlier_overrides
+two_sets_in_a_row() {
+  local r=1
+  keep "$OVERRIDES"
+  omarchy-shell ominous set "leadSeconds 90" >/dev/null && omarchy-shell ominous set "leadSeconds 30" >/dev/null \
+    && settle && lead_is 30 && grep -q '"leadSeconds": *30' "$OVERRIDES" && r=0
+  omarchy-shell ominous reset "leadSeconds" >/dev/null; put_back "$OVERRIDES"; return $r
+}
+check "two sets in the same second: status and overrides.json give the second" two_sets_in_a_row
 
 # ---- save to the config file, and reset all (they rewrite ominous.json, put back after each)
 #######################################
@@ -320,6 +373,16 @@ save_refuses_range() {
   omarchy-shell ominous reset "tenseSeconds" >/dev/null
   config_back; return $r
 }
+save_then_hand_edit() {
+  local v r=1
+  v=$(jsonget "91 if d['config']['leadSeconds'] != 91 else 92")
+  if omarchy-shell ominous set "leadSeconds $v" >/dev/null \
+    && [[ $(omarchy-shell ominous save) == "saved to ominous.json: leadSeconds"* ]]; then
+    settle; echo '{"leadSeconds": 45}' > "$CONFIG"
+    wait_for 10 lead_is 45 && r=0
+  fi
+  omarchy-shell ominous reset "leadSeconds" >/dev/null; config_back; return $r
+}
 reset_all() {
   local service r
   omarchy-shell ominous set "leadSeconds 93" >/dev/null && omarchy-shell ominous mode "professional" >/dev/null || return 1
@@ -335,6 +398,7 @@ help_answers() { [[ $(omarchy-shell ominous help) == *"save "* ]]; }
 if ((SAVE_CHECKS)); then
   check "save moves a set value into ominous.json; status then names ominous.json" save_moves_value
   check "save refuses a file with an out-of-range value: no file, no backup, the panel value stays" save_refuses_range
+  check "save, then ominous.json edited by hand: the service follows it" save_then_hand_edit
 else
   echo "SKIP save checks: ominous.json or its backup is a link"
 fi
@@ -392,6 +456,16 @@ check "themes shows a user file overriding a shipped one" lists_user_override
 check "theme shiba makes the dog the playful theme, saved in themes.json" theme_to_shiba
 check "theme poodle is refused and changes nothing" unknown_refused
 check "theme reset goes back to ominous.json" reset_to_config
+theme_then_hand_edit() {
+  local r=1
+  keep "$THEME_CHOICE"
+  if [[ $(omarchy-shell ominous theme shiba) == "playful theme: shiba"* ]]; then
+    settle; echo '{"playful":"boss"}' > "$THEME_CHOICE"
+    wait_for 10 playful_is boss && r=0
+  fi
+  omarchy-shell ominous theme reset >/dev/null; put_back "$THEME_CHOICE"; return $r
+}
+check "theme shiba, then themes.json written by hand with boss: the service follows it" theme_then_hand_edit
 
 # ---- characters (the pin, the exclusions and the strategy's state are in service.json, put back
 # on exit; the checks expect the shipped themes only: boss, marine and shiba in the pool)
@@ -443,6 +517,18 @@ defaults_change_nothing() {
   [[ $out == "your defaults: epoch "* && $before == "$after" ]]
 }
 check "defaults prints, and it and a refused adopt change nothing" defaults_change_nothing
+# Whether no theme is excluded.
+none_excluded() { [[ $(jsonget "d['excluded']") == "[]" ]]; }
+exclude_then_hand_edit() {
+  local r=1
+  settle; keep "$SERVICE"
+  if [[ $(omarchy-shell ominous exclude "boss") == "boss excluded"* ]]; then
+    settle; cp -p "$BK/kept" "$SERVICE"
+    wait_for 10 none_excluded && r=0
+  fi
+  omarchy-shell ominous include "boss" >/dev/null; put_back "$SERVICE"; return $r
+}
+check "exclude boss, then the service.json from before written back: nothing is excluded" exclude_then_hand_edit
 omarchy-shell ominous theme reset >/dev/null; settle
 
 # ---- preview
@@ -699,6 +785,22 @@ if ((KEYS)); then
       check "the card opened for the key checks" false
     fi
     hide; wait_for 15 overlay_closed
+    # The card's M after the service saved the mode itself: status follows, not only state.json.
+    m_after_mode_command() {
+      local r=1
+      keep "$STATE"
+      echo '{"mode":"playful"}' > "$STATE"
+      if wait_for 10 mode_is playful && [[ $(omarchy-shell ominous mode "professional") == "mode: professional"* ]] \
+        && wait_for 10 mode_is professional \
+        && omarchy-shell ominous preview "relaxed professional" >/dev/null && wait_for 15 overlay_open; then
+        sleep 1.4   # past the input guard
+        wtype m
+        wait_for 10 mode_is playful && r=0
+      fi
+      hide; wait_for 15 overlay_closed
+      put_back "$STATE"; return $r
+    }
+    check "mode professional, then M on the card: status reports playful" m_after_mode_command
     # Someone still typing when the card appears stays guarded: a space every 300 ms for two
     # seconds does nothing, and the first space after a one-second pause dismisses the card.
     typing_keeps_guard() {

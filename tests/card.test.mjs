@@ -264,3 +264,15 @@ describe("sprite frames", () => {
     assert.equal(L.frameAt(undefined, 0), null)
   })
 })
+
+describe("a card set aside", () => {
+  const card = (o = {}) => ({ started: true, opened: true, aside: true, returnWhenStarted: true, closesAtMs: 0, ...o })
+  test("comes back when its meeting starts, if the config asks", () => {
+    assert.equal(L.returnsFromAside(card()), true)
+  })
+  test("stays for each condition that does not hold, and while it counts down to close", () => {
+    for (const k of ["started", "opened", "aside", "returnWhenStarted"])
+      assert.equal(L.returnsFromAside(card({ [k]: false })), false, k)
+    assert.equal(L.returnsFromAside(card({ closesAtMs: 1_000_000 })), false)
+  })
+})

@@ -33,17 +33,10 @@ Item {
     // A destroyed instance (a plugin reload) can still get its callbacks: they do nothing then.
     onLoaded: {
       if (!tf) return
-      var t = null
-      var raw = null
-      // A theme is about 90 KiB; a far larger file is not parsed on the shell's thread.
-      const body = text()
-      if (body.length <= Logic.MAX_THEME_CHARS) {
-        try { raw = JSON.parse(body) } catch (e) { raw = null }
-      }
-      t = raw === null ? null : Logic.normalizeTheme(raw)
-      tf.readTheme = t
-      tf.readEmoji = Logic.themeEmoji(raw)
-      tf.readStatus = t ? "ok" : "invalid"
+      const r = Logic.parseThemeText(text())
+      tf.readTheme = r.theme
+      tf.readEmoji = r.emoji
+      tf.readStatus = r.status
       tf.readPath = fileView.path
     }
     onLoadFailed: function(error) {

@@ -958,3 +958,116 @@ describe("every declared key is read by the config check", () => {
       assert.deepEqual([...r.setKeys].sort(), expected.sort())
     })
 })
+
+// A watched state file skips only the service's own saves still on their way (design, Decision 2).
+describe("isOwnEcho", () => {
+  const a = '{"mode":"playful"}\n', b = '{"mode":"professional"}\n'
+  test("an own pending text that differs from memory is skipped", () => {
+    assert.equal(L.isOwnEcho(a, b, [a, b]), true)
+  })
+  test("the text in memory, an outside text and an earlier own text no longer pending are applied", () => {
+    assert.equal(L.isOwnEcho(b, b, [a, b]), false)
+    assert.equal(L.isOwnEcho("{}\n", b, [a, b]), false)
+    assert.equal(L.isOwnEcho(a, b, [b]), false)
+    assert.equal(L.isOwnEcho(a, b, []), false)
+  })
+})
+
+// Today's reads of each file, pinned before the size caps (change service-files-and-commands, 2.1).
+// Untouched by the caps: a text under its cap reads as it did.
+const CONFIG_READS = {
+  normal: ['{"leadSeconds": 90, "mode": "professional"}', { error: "", unknownKeys: [], ignored: [], setKeys: ["leadSeconds", "mode"], lead: 90, mode: "professional" }],
+  broken: ['{"leadSeconds": ', { error: "config parse failed, using defaults", unknownKeys: [], ignored: [], setKeys: [], lead: 60, mode: "playful" }],
+  empty: ["", { error: "", unknownKeys: [], ignored: [], setKeys: [], lead: 60, mode: "playful" }],
+  nonObject: ["[1, 2]", { error: "", unknownKeys: [], ignored: ["file: [1,2]"], setKeys: [], lead: 60, mode: "playful" }]
+}
+const MODE_READS = { normal: ['{"mode":"professional"}\n', "professional"], broken: ['{"mode":', ""], empty: ["", ""], nonObject: ['"playful"', ""] }
+const THEME_CHOICE_READS = { normal: ['{"playful":"shiba"}\n', { playful: "shiba" }], broken: ['{"playful":', {}], empty: ["", {}], nonObject: ['["shiba"]', {}] }
+// What components/ThemeFile.qml gives for each text, as its source reads (theme: whether one is read).
+const THEME_FILE_READS = {
+  normal: ['{"emoji":"🐕","progress":true}', { theme: true, emoji: "🐕", status: "ok" }],
+  broken: ["not json", { theme: false, emoji: "", status: "invalid" }],
+  empty: ["", { theme: false, emoji: "", status: "invalid" }],
+  nonObject: ["[1]", { theme: false, emoji: "", status: "invalid" }]
+}
+
+describe("file reads: pinned outputs", () => {
+  for (const [name, [text, want]] of Object.entries(CONFIG_READS))
+    test("parseConfig, " + name, () => {
+      const r = L.parseConfig(text, 2)
+      assert.deepEqual({ error: r.error, unknownKeys: [...r.unknownKeys], ignored: [...r.ignored], setKeys: [...r.setKeys],
+                         lead: r.config.leadSeconds, mode: r.config.mode }, want)
+    })
+  for (const [name, [text, want]] of Object.entries(MODE_READS))
+    test("savedMode, " + name, () => assert.equal(L.savedMode(text), want))
+  for (const [name, [text, want]] of Object.entries(THEME_CHOICE_READS))
+    test("parseThemeOverrides, " + name, () => assert.deepEqual({ ...L.parseThemeOverrides(text) }, want))
+})
+
+// The delta "Files read within a size cap" (untrusted-input); the calendar list's is in agenda.test.mjs.
+describe("files read within a size cap", () => {
+  const pad = (text, length) => text + " ".repeat(length - text.length)
+  test("a config file over the cap: every key has its default, and why is reported", () => {
+    const r = L.parseConfig(pad('{"leadSeconds": 90}', L.MAX_CONFIG_CHARS + 1), 2)
+    assert.equal(r.error, "config is over 1 MiB, using defaults")
+    assert.equal(r.config.leadSeconds, L.parseConfig("", 2).config.leadSeconds)
+    assert.deepEqual([...r.setKeys], [])
+  })
+  test("a state file over the cap: no saved mode", () => {
+    const text = pad('{"mode":"professional"}', L.MAX_STATE_CHARS + 1)
+    assert.equal(L.savedMode(text), "")
+    assert.equal(L.resolveMode(text, L.normalizeConfig({ mode: "playful" })), "playful")
+  })
+  test("a theme choice over the cap: no saved theme", () => {
+    const text = pad('{"playful":"shiba"}', L.MAX_STATE_CHARS + 1)
+    assert.deepEqual({ ...L.parseThemeOverrides(text) }, {})
+    assert.equal(L.resolveThemes(text, L.normalizeConfig(null)).playful, L.normalizeConfig(null).themes.playful)
+  })
+  test("a config file within the cap: the file config prints, with every key, reads as before", () => {
+    const cfg = L.normalizeConfig(null)
+    const text = L.formatConfig(cfg, [], [], {})
+    assert.ok(text.length < L.MAX_CONFIG_CHARS / 10)
+    const r = L.parseConfig(text)
+    assert.equal(r.error, "")
+    assert.deepEqual(JSON.parse(JSON.stringify(r.config)), JSON.parse(JSON.stringify(cfg)))
+  })
+  test("saving a config over the cap: nothing is written, the reply says over 1 MiB", () => {
+    assert.equal(L.saveRefusal({ error: "", ignored: [] }, L.MAX_CONFIG_CHARS + 1),
+                 "nothing saved: ominous.json is over 1 MiB; make it smaller first")
+    assert.equal(L.saveRefusal({ error: "", ignored: [] }, L.MAX_CONFIG_CHARS), "")
+  })
+  test("an overrides file over the cap: no panel value, and ignoredOverrides says why", () => {
+    const r = L.parseOverrides(pad('{"leadSeconds": 90}', L.MAX_OVERRIDES_CHARS + 1))
+    assert.deepEqual({ ...r.values }, {})
+    assert.deepEqual([...r.ignored], ["file: over " + L.MAX_OVERRIDES_CHARS + " characters, ignored"])
+  })
+  test("a service file over the cap: read as a broken file", () => {
+    const text = pad('{"defaults": 2, "exclude": ["boss"]}', L.MAX_SERVICE_CHARS + 1)
+    assert.equal(L.parseServiceState(text.trim()).epoch, 2)
+    assert.deepEqual(JSON.parse(JSON.stringify(L.parseServiceState(text))), JSON.parse(JSON.stringify(L.parseServiceState("garbage"))))
+  })
+  for (const [name, [text, want]] of Object.entries(THEME_FILE_READS))
+    test("parseThemeText gives what ThemeFile.qml gave, " + name, () => {
+      const r = L.parseThemeText(text)
+      assert.deepEqual({ theme: r.theme !== null, emoji: r.emoji, status: r.status }, want)
+    })
+})
+
+// Every file parser reads a text of exactly its cap and refuses one character more (design, Decision 3).
+describe("every file parser refuses a text over its cap", () => {
+  const pad = (text, length) => text + " ".repeat(length - text.length)
+  const PARSERS = [
+    ["parseConfig", "MAX_CONFIG_CHARS", '{"leadSeconds": 90}', (t) => L.parseConfig(t, 2).config.leadSeconds === 90],
+    ["savedMode", "MAX_STATE_CHARS", '{"mode":"professional"}', (t) => L.savedMode(t) === "professional"],
+    ["parseThemeOverrides", "MAX_STATE_CHARS", '{"playful":"shiba"}', (t) => L.parseThemeOverrides(t).playful === "shiba"],
+    ["parseOverrides", "MAX_OVERRIDES_CHARS", '{"leadSeconds": 90}', (t) => L.parseOverrides(t).values.leadSeconds === 90],
+    ["parseServiceState", "MAX_SERVICE_CHARS", '{"defaults": 2}', (t) => L.parseServiceState(t).epoch === 2],
+    ["parseThemeText", "MAX_THEME_CHARS", '{"progress":true}', (t) => L.parseThemeText(t).status === "ok"]
+  ]
+  for (const [parser, cap, text, reads] of PARSERS)
+    test(parser + " reads " + cap + " characters, not one more", () => {
+      assert.equal(typeof L[cap], "number")
+      assert.equal(reads(pad(text, L[cap])), true, "at the cap")
+      assert.equal(reads(pad(text, L[cap] + 1)), false, "one over")
+    })
+})

@@ -326,3 +326,71 @@ describe("panel keys and file-only keys", () => {
     assert.deepEqual([...covered].sort(), [...panelKeys].sort())
   })
 })
+
+// The label each row shows today, pinned before panelModel gives `labelValue` (change
+// service-files-and-commands, 5.0): SettingsPanel.qml shows the label, then the separator and
+// `display` for the veil with a percent, the calendars, the join hosts and the pool.
+const SCENE_LABELS = {
+  basic: ["Only meetings with a link", "Calendars · All calendars", "Join hosts · Built-in list", "Mode", "Playful character",
+          "Card appears", "Turns tense", "Full tense intro", "Veil", "Back from another monitor at start"],
+  more: ["Only meetings with a link", "Calendars · All calendars", "Join hosts · Built-in list", "Mode", "Playful character",
+         "Card appears", "Turns tense", "Full tense intro", "Veil", "Back from another monitor at start"],
+  strategy: ["Only meetings with a link", "Calendars · All calendars", "Join hosts · Built-in list", "Mode", "Playful character",
+             "Next character", "Picked from · 2 / 3", "Card appears", "Turns tense", "Full tense intro", "Veil",
+             "Back from another monitor at start"],
+  changed: ["Only meetings with a link", "Calendars · 1 / 2", "Join hosts · Built-in list", "Mode", "Playful character",
+            "Card appears", "Turns tense", "Full tense intro", "Veil · 80 %", "Back from another monitor at start"]
+}
+const sceneRows = (scene) => {
+  const run = { ready: true, holdSeconds: 0, demoStartMs: now, demoSeconds: 20, demoPanel: null }
+  return L.panelModel(L.demoStatus(scene, run), now).sections.flatMap((s) => s.rows)
+}
+
+describe("the label each row shows", () => {
+  test("every demo scene is pinned", () => {
+    assert.deepEqual(Object.keys(L.DEMO_SCENES).sort(), Object.keys(SCENE_LABELS).sort())
+  })
+  for (const scene of Object.keys(SCENE_LABELS))
+    test("today's rule, " + scene, () => {
+      const today = (r) => r.label + ((r.control === "veil" && r.percent !== null) || ["calendars", "joinHosts", "pool"].includes(r.control)
+        ? L.PANEL_TEXT.separator + r.display : "")
+      assert.deepEqual([...sceneRows(scene).map(today)], SCENE_LABELS[scene])
+    })
+  for (const scene of Object.keys(SCENE_LABELS))
+    test("label and labelValue, " + scene, () => {
+      assert.deepEqual([...sceneRows(scene).map((r) => r.label + r.labelValue)], SCENE_LABELS[scene])
+    })
+})
+
+describe("the Calendars menu", () => {
+  test("no tick saves nothing; ticks give the set argument", () => {
+    assert.equal(L.calendarsCommand([]), "")
+    assert.equal(L.calendarsCommand(["work@example.com"]), 'calendars ["work@example.com"]')
+    assert.equal(L.calendarsCommand(["personal", "work@example.com"]), 'calendars ["personal","work@example.com"]')
+  })
+})
+
+describe("the pool the panel shows", () => {
+  test("follows the rotation's rule: a name every object has is no pool entry", () => {
+    const s = status({ themes: { professional: "classic", playful: "shuffle" },
+                       characters: [{ name: "__proto__", emoji: "" }, { name: "boss", emoji: "👔" }, { name: "shiba", emoji: "🐕" }] })
+    const pool = row(L.panelModel(s, now), "pool")
+    assert.ok(pool, "the pool row")
+    assert.ok(!JSON.stringify(pool).includes("__proto__"), JSON.stringify(pool))
+    assert.equal(pool.display, "2 / 2")
+  })
+})
+
+describe("names every object has, in a parsed status", () => {
+  test("never reach the panel as next, excluded, a mode's theme or an emoji", () => {
+    for (const bad of ["__proto__", "constructor", "toString"]) {
+      // With a strategy, so the Next character and pool rows show.
+      for (const s of [status({ next: bad, excluded: [bad], themes: { professional: "classic", playful: "shuffle" } }),
+                       status({ themes: { professional: bad, playful: bad } })]) {
+        const rows = L.panelModel(s, now).sections.flatMap((sec) => sec.rows)
+        for (const r of rows) assert.ok(!JSON.stringify(r).includes(bad), bad + " in row " + r.key)
+      }
+    }
+    assert.equal(L.choiceEmoji("constructor", {}), L.FALLBACK_EMOJI)
+  })
+})

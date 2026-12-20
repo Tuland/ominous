@@ -270,9 +270,9 @@ Item {
     root.place(root.originScreen, false)
   }
 
-  // A card set aside comes back when its meeting starts, if the config asks; never while it
-  // counts down to close (a closing notice keeps the old start).
-  onStartedChanged: if (root.started && root.opened && root.aside && root.returnWhenStarted && root.closesAtMs === 0) root.back()
+  // A card set aside comes back when its meeting starts (Logic.returnsFromAside).
+  onStartedChanged: if (Logic.returnsFromAside({ started: root.started, opened: root.opened, aside: root.aside,
+                                                 returnWhenStarted: root.returnWhenStarted, closesAtMs: root.closesAtMs })) root.back()
 
   /** Hides the card. Called by the shell. */
   function close(): void {

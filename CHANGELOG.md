@@ -20,6 +20,9 @@ All notable changes to Ominous are listed here. The format follows
 ### Fixed
 - `defaults` names the mode switch or the `theme` command, not `ominous.json`, for a mode or a
   playful or professional theme you set in both: the saved choice is the one the card uses.
+- After a mode, a theme or a setting is saved from the bar panel, with `mode`, `theme` or `set`,
+  the card's `M` and hand edits of `state.json`, `themes.json` and `overrides.json` are followed
+  again without a shell restart. See [where settings live](docs/configuration.md#where-settings-live).
 
 ## [0.4.0] - 2026-12-18
 

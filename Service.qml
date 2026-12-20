@@ -47,11 +47,9 @@ Item {
   // service.json (written only here): the epoch of defaults, the pinned and excluded characters
   // and the strategies' state. The text in memory is the truth; the file catches up.
   property string serviceText: ""
-  // Saves of service.json not yet done or failed; a failed read meanwhile is skipped.
-  property int serviceSaving: 0
-  // The last texts this service wrote or applied: a read that returns one of them (not the
-  // current one) is a late echo of an older state, never someone else's edit, and is skipped.
-  property var serviceSeen: []
+  // The texts of the saves of service.json not yet done or failed, oldest first: a read of one
+  // of them is skipped (Logic.isOwnEcho), and a failed read meanwhile is the save's swap.
+  property var servicePending: []
   readonly property var serviceState: Logic.parseServiceState(root.serviceText)
   // Until known, the old defaults: the safe side for an existing user.
   readonly property int epoch: root.serviceState.epoch === null ? 1 : root.serviceState.epoch
@@ -61,7 +59,8 @@ Item {
   property bool stateLoaded: false
   property bool themesLoaded: false
   property bool serviceLoaded: false
-  // Nothing alerts, and no command acts, before every file has been read with the right epoch.
+  // Nothing alerts before every file has been read with the right epoch, and no command that
+  // waits for it (Logic.COMMANDS: `ready`) acts: hold and demo act only on memory and do not wait.
   readonly property bool ready: root.epochKnown && root.configLoaded && root.stateLoaded && root.themesLoaded
                                 && root.serviceLoaded && root.overridesLoaded && userThemeFiles.status === FolderListModel.Ready
                                 && shippedThemeFiles.status === FolderListModel.Ready
@@ -82,27 +81,22 @@ Item {
   property var ignoredValues: []
   property string configError: ""
   property string stateText: ""
-  // The mode's saves still on their way, and their texts: a read that returns one of them (not
-  // the current text) is stale and skipped. Only one read runs at a time: a change notice during
-  // a read marks it stale, and the file is read again (stateGate: reads can finish out of order).
-  property int stateSaving: 0
+  // The mode's saves still on their way, as servicePending. The overlay writes the same file.
   property var statePending: []
   readonly property string mode: Logic.resolveMode(root.stateText, root.config)
 
   // overrides.json (written only here): the settings saved from the bar panel or `set`, each over
-  // ominous.json's. The echo guard of service.json, without its epoch handling.
-  // ponytail: two copies of that guard; extract a component when a third file needs one.
+  // ominous.json's. Its saves still on their way, as servicePending.
   property string overridesText: ""
-  property int overridesSaving: 0
-  property var overridesSeen: []
+  property var overridesPending: []
   property bool overridesLoaded: false
   readonly property var overrides: Logic.parseOverrides(root.overridesText)
   // What alerts use: ominous.json (`config`, the file layer) with the panel's values over it.
   readonly property var effectiveConfig: Logic.withOverrides(root.config, root.overrides.values)
   // The `theme` command's choice (themes.json, written only here) over ominous.json's.
   property string themesStateText: ""
-  // themes.json texts this run wrote: a late read of one is skipped, as for overrides.json.
-  property var themesSeen: []
+  // Its saves still on their way, as servicePending.
+  property var themesPending: []
   readonly property var themeNames: Logic.resolveThemes(root.themesStateText, root.config)
   readonly property string themeError: [professionalTheme.picked.error, playfulTheme.picked.error, root.rotationError]
                                          .filter(function(e) { return e !== "" }).join("; ")
@@ -192,9 +186,8 @@ Item {
     const text = Logic.overridesText(values)
     if (text === root.overridesText) return
     root.overridesText = text
-    root.overridesSaving++
-    root.overridesSeen = root.overridesSeen.concat([text]).slice(-8)
-    overridesFile.setText(text)
+    root.overridesPending = root.overridesPending.concat([text])
+    overridesWriter.setText(text)
   }
 
   /**
@@ -211,9 +204,8 @@ Item {
    */
   function saveStateText(text: string): void {
     root.stateText = text
-    root.stateSaving++
     root.statePending = root.statePending.concat([text])
-    stateFile.setText(text)
+    stateWriter.setText(text)
   }
 
   /**
@@ -223,8 +215,8 @@ Item {
    */
   function saveThemesText(text: string): void {
     root.themesStateText = text
-    root.themesSeen = root.themesSeen.concat([text]).slice(-8)
-    themesFile.setText(text)
+    root.themesPending = root.themesPending.concat([text])
+    themesWriter.setText(text)
   }
 
   /**
@@ -297,8 +289,7 @@ Item {
    * @returns What was saved, or why nothing was.
    */
   function cmdSave(): string {
-    if (root.refused("save")) return Logic.DEMO_REFUSAL
-    if (!root.ready) return "not ready yet, try again"
+    const no = root.guard("save"); if (no !== "") return no
     const now = root.readNow(root.configPath)
     if (!now.ok) return "nothing saved: ominous.json cannot be read"
     if (now.text !== root.configText) return "nothing saved: ominous.json changed since Ominous read it; try again"
@@ -343,9 +334,8 @@ Item {
     const text = Logic.serviceStateText(st)
     if (text === root.serviceText) return
     root.serviceText = text
-    root.serviceSaving++
-    root.serviceSeen = root.serviceSeen.concat([text]).slice(-8)
-    serviceFile.setText(text)
+    root.servicePending = root.servicePending.concat([text])
+    serviceWriter.setText(text)
   }
 
   /**
@@ -356,7 +346,6 @@ Item {
    */
   function applyServiceText(text: string): void {
     root.serviceText = text
-    root.serviceSeen = root.serviceSeen.concat([text]).slice(-8)
     root.serviceLoaded = true
     if (root.serviceState.epoch !== null) {
       root.epochKnown = true
@@ -433,11 +422,7 @@ Item {
    * The playful character on a card summoned now: playfulName, or the fallback the slot sends
    * instead, or "" when even that is missing (pickTheme then sends plain defaults).
    */
-  function shownName(): string {
-    const error = playfulTheme.picked.error
-    if (error === "") return root.playfulName()
-    return error.indexOf("default theme unavailable") >= 0 ? "" : Logic.FALLBACK_THEMES.playful
-  }
+  function shownName(): string { return Logic.shownCharacter(playfulTheme.picked.source, root.playfulName()) }
 
   /**
    * Adds what every alert carries besides the meeting: timing, dimming and the look. Both
@@ -556,6 +541,9 @@ Item {
    * One read of a watched file at a time: a change notice during a read marks it stale, and the
    * file is read again once it ends. Reads can finish out of order: a read that started before a
    * write never has the last word (the save, the overlay's mode, the theme choice).
+   * Its view only reads: a view that writes with its own setText gets a change notice whose
+   * reload never ends (measured), and the gate would stay `reading`. Writes go through a
+   * separate writer FileView.
    *
    * In: `view`, the FileView it reads; it starts reading as its path is set.
    */
@@ -664,7 +652,7 @@ Item {
       root.dirsReady = true
     }
     // Set on failure too: the files then report themselves missing, and the service still runs.
-    // Every onExited, onLoaded, onLoadFailed and onSaveFailed starts with `if (!root) return`: the
+    // Every onExited, onLoaded, onLoadFailed, onSaved and onSaveFailed starts with `if (!root) return`: the
     // shell rebuilds plugins on a reload, and an instance destroyed mid-read still gets its callback.
     onExited: function(exitCode) {
       if (!root) return
@@ -674,78 +662,94 @@ Item {
     }
   }
 
+  // Each state file below: a watched view that only reads, through its gate, and a writer that
+  // only writes (ReadGate). A read is skipped only as a late echo of a save still on its way
+  // (Logic.isOwnEcho); a failed read meanwhile is the save's swap, not a deleted file.
+
   ReadGate { id: stateGate; view: stateFile }
 
+  // Another writer (the overlay) is applied at once.
   FileView {
     id: stateFile
     path: root.dirsReady ? root.stateDir + "/state.json" : ""
     watchChanges: true
-    atomicWrites: true
-    blockWrites: root.clearing
     printErrors: false
     onFileChanged: stateGate.read()
-    // Another writer (the overlay) is applied at once; only a stale text of ours is skipped.
     onLoaded: {
       if (!root) return
       if (!stateGate.done()) return
       const t = text()
       root.stateLoaded = true
-      if (t !== root.stateText && root.statePending.indexOf(t) >= 0) return
+      if (Logic.isOwnEcho(t, root.stateText, root.statePending)) return
       root.stateText = t
     }
-    // A failed read while a save is on its way is the save's swap, not a deleted file.
     onLoadFailed: {
       if (!root) return
       if (!stateGate.done()) return
       root.stateLoaded = true
-      if (root.stateSaving > 0) return
+      if (root.statePending.length > 0) return
       root.stateText = ""
     }
+  }
+
+  FileView {
+    id: stateWriter
+    path: stateFile.path
+    atomicWrites: true
+    blockWrites: root.clearing
+    printErrors: false
     onSaved: {
       if (!root) return
-      root.stateSaving = Math.max(0, root.stateSaving - 1)
       root.statePending = root.statePending.slice(1)
     }
     onSaveFailed: {
       if (!root) return
-      root.stateSaving = Math.max(0, root.stateSaving - 1)
       root.statePending = root.statePending.slice(1)
       root.log("could not save the mode")
       if (root.clearing) root.clearFailures = root.clearFailures.concat(["state.json"])
     }
   }
 
+  ReadGate { id: overridesGate; view: overridesFile }
+
+  // A missing file is the normal case: no panel values.
   FileView {
     id: overridesFile
     path: root.dirsReady ? root.stateDir + "/overrides.json" : ""
     watchChanges: true
+    printErrors: false
+    onFileChanged: overridesGate.read()
+    onLoaded: {
+      if (!root) return
+      if (!overridesGate.done()) return
+      const t = text()
+      root.overridesLoaded = true
+      if (Logic.isOwnEcho(t, root.overridesText, root.overridesPending)) return
+      root.overridesText = t
+    }
+    onLoadFailed: {
+      if (!root) return
+      if (!overridesGate.done()) return
+      root.overridesLoaded = true
+      if (root.overridesPending.length > 0) return
+      root.overridesText = ""
+    }
+  }
+
+  FileView {
+    id: overridesWriter
+    path: overridesFile.path
     atomicWrites: true
     blockWrites: root.clearing
     printErrors: false
-    onFileChanged: reload()
-    // A read of an older state of ours is skipped, as for service.json.
-    onLoaded: {
-      if (!root) return
-      const t = text()
-      root.overridesLoaded = true
-      if (t !== root.overridesText && (root.overridesSaving > 0 || root.overridesSeen.indexOf(t) >= 0)) return
-      root.overridesText = t
-    }
-    // A missing file is the normal case: no panel values. A failed read during a save is its swap.
-    onLoadFailed: {
-      if (!root) return
-      root.overridesLoaded = true
-      if (root.overridesSaving > 0) return
-      root.overridesText = ""
-    }
     onSaved: {
       if (!root) return
-      root.overridesSaving = Math.max(0, root.overridesSaving - 1)
+      root.overridesPending = root.overridesPending.slice(1)
     }
     // The value stays in memory for this run; only the file is behind.
     onSaveFailed: {
       if (!root) return
-      root.overridesSaving = Math.max(0, root.overridesSaving - 1)
+      root.overridesPending = root.overridesPending.slice(1)
       root.log("could not save " + root.stateDir + "/overrides.json")
       if (root.clearing) root.clearFailures = root.clearFailures.concat(["overrides.json"])
     }
@@ -757,62 +761,82 @@ Item {
     id: themesFile
     path: root.dirsReady ? root.stateDir + "/themes.json" : ""
     watchChanges: true
-    atomicWrites: true
-    blockWrites: root.clearing
     printErrors: false
     onFileChanged: themesGate.read()
-    // A read of an older text of ours is skipped, as for overrides.json.
     onLoaded: {
       if (!root) return
       if (!themesGate.done()) return
       const t = text()
       root.themesLoaded = true
-      if (t !== root.themesStateText && root.themesSeen.indexOf(t) >= 0) return
+      if (Logic.isOwnEcho(t, root.themesStateText, root.themesPending)) return
       root.themesStateText = t
     }
     onLoadFailed: {
       if (!root) return
       if (!themesGate.done()) return
-      root.themesStateText = ""
       root.themesLoaded = true
+      if (root.themesPending.length > 0) return
+      root.themesStateText = ""
+    }
+  }
+
+  FileView {
+    id: themesWriter
+    path: themesFile.path
+    atomicWrites: true
+    blockWrites: root.clearing
+    printErrors: false
+    onSaved: {
+      if (!root) return
+      root.themesPending = root.themesPending.slice(1)
     }
     onSaveFailed: {
       if (!root) return
+      root.themesPending = root.themesPending.slice(1)
       root.log("could not save the theme choice")
       if (root.clearing) root.clearFailures = root.clearFailures.concat(["themes.json"])
     }
   }
 
+  ReadGate { id: serviceGate; view: serviceFile }
+
   FileView {
     id: serviceFile
     path: root.dirsReady ? root.stateDir + "/service.json" : ""
     watchChanges: true
-    atomicWrites: true
     printErrors: false
-    onFileChanged: reload()
-    // A read of an older state of ours is skipped: the newest is already in memory. While a save
-    // is on its way any other text is skipped too; the save's change notice reads the file again.
+    onFileChanged: serviceGate.read()
     onLoaded: {
       if (!root) return
+      if (!serviceGate.done()) return
       const t = text()
-      if (t !== root.serviceText && (root.serviceSaving > 0 || root.serviceSeen.indexOf(t) >= 0)) return
+      root.serviceLoaded = true
+      if (Logic.isOwnEcho(t, root.serviceText, root.servicePending)) return
       root.applyServiceText(t)
     }
-    // A failed read while a save is on its way is the save's swap, not a deleted file.
     onLoadFailed: {
       if (!root) return
-      if (root.serviceSaving > 0) return
+      if (!serviceGate.done()) return
+      if (root.servicePending.length > 0) return
       root.applyServiceText("")
     }
+  }
+
+  // Not blocked while clearing: clearSaved never writes service.json.
+  FileView {
+    id: serviceWriter
+    path: serviceFile.path
+    atomicWrites: true
+    printErrors: false
     onSaved: {
       if (!root) return
-      root.serviceSaving = Math.max(0, root.serviceSaving - 1)
+      root.servicePending = root.servicePending.slice(1)
       root.epochKnown = true
     }
     // A new install whose first save fails keeps the old defaults for this run (epoch 1).
     onSaveFailed: {
       if (!root) return
-      root.serviceSaving = Math.max(0, root.serviceSaving - 1)
+      root.servicePending = root.servicePending.slice(1)
       root.log("could not save " + root.stateDir + "/service.json")
       if (!root.epochKnown) {
         root.serviceText = ""
@@ -865,8 +889,7 @@ Item {
    * @returns A list of { name, emoji, source }; strategy names are not characters.
    */
   function characterList(files: int, professional: string, emoji: var): var {
-    return root.themeCatalog().filter(function(t) { return t.name !== professional && !Logic.isStrategy(t.name) })
-                              .map(function(t) { return { name: t.name, emoji: emoji[t.name] || "", source: t.source } })
+    return Logic.characterChoices(root.themeCatalog(), professional, emoji)
   }
 
   /**
@@ -987,12 +1010,8 @@ Item {
 
   /** `test`: a synthetic meeting 60 s out, no calendar needed; shows the next character without using it up. */
   function cmdTest(): string {
-    if (root.refused("test")) return Logic.DEMO_REFUSAL
-    if (!root.cardReady()) return "not ready yet, try again"
-    var now = Date.now()
-    const ok = root.summon(root.withLook({ title: "Ominous test meeting", startMs: now + 60000, endMs: now + 30 * 60000,
-                                           location: "Nowhere in particular", calendar: "test",
-                                           url: "https://meet.google.com/" }, null, null))
+    const no = root.guard("test"); if (no !== "") return no
+    const ok = root.summon(root.withLook(Logic.testPayload(Date.now()), null, null))
     if (ok) {
       root.shown = null
       root.cardCharacter = root.shownName()
@@ -1006,8 +1025,7 @@ Item {
    * @param spec "<phase> [mode] [title...]".
    */
   function cmdPreview(spec: string): string {
-    if (root.refused("preview")) return Logic.DEMO_REFUSAL
-    if (!root.cardReady()) return "not ready yet, try again"
+    const no = root.guard("preview"); if (no !== "") return no
     var r = Logic.previewPayload(spec, Date.now())
     if (r.error) return r.error
     var p = root.withLook(r.payload, null, null)
@@ -1022,13 +1040,13 @@ Item {
 
   /** `themes`: every theme on disk, where it comes from, which mode uses it, and the pool. */
   function cmdThemes(): string {
-    if (!root.ready) return "not ready yet, try again"
+    const no = root.guard("themes"); if (no !== "") return no
     return Logic.formatThemeList(root.themeCatalog(), root.themeNames, { exclude: root.serviceState.exclude, next: root.nextName })
   }
 
   /** `next`: the playful character the next real card will show (with a strategy). */
   function cmdNext(): string {
-    if (!root.ready) return "not ready yet, try again"
+    const no = root.guard("next"); if (no !== "") return no
     root.refreshNext()
     return Logic.formatNext(Logic.nextCommand("next", "", root.rotationContext()), root.themeNames.playful)
   }
@@ -1039,8 +1057,7 @@ Item {
    * @param spec A theme name.
    */
   function cmdPin(spec: string): string {
-    if (root.refused("pin")) return Logic.DEMO_REFUSAL
-    if (!root.ready) return "not ready yet, try again"
+    const no = root.guard("pin"); if (no !== "") return no
     root.refreshNext()
     const d = Logic.nextCommand("pin", spec, root.rotationContext())
     if (d.state) {
@@ -1057,8 +1074,7 @@ Item {
    * @param spec A theme name, or "" for `excluded`.
    */
   function cmdExclude(verb: string, spec: string): string {
-    if (root.refused(verb)) return Logic.DEMO_REFUSAL
-    if (!root.ready) return "not ready yet, try again"
+    const no = root.guard(verb); if (no !== "") return no
     const d = Logic.excludeCommand(verb, spec, root.rotationContext())
     if (d.state) root.saveService(d.state)
     return Logic.formatExclude(d)
@@ -1071,8 +1087,7 @@ Item {
    * @param spec For "adopt": "latest" or an epoch number.
    */
   function cmdDefaults(verb: string, spec: string): string {
-    if (root.refused(verb)) return Logic.DEMO_REFUSAL
-    if (!root.ready) return "not ready yet, try again"
+    const no = root.guard(verb); if (no !== "") return no
     const d = Logic.defaultsCommand(verb, spec, root.defaultsContext())
     if (d.state) root.saveService(d.state)
     return Logic.formatDefaults(d)
@@ -1087,8 +1102,7 @@ Item {
     // Before the folders are ready the state file has no path, so a write would be lost, and
     // the theme folders may not be listed yet, so a theme would be "not found". A folder that
     // does not exist ends Ready too, so this never waits forever.
-    if (root.refused("theme")) return Logic.DEMO_REFUSAL
-    if (!root.ready) return "not ready yet, try again"
+    const no = root.guard("theme"); if (no !== "") return no
     var names = root.themeCatalog().map(function(t) { return t.name })
     var r = Logic.themeCommand(spec, Logic.parseThemeOverrides(root.themesStateText), names, root.mode)
     if (r.error) return r.error
@@ -1102,8 +1116,7 @@ Item {
    * @param spec "<key> <value>".
    */
   function cmdSet(spec: string): string {
-    if (root.refused("set")) return Logic.DEMO_REFUSAL
-    if (!root.ready) return "not ready yet, try again"
+    const no = root.guard("set"); if (no !== "") return no
     const r = Logic.setCommand(spec, root.overrides.values, root.config)
     if (r.values) root.saveOverrides(r.values)
     return r.message
@@ -1116,8 +1129,7 @@ Item {
    * @param spec The key, or "all".
    */
   function cmdReset(spec: string): string {
-    if (root.refused("reset")) return Logic.DEMO_REFUSAL
-    if (!root.ready) return "not ready yet, try again"
+    const no = root.guard("reset"); if (no !== "") return no
     const r = Logic.resetCommand(spec, root.overrides.values)
     if (r.all) {
       const failed = root.clearSaved()
@@ -1133,8 +1145,7 @@ Item {
    * @param spec "professional" or "playful".
    */
   function cmdMode(spec: string): string {
-    if (root.refused("mode")) return Logic.DEMO_REFUSAL
-    if (!root.ready) return "not ready yet, try again"
+    const no = root.guard("mode"); if (no !== "") return no
     const r = Logic.modeCommand(spec)
     if (r.error) return r.error
     if (r.mode !== root.mode || Logic.savedMode(root.stateText) !== r.mode) root.saveMode(r.mode)
@@ -1147,6 +1158,7 @@ Item {
    * @param spec The seconds.
    */
   function cmdHold(spec: string): string {
+    const no = root.guard("hold"); if (no !== "") return no
     const r = Logic.holdCommand(spec, Date.now())
     if (r.error) return r.error
     root.holdUntilMs = r.untilMs
@@ -1162,6 +1174,7 @@ Item {
    * @returns What happens, or why the argument is refused.
    */
   function cmdDemo(spec: string): string {
+    const no = root.guard("demo"); if (no !== "") return no
     const r = Logic.demoCommand(spec)
     if (r.error) return r.error
     if (r.scene === "") {
@@ -1184,13 +1197,15 @@ Item {
   }
 
   /**
-   * Whether a command is refused now: a demo runs and the command changes something
-   * (Logic.demoRefuses).
+   * Why a command is refused now (Logic.commandRefusal): a demo runs and the command changes
+   * something, or it waits for the service, or the card, and they are not ready.
    *
    * @param verb The command.
-   * @returns Whether to refuse it.
+   * @returns The reply that refuses it, or "".
    */
-  function refused(verb: string): bool { return root.demoScene !== "" && Logic.demoRefuses(verb) }
+  function guard(verb: string): string {
+    return Logic.commandRefusal(verb, { demo: root.demoScene !== "", ready: root.ready, cardReady: root.cardReady() })
+  }
 
   /**
    * Notes where the bar widget holding the demo shows its panel card, for `status`; ignored
@@ -1207,7 +1222,7 @@ Item {
 
   /** `config`: ominous.json's values with the defaults filled in; panel values named at the top. */
   function cmdConfig(): string {
-    if (!root.ready) return "not ready yet, try again"
+    const no = root.guard("config"); if (no !== "") return no
     return Logic.formatConfig(root.config, root.unknownKeys, root.ignoredValues, root.overrides.values)
   }
 
@@ -1217,7 +1232,7 @@ Item {
    * @returns What happens.
    */
   function cmdCalendars(): string {
-    if (root.refused("calendars")) return Logic.DEMO_REFUSAL
+    const no = root.guard("calendars"); if (no !== "") return no
     if (!calendarsProc.running) calendarsProc.running = true
     return "reading the calendars"
   }
@@ -1273,11 +1288,13 @@ Item {
   /**
    * The commands the bar panel sends, by name: the same functions as the IPC handlers.
    *
-   * @param verb One of set, reset, save, mode, theme, pin, exclude, include, test.
+   * @param verb A command Logic.COMMANDS marks `panel`; any other is refused.
    * @param spec Its argument.
    * @returns The command's reply.
    */
   function command(verb: string, spec: string): string {
+    const c = Logic.commandOf(verb)
+    if (!c || !c.panel) return "unknown command " + Logic.quoted(verb)
     switch (verb) {
     case "set": return root.cmdSet(spec)
     case "reset": return root.cmdReset(spec)

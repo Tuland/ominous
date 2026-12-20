@@ -8,19 +8,20 @@
 //
 //   Constants
 //   Values and links ......... isPlainObject, numberOrNaN, quoted, cleanText, isThemeName, safeUrl, hostOf, linkHost, displayHost, shortHost, checkHostList, resolveJoinHosts, joinChoices, joinDifferences, hostList, hostIn, joinTarget, unknownLinkTip
-//   Config and saved state ... knownEpoch, defaultsFor, isStrategy, isModeTheme, checkSeconds, checkVeil, checkBoolean, checkMode, checkCalendars, checkHosts, checkServiceNames, checkThemes, keysSet, checkConfig, normalizeConfig, stripJsonc, parseConfig, inlineJson, formatConfig, configSchema, resolveMode, savedMode, parseThemeOverrides, resolveThemes
+//   Config and saved state ... knownEpoch, defaultsFor, isStrategy, isModeTheme, checkSeconds, checkVeil, checkBoolean, checkMode, checkCalendars, checkHosts, checkServiceNames, checkThemes, keysSet, checkConfig, normalizeConfig, stripJsonc, parseConfig (MAX_CONFIG_CHARS), inlineJson, formatConfig, configSchema, resolveMode, savedMode (MAX_STATE_CHARS), parseThemeOverrides, resolveThemes, isOwnEcho
 //   Panel settings ........... checkOverride, parseOverrides, fileValues, withOverrides, overridesText, overrideLabel, setCommand, resetCommand, modeCommand, configSources
 //   Saving to the file ....... inUseConfig, saveRefusal, saveDocument, savedConfigText, settingsDiff
-//   Agenda ................... calendarKey, parseCalendars, isDateMs, hasDateStart, inChosenCalendars, alertRefusal (ALERT_RULES), isAlertable, isConfirmed, eventKey, nextDue, inAlertWindow, isDueNow, claimDue, newRefusals, pruneFired, statusSnapshot, utf8Over, readAgenda
+//   Agenda ................... omacalCommand, calendarKey, parseCalendars (CALENDARS_COMMAND, CALENDARS_TIMEOUT_SECONDS), isDateMs, hasDateStart, inChosenCalendars, alertRefusal (ALERT_RULES), isAlertable, isConfirmed, eventKey, nextDue, inAlertWindow, isDueNow, claimDue, newRefusals, pruneFired, statusSnapshot, utf8Over, readAgenda
 //   The open card ............ validEventId, shownFor, changedFields, closingKind, closingFollow, calendarFollow, followShown, closingUntil, holdsAlerts, holdCommand, holdLeft
 //   Timing on the card ....... phase, tenseIntroMs, tenseThresholdMs, tenseWindowMs, tenseStartFrame, latchedTenseThresholdMs, isNewCard, progress, countdown, countdownSample, unusedDescent, isOver, shouldClose, clockLabel, noticeText
-//   Card input ............... isGuarded, initialSelection, nextSelection, activation, isRealScreen, pickScreen, nextScreen
-//   Themes ................... isEmojiBase, themeEmoji, normalizeSprite, normalizeTheme, pickTheme, frameAt, nextFrame, joltOnEnter, joltOnStep, sameArt, spriteTop
+//   Card input ............... isGuarded, initialSelection, nextSelection, activation, isRealScreen, pickScreen, nextScreen, returnsFromAside
+//   Themes ................... isEmojiBase, themeEmoji, parseThemeText, normalizeSprite, normalizeTheme, pickTheme, shownCharacter, frameAt, nextFrame, joltOnEnter, joltOnStep, sameArt, spriteTop
 //   Theme commands ........... themeCatalog, formatThemeList, themeCommand
-//   Characters ............... isCharacterName, cleanNames, parseServiceState, serviceStateText, withState, initialEpoch, rotationPool, randomIndex, dealRound, reconcileBag, fnv1a, localDay, dailyOrder, dailyPick, dailyAfterCard, nextCharacter, consumeCharacter, pickTime, nextCommand, formatNext, excludeCommand, formatExclude, defaultsDiff, defaultsCommand, formatDefaults
-//   Bar panel ................ choiceEmoji, poolCommands, panelModel (PANEL_ROWS, PANEL_ALWAYS, PANEL_TEXT)
+//   Characters ............... isCharacterName, cleanNames, parseServiceState, serviceStateText, withState, initialEpoch, rotationPool, characterChoices, randomIndex, dealRound, reconcileBag, fnv1a, localDay, dailyOrder, dailyPick, dailyAfterCard, nextCharacter, consumeCharacter, pickTime, poolRefusal, nextCommand, formatNext, excludeCommand, formatExclude, defaultsDiff, defaultsCommand, formatDefaults
+//   Bar panel ................ choiceEmoji, poolCommands, calendarsCommand, panelModel (PANEL_ROWS, PANEL_ALWAYS, PANEL_TEXT)
+//   Commands ................. commandOf, commandRefusal (COMMANDS)
 //   Panel demo ............... demoCommand, demoStatus, demoRefuses, demoPanelRect (DEMO_SCENES)
-//   Payloads ................. eventPayload, look, cardTiming, followLook, normalizeNotice, normalizeStill, stillFrame, normalizePayload, previewPayload
+//   Payloads ................. eventPayload, look, cardTiming, followLook, normalizeNotice, normalizeStill, stillFrame, normalizePayload, testPayload, previewPayload
 
 // ---------------------------------------------------------------- Constants
 
@@ -194,9 +195,23 @@ var AGENDA_KILL_AFTER_SECONDS = 5
 // `timeout`'s SIGKILL 5 s later (which ends `timeout` too); children get the default TERM action,
 // as a trap with a command is not inherited. `head` bounds the bytes that reach the shell, and
 // OmaCal gets SIGPIPE. See docs/contributing/security.md.
-var AGENDA_COMMAND = ["timeout", "-k", String(AGENDA_KILL_AFTER_SECONDS), String(AGENDA_TIMEOUT_SECONDS),
-                      "bash", "-c", "set -e -o pipefail; ulimit -d " + AGENDA_DATA_LIMIT_KIB +
-                      "; trap 'wait; exit 143' TERM; omacal agenda --days 2 --json | head -c " + (AGENDA_MAX_BYTES + 1)]
+var AGENDA_COMMAND = omacalCommand("agenda --days 2 --json", AGENDA_TIMEOUT_SECONDS, AGENDA_MAX_BYTES)
+
+/**
+ * The argument list that runs one OmaCal command within the agenda's bounds (AGENDA_COMMAND's
+ * comment): `timeout` outermost with the 5 s kill, the memory limit, the TERM trap, and at most
+ * `maxBytes` and one byte of output.
+ *
+ * @param {string} args OmaCal's arguments: fixed words, never outside data.
+ * @param {number} timeoutSeconds The deadline.
+ * @param {number} maxBytes The most bytes read; one more marks the output as cut.
+ * @returns {string[]}
+ */
+function omacalCommand(args, timeoutSeconds, maxBytes) {
+  return ["timeout", "-k", String(AGENDA_KILL_AFTER_SECONDS), String(timeoutSeconds),
+          "bash", "-c", "set -e -o pipefail; ulimit -d " + AGENDA_DATA_LIMIT_KIB +
+          "; trap 'wait; exit 143' TERM; omacal " + args + " | head -c " + (maxBytes + 1)]
+}
 // How long a card that follows a removed, declined, quiet or moved meeting stays before closing.
 var CLOSING_SECONDS = 15
 // The longest any wait for new alerts lasts: a hold (the `hold` command) or a closing card's
@@ -984,8 +999,21 @@ function stripJsonc(text) {
 }
 
 /**
+ * The longest ominous.json read or saved, in characters: it is parsed on the shell's thread.
+ * Over it the file reads as one that cannot be read, and the save refuses it.
+ */
+var MAX_CONFIG_CHARS = 1048576
+
+/**
+ * The longest state.json or themes.json read, in characters: two tiny files only Ominous
+ * writes (one key, or two theme names). Over it the file reads as one that cannot be read.
+ */
+var MAX_STATE_CHARS = 65536
+
+/**
  * Reads ominous.json's text, which may hold comments and trailing commas. A missing file
- * (empty text) is fine; broken JSON gives defaults and an error. Top-level keys that Ominous
+ * (empty text) is fine; broken JSON, or a text over MAX_CONFIG_CHARS (not parsed), gives
+ * defaults and an error. Top-level keys that Ominous
  * does not use are listed so the user can see a misspelling; `$schema` is for editors and is
  * not reported.
  *
@@ -1000,9 +1028,12 @@ function parseConfig(text, epoch) {
   /** @type {*} */
   var raw = undefined
   var error = ""
-  // A file of nothing but comments and white space is an empty file.
-  var stripped = stripJsonc(text || "{}")
-  try { raw = JSON.parse(stripped.trim() === "" ? "{}" : stripped) } catch (e) { error = "config parse failed, using defaults" }
+  if ((text || "").length > MAX_CONFIG_CHARS) error = "config is over 1 MiB, using defaults"
+  else {
+    // A file of nothing but comments and white space is an empty file.
+    var stripped = stripJsonc(text || "{}")
+    try { raw = JSON.parse(stripped.trim() === "" ? "{}" : stripped) } catch (e) { error = "config parse failed, using defaults" }
+  }
   /** @type {string[]} */
   var unknownKeys = []
   if (isPlainObject(raw))
@@ -1121,7 +1152,7 @@ function resolveMode(stateRaw, cfg) {
 }
 
 /**
- * The mode saved by the card's switch, if any.
+ * The mode saved by the card's switch, if any. A text over MAX_STATE_CHARS is not parsed.
  *
  * @param {*} stateRaw The state file's text, or an already parsed object; untrusted.
  * @returns {string} "professional", "playful", or "" when none is saved.
@@ -1129,13 +1160,14 @@ function resolveMode(stateRaw, cfg) {
 function savedMode(stateRaw) {
   var st = stateRaw
   if (typeof st === "string") {
-    try { st = JSON.parse(st) } catch (e) { st = null }
+    try { st = st.length <= MAX_STATE_CHARS ? JSON.parse(st) : null } catch (e) { st = null }
   }
   return st && typeof st === "object" && MODES.indexOf(st.mode) >= 0 ? st.mode : ""
 }
 
 /**
- * The theme per mode saved by the `theme` command. Anything unreadable counts as no choice.
+ * The theme per mode saved by the `theme` command. Anything unreadable, or a text over
+ * MAX_STATE_CHARS (not parsed), counts as no choice.
  *
  * @param {*} saved The themes.json text, or an already parsed object; untrusted.
  * @returns {ThemeChoice} Only the modes with a valid saved name.
@@ -1143,7 +1175,7 @@ function savedMode(stateRaw) {
 function parseThemeOverrides(saved) {
   var raw = saved
   if (typeof raw === "string") {
-    try { raw = JSON.parse(raw) } catch (e) { raw = null }
+    try { raw = raw.length <= MAX_STATE_CHARS ? JSON.parse(raw) : null } catch (e) { raw = null }
   }
   /** @type {ThemeChoice} */
   var out = {}
@@ -1162,6 +1194,22 @@ function parseThemeOverrides(saved) {
 function resolveThemes(saved, cfg) {
   var o = parseThemeOverrides(saved)
   return { professional: o.professional || cfg.themes.professional, playful: o.playful || cfg.themes.playful }
+}
+
+/**
+ * Whether a read of a watched state file is a late echo of the service's own save, to skip:
+ * its text differs from the one in memory and is one of the saves still on their way. Anything
+ * else is applied, a change back to an earlier text included once no save of it is on its way
+ * (a hand edit of that very text meanwhile is skipped: a known limit, design of
+ * service-files-and-commands, Risks).
+ *
+ * @param {string} text The text read.
+ * @param {string} current The text in memory.
+ * @param {string[]} pending The texts of the saves not yet done or failed, oldest first.
+ * @returns {boolean} Whether to skip the read.
+ */
+function isOwnEcho(text, current, pending) {
+  return text !== current && pending.indexOf(text) >= 0
 }
 
 // ---------------------------------------------------------------- Panel settings
@@ -1444,7 +1492,7 @@ function inUseConfig(cfg, values, stateRaw, themesRaw) {
  * @returns {string}
  */
 function saveRefusal(parsed, length) {
-  if ((length || 0) > MAX_THEME_CHARS) return "nothing saved: ominous.json is over 1 MiB; make it smaller first"
+  if ((length || 0) > MAX_CONFIG_CHARS) return "nothing saved: ominous.json is over 1 MiB; make it smaller first"
   if (parsed.error !== "") return "nothing saved: ominous.json is not valid JSON; fix it first"
   if (parsed.ignored.length > 0) {
     /** @type {string[]} */
@@ -1797,20 +1845,20 @@ var CALENDARS_MAX_BYTES = 65536
 /** The most calendars the panel offers. */
 var MAX_CALENDARS = 64
 
+/** How long the calendar list's read may take, in seconds, before it is stopped. */
+var CALENDARS_TIMEOUT_SECONDS = 10
+
 /**
- * OmaCal's calendar list for the bar panel: a fixed argument list, stopped after 10 s (killed 5 s
- * later), and at most CALENDARS_MAX_BYTES and one byte of output reach the shell. The memory limit,
- * the 5 s kill delay and the TERM trap are AGENDA_COMMAND's: the trap keeps `bash` waiting, so GNU
- * `timeout`'s kill also reaches an OmaCal that ignores SIGTERM.
+ * OmaCal's calendar list for the bar panel, within the agenda's bounds (omacalCommand): stopped
+ * after CALENDARS_TIMEOUT_SECONDS, and at most CALENDARS_MAX_BYTES and one byte of output reach
+ * the shell.
  */
-var CALENDARS_COMMAND = ["timeout", "-k", "5", "10", "bash", "-c",
-                         "set -e -o pipefail; ulimit -d " + AGENDA_DATA_LIMIT_KIB +
-                         "; trap 'wait; exit 143' TERM; omacal calendars --json | head -c " + (CALENDARS_MAX_BYTES + 1)]
+var CALENDARS_COMMAND = omacalCommand("calendars --json", CALENDARS_TIMEOUT_SECONDS, CALENDARS_MAX_BYTES)
 
 /**
  * The calendars the panel offers, from `omacal calendars --json`: untrusted, so each name is one
  * cleaned line (cleanText), names are compared case-insensitively as checkConfig keeps them, and
- * the list is capped. Anything unreadable gives an empty list.
+ * the list is capped. Anything unreadable, or over CALENDARS_MAX_BYTES in UTF-8, gives an empty list.
  *
  * @param {string} text What the command printed.
  * @returns {{name: string, value: string}[]} name as shown, value as `calendars` holds it
@@ -1818,7 +1866,8 @@ var CALENDARS_COMMAND = ["timeout", "-k", "5", "10", "bash", "-c",
  */
 function parseCalendars(text) {
   var s = String(text || "")
-  if (s.length > CALENDARS_MAX_BYTES) return []
+  // Bytes, as the command's `head` counts them and as readAgenda checks its own.
+  if (utf8Over(s, CALENDARS_MAX_BYTES)) return []
   /** @type {*} */
   var raw
   try { raw = JSON.parse(s) } catch (e) { return [] }
@@ -2395,6 +2444,18 @@ function nextScreen(screens, currentName) {
   return real[0]
 }
 
+/**
+ * Whether a card set aside comes back now: its meeting has started, the card is open and set
+ * aside, the config asks for it (`returnWhenStarted`), and it is not counting down to close (a
+ * closing notice keeps the old start).
+ *
+ * @param {{started: boolean, opened: boolean, aside: boolean, returnWhenStarted: boolean, closesAtMs: number}} card The card's state.
+ * @returns {boolean}
+ */
+function returnsFromAside(card) {
+  return card.started && card.opened && card.aside && card.returnWhenStarted && card.closesAtMs === 0
+}
+
 // ---------------------------------------------------------------- Themes
 
 /**
@@ -2508,6 +2569,23 @@ function themeEmoji(raw) {
 }
 
 /**
+ * Reads a theme file's text: a text over MAX_THEME_CHARS is not parsed on the shell's thread.
+ *
+ * @param {string} text The file's content; untrusted.
+ * @returns {{theme: ?Theme, emoji: string, status: string}} The normalized theme or null, its
+ *     emoji (themeEmoji) or "", and "ok" or "invalid".
+ */
+function parseThemeText(text) {
+  /** @type {*} */
+  var raw = null
+  if (text.length <= MAX_THEME_CHARS) {
+    try { raw = JSON.parse(text) } catch (e) { raw = null }
+  }
+  var theme = raw === null ? null : normalizeTheme(raw)
+  return { theme: theme, emoji: themeEmoji(raw), status: theme ? "ok" : "invalid" }
+}
+
+/**
  * Cleans a parsed theme file. A bad sprite is dropped on its own; colors, captions and the
  * rest still apply. Missing colors stay "" for the overlay to fill in with its per-phase
  * defaults.
@@ -2552,23 +2630,37 @@ function normalizeTheme(raw) {
  * @param {ThemeFileState} user The user's file.
  * @param {ThemeFileState} shipped The plugin's file of that name.
  * @param {ThemeFileState} fallback The plugin's default for the mode.
- * @returns {{theme: ?Theme, error: string, pending: boolean}} pending while a file that
- *     decides is still loading.
+ * @returns {{theme: ?Theme, error: string, pending: boolean, source: string}} pending while a
+ *     file that decides is still loading; source says which theme it is: "asked" (the name asked
+ *     for, also while pending), "fallback" (the mode's default) or "none" (plain defaults).
  */
 function pickTheme(name, user, shipped, fallback) {
   var error = ""
-  if (user.status === "ok") return { theme: user.theme, error: "", pending: false }
-  if (user.status === "loading") return { theme: null, error: "", pending: true }
+  var pending = { theme: null, error: "", pending: true, source: "asked" }
+  if (user.status === "ok") return { theme: user.theme, error: "", pending: false, source: "asked" }
+  if (user.status === "loading") return pending
   if (user.status === "invalid") {
     error = 'theme "' + name + '" is not valid JSON or cannot be read'
   } else {
-    if (shipped.status === "ok") return { theme: shipped.theme, error: "", pending: false }
-    if (shipped.status === "loading") return { theme: null, error: "", pending: true }
+    if (shipped.status === "ok") return { theme: shipped.theme, error: "", pending: false, source: "asked" }
+    if (shipped.status === "loading") return pending
     error = 'theme "' + name + '" not found'
   }
-  if (fallback.status === "ok") return { theme: fallback.theme, error: error, pending: false }
-  if (fallback.status === "loading") return { theme: null, error: "", pending: true }
-  return { theme: normalizeTheme({}), error: error + "; default theme unavailable", pending: false }
+  if (fallback.status === "ok") return { theme: fallback.theme, error: error, pending: false, source: "fallback" }
+  if (fallback.status === "loading") return pending
+  return { theme: normalizeTheme({}), error: error + "; default theme unavailable", pending: false, source: "none" }
+}
+
+/**
+ * The playful character a card shows, from the theme its slot picked (pickTheme's `source`):
+ * the name asked for, the mode's fallback, or "" with plain defaults.
+ *
+ * @param {string} source "asked", "fallback" or "none".
+ * @param {string} playful The playful character asked for.
+ * @returns {string}
+ */
+function shownCharacter(source, playful) {
+  return source === "asked" ? playful : source === "fallback" ? FALLBACK_THEMES.playful : ""
 }
 
 /**
@@ -2936,6 +3028,21 @@ function rotationPool(catalog, professional, exclude) {
 }
 
 /**
+ * The playful characters on disk, for the panel and `status`: every theme of the catalog that is
+ * a character name (isCharacterName: no strategy) but the professional theme, with its emoji and
+ * where it comes from.
+ *
+ * @param {{name: string, source: string}[]} catalog The themes on disk (themeCatalog).
+ * @param {string} professional The professional theme, left out.
+ * @param {Object<string, string>} emoji The emoji by name; "" or missing for none.
+ * @returns {{name: string, emoji: string, source: string}[]}
+ */
+function characterChoices(catalog, professional, emoji) {
+  return catalog.filter(function(t) { return t.name !== professional && isCharacterName(t.name) })
+                .map(function(t) { return { name: t.name, emoji: emoji[t.name] || "", source: t.source } })
+}
+
+/**
  * A random whole number from 0 to n - 1.
  *
  * @param {() => number} rand Gives a number in [0, 1), like Math.random.
@@ -3177,6 +3284,22 @@ function pickTime(events, nowMs, cfg, fired) {
  */
 
 /**
+ * Why a name cannot be pinned or excluded, the reason `pin` and `exclude` share: "unknown" (no
+ * character on disk), "professional" (the professional theme) or "excluded"; "" when none.
+ * Each command words it itself (formatNext, formatExclude).
+ *
+ * @param {string} name The name asked for.
+ * @param {RotationContext} ctx The context.
+ * @returns {string}
+ */
+function poolRefusal(name, ctx) {
+  if (!isCharacterName(name) || (ctx.catalog || []).indexOf(name) < 0) return "unknown"
+  if (name === ctx.professional) return "professional"
+  if (ctx.state.exclude.indexOf(name) >= 0) return "excluded"
+  return ""
+}
+
+/**
  * `next` shows the next character; `pin "<theme>"` pins one for the next real card.
  *
  * @param {string} verb "next" or "pin".
@@ -3194,9 +3317,8 @@ function nextCommand(verb, spec, ctx) {
   if (verb !== "pin") return r({ ok: true, action: "show" })
   if (name === "") return r({ ok: false, action: "refuse", reason: "usage", name: name })
   if (!strategy) return r({ ok: false, action: "refuse", reason: "fixed-theme", name: name })
-  if (!isCharacterName(name) || (ctx.catalog || []).indexOf(name) < 0) return r({ ok: false, action: "refuse", reason: "unknown", name: name })
-  if (name === ctx.professional) return r({ ok: false, action: "refuse", reason: "professional", name: name })
-  if (ctx.state.exclude.indexOf(name) >= 0) return r({ ok: false, action: "refuse", reason: "excluded", name: name })
+  var refusal = poolRefusal(name, ctx)
+  if (refusal !== "") return r({ ok: false, action: "refuse", reason: refusal, name: name })
   return r({ ok: true, action: "pin", name: name, next: name, pinned: true, state: withState(ctx.state, { pinned: name }) })
 }
 
@@ -3243,9 +3365,8 @@ function excludeCommand(verb, spec, ctx) {
     return r({ ok: true, action: "include", name: name, exclude: back, pool: rotationPool(ctx.catalog, ctx.professional, back),
                state: withState(st, { exclude: back }) })
   }
-  if (!isCharacterName(name) || (ctx.catalog || []).indexOf(name) < 0) return r({ ok: false, action: "refuse", reason: "unknown", name: name })
-  if (name === ctx.professional) return r({ ok: false, action: "refuse", reason: "professional", name: name })
-  if (st.exclude.indexOf(name) >= 0) return r({ ok: false, action: "refuse", reason: "excluded", name: name })
+  var refusal = poolRefusal(name, ctx)
+  if (refusal !== "") return r({ ok: false, action: "refuse", reason: refusal, name: name })
   if (pool.length - 1 < 2) return r({ ok: false, action: "refuse", reason: "too-few", name: name })
   if (st.exclude.length >= MAX_STATE_NAMES) return r({ ok: false, action: "refuse", reason: "too-many", name: name })
   var out = st.exclude.concat([name])
@@ -3450,9 +3571,6 @@ var PANEL_TEXT = {
   playful: "Playful",
   strategies: "Strategies",
   characters: "Characters",
-  pin: "Pin",
-  exclude: "Exclude",
-  include: "Include",
   reset: "Reset",
   secondsBefore: "s before",
   never: "Never",
@@ -3498,7 +3616,8 @@ function choiceEmoji(name, emoji) {
     var group = STRATEGY_GROUPS.filter(function(g) { return g.names.indexOf(name) >= 0 })[0]
     return group ? group.emoji : FALLBACK_EMOJI
   }
-  return emoji[name] || FALLBACK_EMOJI
+  // Own keys only: a name such as `constructor` must not read Object.prototype's.
+  return (Object.prototype.hasOwnProperty.call(emoji, name) && emoji[name]) || FALLBACK_EMOJI
 }
 
 /**
@@ -3520,6 +3639,17 @@ function poolCommands(ticked, items) {
 }
 
 /**
+ * The `set` argument the Calendars menu saves for the ticked calendars, or "" when none is ticked:
+ * no tick would mean all calendars, so nothing is saved and the menu shows the ticks in use again.
+ *
+ * @param {string[]} picked The ticked calendars' values.
+ * @returns {string}
+ */
+function calendarsCommand(picked) {
+  return picked.length === 0 ? "" : "calendars " + JSON.stringify(picked)
+}
+
+/**
  * The panel's content for a status: header, sections with their rows, and buttons. Never a
  * meeting's title, place, calendar or link: the status has none, and of the agenda only
  * `nextStart` and `lastError` are read. With no next start and a `lastError` of "omacal exited
@@ -3528,7 +3658,8 @@ function poolCommands(ticked, items) {
  *
  * @param {*} status Service.statusObject(), or the parsed `status` reply; null before any.
  * @param {number} nowMs Now, epoch milliseconds.
- * Each row is marked `always` (PANEL_ALWAYS); `moreHint` is "" unless a row behind "More settings"
+ * Each row is marked `always` (PANEL_ALWAYS), and has `labelValue`: what the panel shows after
+ * its label (the separator and `display`), or "". `moreHint` is "" unless a row behind "More settings"
  * was set here or the pool has an exclusion. `fileLine` is "" unless something "Save to config
  * file" would move into ominous.json is set outside it (a source "panel" or "saved"); the pool
  * does not count, as saving leaves it in the panel.
@@ -3557,15 +3688,19 @@ function panelModel(status, nowMs) {
   /** @type {string[]} */
   var characters = []
   ;(Array.isArray(status.characters) ? status.characters : []).forEach(function(/** @type {*} */ c) {
-    if (!c || !isThemeName(c.name) || isStrategy(c.name)) return
+    // The rotation's name check (isCharacterName): a parsed `status` reply is untrusted.
+    if (!c || !isCharacterName(c.name)) return
     characters.push(c.name)
     emoji[c.name] = themeEmoji({ emoji: c.emoji })
   })
-  var excluded = (Array.isArray(status.excluded) ? status.excluded : []).filter(isThemeName)
-  var playful = status.themes && isThemeName(status.themes.playful) ? status.themes.playful : ""
-  var professional = status.themes && isThemeName(status.themes.professional) ? status.themes.professional : ""
+  var excluded = (Array.isArray(status.excluded) ? status.excluded : []).filter(isCharacterName)
+  /** @param {*} n @returns {boolean} A name the panel may show for a mode: a character or a strategy. */
+  var modeName = function(n) { return isCharacterName(n) || isStrategy(n) }
+  var playful = status.themes && modeName(status.themes.playful) ? status.themes.playful : ""
+  var professional = status.themes && isCharacterName(status.themes.professional) ? status.themes.professional : ""
   var strategy = isStrategy(playful)
-  var inPool = characters.filter(function(n) { return n !== professional && excluded.indexOf(n) < 0 })
+  // The rotation's own rule (rotationPool), as the service's pool.
+  var inPool = rotationPool(characters, professional, excluded)
   /** @param {string} key @param {*} value */
   var base = function(key, value) {
     return { key: key, value: value, source: sources[key] || "default", resettable: sources[key] === "panel" }
@@ -3651,7 +3786,7 @@ function panelModel(status, nowMs) {
         break
       case "next":
         if (!strategy) return
-        var next = isThemeName(status.next) ? status.next : ""
+        var next = isCharacterName(status.next) ? status.next : ""
         r = { key: "next", value: next, emoji: next ? choiceEmoji(next, emoji) : "",
               options: inPool.map(function(n) { return { value: n, emoji: choiceEmoji(n, emoji) } }) }
         break
@@ -3673,6 +3808,10 @@ function panelModel(status, nowMs) {
       }
       r.label = row.label
       r.control = row.control
+      // The value beside the label, for the rows whose control does not show it: a veil with a
+      // percent, the calendars, the join hosts and the pool.
+      var beside = (row.control === "veil" && r.percent !== null) || ["calendars", "joinHosts", "pool"].indexOf(row.control) >= 0
+      r.labelValue = beside ? PANEL_TEXT.separator + r.display : ""
       r.always = PANEL_ALWAYS.indexOf(row.key) >= 0
       if (row.tooltip) r.tooltip = row.tooltip
       rows.push(r)
@@ -3691,6 +3830,75 @@ function panelModel(status, nowMs) {
            moreHint: changedBehind ? PANEL_TEXT.moreHint : "",
            fileLine: Object.keys(sources).some(function(k) { return sources[k] === "panel" || sources[k] === "saved" })
              ? PANEL_TEXT.fileLine : "" }
+}
+
+// ---------------------------------------------------------------- Commands
+// What each IPC command may do and when: the panel's commands, a demo's refusals and the wait
+// for the service. Service.qml has one typed IPC function per verb (Quickshell needs them);
+// a test ties the table to them and to command().
+
+/**
+ * @typedef {Object} Command  One IPC command's rules.
+ * @property {boolean} panel Whether the bar panel may send it (Service.qml's command()).
+ * @property {string=} demo "refuse" when a demo refuses it: it changes a setting or a file,
+ *     opens a card or runs OmaCal.
+ * @property {string} ready "service" (it waits until every file is read), "card" (also the
+ *     playful theme's file) or "none". `hold` and `demo` act only on memory, write no file, and
+ *     the live checks and capture tools call them right after a restart and in their cleanups,
+ *     so they do not wait; `help`, `status` and `calendars` do not need the files.
+ */
+
+/** @type {Object<string, Command>} */
+var COMMANDS = {
+  test: { panel: true, demo: "refuse", ready: "card" },
+  preview: { panel: false, demo: "refuse", ready: "card" },
+  themes: { panel: false, ready: "service" },
+  next: { panel: false, ready: "service" },
+  pin: { panel: true, demo: "refuse", ready: "service" },
+  excluded: { panel: false, ready: "service" },
+  exclude: { panel: true, demo: "refuse", ready: "service" },
+  include: { panel: true, demo: "refuse", ready: "service" },
+  defaults: { panel: false, ready: "service" },
+  adopt: { panel: false, demo: "refuse", ready: "service" },
+  theme: { panel: true, demo: "refuse", ready: "service" },
+  set: { panel: true, demo: "refuse", ready: "service" },
+  reset: { panel: true, demo: "refuse", ready: "service" },
+  mode: { panel: true, demo: "refuse", ready: "service" },
+  hold: { panel: false, ready: "none" },
+  demo: { panel: false, ready: "none" },
+  config: { panel: false, ready: "service" },
+  save: { panel: true, demo: "refuse", ready: "service" },
+  help: { panel: false, ready: "none" },
+  calendars: { panel: true, demo: "refuse", ready: "none" },
+  status: { panel: false, ready: "none" }
+}
+
+/**
+ * One command's rules: only a string that is an own key of COMMANDS, so `__proto__`,
+ * `constructor` or a non-string (the panel's verb can come from outside) is no command.
+ *
+ * @param {*} verb The verb; untrusted.
+ * @returns {?Command} Its rules, or null.
+ */
+function commandOf(verb) {
+  return typeof verb === "string" && Object.prototype.hasOwnProperty.call(COMMANDS, verb) ? COMMANDS[verb] : null
+}
+
+/**
+ * Why a command is refused now, in the order the service checks: a running demo that refuses
+ * it, then a service (or card) not ready yet.
+ *
+ * @param {string} verb The command.
+ * @param {{demo: boolean, ready: boolean, cardReady: boolean}} state Whether a demo runs, the
+ *     service is ready, and a card can open.
+ * @returns {string} The reply that refuses it, or "".
+ */
+function commandRefusal(verb, state) {
+  var c = commandOf(verb)
+  if (!c) return ""
+  if (state.demo && c.demo === "refuse") return DEMO_REFUSAL
+  if ((c.ready === "service" && !state.ready) || (c.ready === "card" && !state.cardReady)) return "not ready yet, try again"
+  return ""
 }
 
 // ---------------------------------------------------------------- Panel demo
@@ -3729,8 +3937,8 @@ var DEMO_CHARACTERS = [{ name: "boss", emoji: "👔" }, { name: "marine", emoji:
 /** OmaCal's calendars as a demo lists them (parseCalendars's shape). */
 var DEMO_CALENDARS = [{ name: "Personal", value: "personal" }, { name: "work@example.com", value: "work@example.com" }]
 
-/** The commands refused while a demo runs: each changes a setting or a file, opens a card or runs OmaCal. */
-var DEMO_REFUSED = ["set", "reset", "save", "mode", "theme", "pin", "exclude", "include", "adopt", "test", "preview", "calendars"]
+/** The commands refused while a demo runs (COMMANDS, `demo: "refuse"`). */
+var DEMO_REFUSED = Object.keys(COMMANDS).filter(function(v) { return COMMANDS[v].demo === "refuse" })
 
 /** What a refused command answers during a demo. */
 var DEMO_REFUSAL = "demo running: nothing changed"
@@ -3805,14 +4013,15 @@ function demoStatus(scene, run) {
 }
 
 /**
- * Whether a command is refused while a demo runs (DEMO_REFUSED). `status`, `config`, `themes`,
+ * Whether a command is refused while a demo runs (COMMANDS). `status`, `config`, `themes`,
  * `defaults`, `help`, `hold`, `demo` and the other commands that only print are not.
  *
- * @param {string} verb The command.
+ * @param {*} verb The command; untrusted.
  * @returns {boolean}
  */
 function demoRefuses(verb) {
-  return DEMO_REFUSED.indexOf(verb) >= 0
+  var c = commandOf(verb)
+  return !!c && c.demo === "refuse"
 }
 
 /**
@@ -3976,6 +4185,18 @@ function normalizePayload(p) {
     themes: { professional: normalizeTheme(themes.professional) || /** @type {Theme} */ (normalizeTheme({})),
               playful: normalizeTheme(themes.playful) || /** @type {Theme} */ (normalizeTheme({})) }
   }
+}
+
+/**
+ * The synthetic meeting of `test`: one minute out, half an hour long, with a link; the service
+ * adds the look. No calendar is needed.
+ *
+ * @param {number} nowMs Now, epoch milliseconds.
+ * @returns {{title: string, startMs: number, endMs: number, location: string, calendar: string, url: string}}
+ */
+function testPayload(nowMs) {
+  return { title: "Ominous test meeting", startMs: nowMs + 60000, endMs: nowMs + 30 * 60000,
+           location: "Nowhere in particular", calendar: "test", url: "https://meet.google.com/" }
 }
 
 /**

@@ -144,6 +144,11 @@ describe("during a demo", () => {
       assert.equal(L.demoRefuses(v), false, v)
   })
 
+  test("the refused verbs, as a set (pinned before the command table)", () => {
+    assert.deepEqual([...L.DEMO_REFUSED].sort(),
+      ["adopt", "calendars", "exclude", "include", "mode", "pin", "preview", "reset", "save", "set", "test", "theme"])
+  })
+
   test("the panel's rectangle in a capture: scaled, rounded outward", () => {
     const rect = { x: 1531, y: 41, width: 380, height: 613.4 }
     assert.deepEqual(plain(L.demoPanelRect(rect, 12, 1, "DP-1")),
@@ -153,5 +158,70 @@ describe("during a demo", () => {
     assert.deepEqual(plain(L.demoPanelRect(rect, 12, 2, "eDP-1")),
       { monitor: "eDP-1", x: 3062, y: 82, width: 760, height: 1227, radius: 24 })
     assert.deepEqual(plain(L.demoPanelRect(rect, 12, 0, "DP-1")), plain(L.demoPanelRect(rect, 12, 1, "DP-1")))
+  })
+})
+
+describe("the command table", () => {
+  const all = { demo: false, ready: true, cardReady: true }
+  test("the refusal order: a demo first, then not ready, then nothing", () => {
+    assert.equal(L.commandRefusal("set", { demo: true, ready: false, cardReady: false }), L.DEMO_REFUSAL)
+    assert.equal(L.commandRefusal("set", { ...all, ready: false }), "not ready yet, try again")
+    assert.equal(L.commandRefusal("set", all), "")
+    assert.equal(L.commandRefusal("themes", { demo: true, ready: true, cardReady: true }), "")
+  })
+  test("ready: card waits for the playful theme too; hold and demo never wait", () => {
+    assert.equal(L.commandRefusal("test", { ...all, cardReady: false }), "not ready yet, try again")
+    assert.equal(L.commandRefusal("preview", { ...all, cardReady: false }), "not ready yet, try again")
+    assert.equal(L.commandRefusal("set", { ...all, cardReady: false }), "")
+    for (const v of ["hold", "demo", "help", "status", "calendars"])
+      assert.equal(L.commandRefusal(v, { demo: false, ready: false, cardReady: false }), "", v)
+  })
+  test("names every object has, and a non-string, are no command", () => {
+    for (const v of ["__proto__", "constructor", "toString", "hasOwnProperty", 7, null, undefined, ["set"], { toString: () => "set" }]) {
+      assert.equal(L.commandOf(v), null, String(v))
+      assert.equal(L.demoRefuses(v), false, String(v))
+      assert.equal(L.commandRefusal(v, { demo: true, ready: false, cardReady: false }), "", String(v))
+    }
+  })
+})
+
+/**
+ * What Service.qml says of its commands: the IPC functions and what each calls, command()'s
+ * cases, and the verbs each cmd* function passes to guard.
+ *
+ * @param {string} src Service.qml's source.
+ */
+function serviceCommands(src) {
+  const ipcSrc = src.slice(src.indexOf("IpcHandler {"))
+  const ipc = [...ipcSrc.matchAll(/function (\w+)\([^)]*\): string \{ return ([^}]*) \}/g)].map((m) => [m[1], m[2].trim()])
+  const body = (name) => {
+    const i = src.indexOf("function " + name + "(")
+    return i < 0 ? "" : src.slice(i, src.indexOf("\n  }\n", i))
+  }
+  const cases = [...body("command").matchAll(/case "(\w+)":/g)].map((m) => m[1])
+  // Each IPC verb served by a cmd* function: whether that function guards the verb.
+  const unguarded = []
+  for (const [verb, call] of ipc) {
+    const m = /^root\.(cmd\w+)\(("(\w+)")?/.exec(call)
+    if (!m) continue
+    const fn = body(m[1])
+    const ok = m[3] ? m[3] === verb && fn.includes("root.guard(verb)") : fn.includes('root.guard("' + verb + '")')
+    if (!ok) unguarded.push(verb)
+  }
+  return { ipc: ipc.map((e) => e[0]), cases, unguarded }
+}
+
+describe("the command table agrees with Service.qml", () => {
+  const src = readFileSync(new URL("../Service.qml", import.meta.url), "utf8")
+  const r = serviceCommands(src)
+  test("its verbs are the IPC functions", () => {
+    assert.ok(r.ipc.length >= 20)
+    assert.deepEqual([...Object.keys(L.COMMANDS)].sort(), [...r.ipc].sort())
+  })
+  test("its panel verbs are command()'s cases", () => {
+    assert.deepEqual(Object.keys(L.COMMANDS).filter((v) => L.COMMANDS[v].panel).sort(), [...r.cases].sort())
+  })
+  test("every cmd* function guards the verbs it serves", () => {
+    assert.deepEqual(r.unguarded, [])
   })
 })

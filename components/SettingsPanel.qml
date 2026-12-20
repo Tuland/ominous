@@ -438,9 +438,7 @@ Item {
               anchors.right: resetButton.visible ? resetButton.left : lineControl.left
               anchors.rightMargin: Style.spacing.sm
               anchors.verticalCenter: parent.verticalCenter
-              text: row.modelData.label
-                + (row.control === "veil" && row.modelData.percent !== null || row.control === "calendars" || row.control === "joinHosts" || row.control === "pool"
-                   ? Logic.PANEL_TEXT.separator + row.modelData.display : "")
+              text: row.modelData.label + row.modelData.labelValue
               textFormat: Text.PlainText
               elide: Text.ElideRight
               maximumLineCount: 1
@@ -542,14 +540,14 @@ Item {
             onChanged: function(v) { calendarsMenu.picked = v }
             onPopupOpenChanged: {
               if (calendarsMenu.popupOpen || calendarsMenu.picked === null) return
-              const picked = calendarsMenu.picked
+              const spec = Logic.calendarsCommand(calendarsMenu.picked)
               calendarsMenu.picked = null
-              // No tick left would mean all calendars: nothing is saved, and the ticks in use come back.
-              if (picked.length === 0) {
+              // Nothing to save (Logic.calendarsCommand): the ticks in use come back.
+              if (spec === "") {
                 calendarsMenu.values = Qt.binding(function() { return row.control === "calendars" ? row.modelData.value : [] })
                 return
               }
-              panel.command("set", "calendars " + JSON.stringify(picked))
+              panel.command("set", spec)
             }
           }
 

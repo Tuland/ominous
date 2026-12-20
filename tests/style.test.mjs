@@ -430,7 +430,7 @@ function unguardedCallbacks(src, rootId) {
   const bad = []
   let count = 0
   lines.forEach((l, i) => {
-    const m = /\bon(Exited|Loaded|LoadFailed|SaveFailed)\s*:(.*)$/.exec(l)
+    const m = /\bon(Exited|Loaded|LoadFailed|Saved|SaveFailed)\s*:(.*)$/.exec(l)
     if (!m) return
     count++
     const opens = /^\s*(function\s*\([^)]*\)\s*)?\{\s*$/.test(m[2])
@@ -458,6 +458,46 @@ describe("callbacks of a destroyed instance", () => {
     assert.deepEqual(unguardedCallbacks("onSaveFailed: {\n  if (!root) return\n}\n", "root"), { bad: [], count: 1 })
     assert.deepEqual(unguardedCallbacks("onExited: function(code) {\n  if (!tf) return\n}\n", "tf").bad, [])
     assert.deepEqual(unguardedCallbacks("onFileChanged: reload()\n", "root").count, 0)
+    assert.deepEqual(unguardedCallbacks("onSaved: {\n  root.x = 1\n}\n", "root").bad, [1])
+  })
+})
+
+/**
+ * What breaks the rule of the watched files: a FileView with `watchChanges` reads on
+ * `onFileChanged` only through its own ReadGate, and nothing calls `setText` on it (its writes go
+ * through a separate writer, which does not watch: Service.qml, ReadGate).
+ *
+ * @param {string} src A QML source.
+ * @returns {{faults: string[], watched: number}} The faults, and how many views watch.
+ */
+function watchedViewFaults(src) {
+  const faults = []
+  let watched = 0
+  for (const m of src.matchAll(/^(\s*)FileView \{\n([\s\S]*?)^\1\}/gm)) {
+    const body = m[2]
+    const id = (/^\s*id: (\w+)\s*$/m.exec(body) || [])[1] || "?"
+    if (!/^\s*watchChanges: true\s*$/m.test(body)) continue
+    watched++
+    const gate = new RegExp("ReadGate \\{ id: (\\w+); view: " + id + " \\}").exec(src)
+    const reads = /^\s*onFileChanged: (\S+)\s*$/m.exec(body)
+    if (!gate || !reads || reads[1] !== gate[1] + ".read()") faults.push(id + " does not read through its gate")
+    if (new RegExp("\\b" + id + "\\.setText\\(").test(src)) faults.push(id + " watches and is written")
+  }
+  return { faults, watched }
+}
+
+describe("the watched files", () => {
+  test("Service.qml: every watched FileView reads through its gate and is never written", () => {
+    const r = watchedViewFaults(read("Service.qml"))
+    assert.equal(r.watched, 5)
+    assert.deepEqual(r.faults, [])
+  })
+
+  test("the check finds a view that reloads directly or is written", () => {
+    const ok = "ReadGate { id: g; view: f }\n  FileView {\n    id: f\n    watchChanges: true\n    onFileChanged: g.read()\n  }\n"
+    assert.deepEqual(watchedViewFaults(ok), { faults: [], watched: 1 })
+    assert.deepEqual(watchedViewFaults(ok.replace("g.read()", "reload()")).faults, ["f does not read through its gate"])
+    assert.deepEqual(watchedViewFaults(ok + "  function w() { f.setText(\"x\") }\n").faults, ["f watches and is written"])
   })
 })
 
@@ -537,9 +577,10 @@ describe("the bar panel", () => {
     assert.match(src, /execDetached\(\["omarchy-launch-floating-terminal-with-presentation", "omarchy-shell", "ominous", "help;", "exec", "bash"\]\)/)
   })
 
-  test("a theme file is parsed only under the size cap", () => {
+  test("a theme file is parsed only by Logic.parseThemeText, which holds the size cap", () => {
     const src = read("components/ThemeFile.qml")
-    assert.match(src, /if \(body\.length <= Logic\.MAX_THEME_CHARS\) \{\s*try \{ raw = JSON\.parse\(body\) \}/)
+    assert.match(src, /const r = Logic\.parseThemeText\(text\(\)\)/)
+    assert.doesNotMatch(src, /JSON\.parse/)
   })
 
   test("the checks find what they look for", () => {

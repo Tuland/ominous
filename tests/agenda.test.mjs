@@ -294,6 +294,13 @@ describe("agenda command", () => {
     assert.doesNotMatch(service, /"omacal"/)
   })
 
+  test("the calendar list's command: the agenda's bounds, 10 s and 64 KiB, and the service runs it", () => {
+    assert.equal(JSON.stringify(L.CALENDARS_COMMAND), JSON.stringify(["timeout", "-k", "5", "10", "bash", "-c",
+      "set -e -o pipefail; ulimit -d 524288; trap 'wait; exit 143' TERM; omacal calendars --json | head -c 65537"]))
+    const service = readFileSync(new URL("../Service.qml", import.meta.url), "utf8")
+    assert.match(service, /^\s*command: Logic\.CALENDARS_COMMAND$/m)
+  })
+
   test("2 MiB from OmaCal: the shell gets 1 MiB + 1 byte, read as too large whatever the exit", () => {
     const r = run([...all, "cat"], "head -c 2097152 /dev/zero")
     assert.equal(r.bytes, 1048577)
@@ -707,6 +714,29 @@ describe("calendars for the bar panel", () => {
       assert.deepEqual(plain(L.parseCalendars(t)), [], t.slice(0, 10))
     const many = Array.from({ length: 100 }, (_, i) => ({ id: i, summary: "cal" + i }))
     assert.equal(L.parseCalendars(list(many)).length, L.MAX_CALENDARS)
+  })
+
+  // The delta "The calendar list's cap counts bytes" (untrusted-input).
+  test("the cap counts UTF-8 bytes", () => {
+    // A valid list padded with spaces to exactly n bytes.
+    const calendars = (names) => list(names.map((summary, id) => ({ id, summary })))
+    const sized = (names, n) => {
+      const t = calendars(names)
+      const bytes = Buffer.byteLength(t)
+      assert.ok(bytes <= n)
+      return t + " ".repeat(n - bytes)
+    }
+    const max = L.CALENDARS_MAX_BYTES
+    assert.deepEqual(plain(L.parseCalendars(sized(["Work"], max + 1))), [])
+    // Multibyte names: over the cap in bytes, under it in characters.
+    // As many multibyte names as fit in the cap, so the bytes are mostly theirs.
+    const wide = []
+    while (Buffer.byteLength(calendars(wide)) < max - 300) wide.push("日本語のカレンダー".repeat(10).slice(0, 70) + wide.length)
+    const over = sized(wide, max + 1)
+    assert.ok(over.length < max / 2)
+    assert.deepEqual(plain(L.parseCalendars(over)), [])
+    const under = sized(wide.slice(0, 20), max)
+    assert.equal(L.parseCalendars(under).length, 20)
   })
 
   test("the command is a fixed list, bounded in time and size", () => {

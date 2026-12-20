@@ -160,7 +160,8 @@ instead of silently doing nothing. A value Ominous refuses, such as `"leadSecond
 `"joinHosts": ["https://zoom.us/"]` (a host name, not a link), is listed in `ignoredValues`, in
 the log and in a comment at the top of `omarchy-shell ominous config`, and the key keeps its
 default; a value it only tidies (`90.4` read as `90`, `Work@Example.com` in lower case) is not
-reported. A file that cannot be read gives the defaults, and `configError` in `status` says so.
+reported. A file that cannot be read gives the defaults, and `configError` in `status` says so;
+a file over 1 MiB is read as one that cannot be read.
 Nothing of this appears on the card.
 
 ## Editor help

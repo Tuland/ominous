@@ -838,3 +838,39 @@ describe("shipped themes name their emoji", () => {
       assert.equal(L.themeEmoji(raw), emoji)
     })
 })
+
+// Pinned before the character choices and the shown name move into Logic.js (change
+// service-files-and-commands, 6.0); written by hand from Service.qml and pickTheme as they are.
+const th6 = (id) => ({ status: "ok", theme: { id } })
+const st6 = (status) => ({ status, theme: null })
+// [user, shipped, fallback] -> { theme id or null, error, pending }
+const PICK_BRANCHES = [
+  [[th6("user"), th6("shipped"), th6("def")], { theme: "user", error: "", pending: false }],
+  [[st6("loading"), th6("shipped"), th6("def")], { theme: null, error: "", pending: true }],
+  [[st6("missing"), th6("shipped"), th6("def")], { theme: "shipped", error: "", pending: false }],
+  [[st6("missing"), st6("loading"), th6("def")], { theme: null, error: "", pending: true }],
+  [[st6("invalid"), th6("shipped"), th6("def")], { theme: "def", error: 'theme "x" is not valid JSON or cannot be read', pending: false }],
+  [[st6("missing"), st6("missing"), th6("def")], { theme: "def", error: 'theme "x" not found', pending: false }],
+  [[st6("missing"), st6("missing"), st6("loading")], { theme: null, error: "", pending: true }],
+  [[st6("missing"), st6("missing"), st6("missing")], { theme: "{}", error: 'theme "x" not found; default theme unavailable', pending: false }]
+]
+// Service.qml's shownName: the playful name with no error, the fallback after an error, "" when
+// even the fallback is missing. [pick branch index] -> shown, for playfulName "shiba".
+const SHOWN = [[0, "shiba"], [2, "shiba"], [4, "marine"], [5, "marine"], [7, ""]]
+
+describe("theme choice: pinned outputs", () => {
+  PICK_BRANCHES.forEach(([files, want], i) =>
+    test("pickTheme, branch " + i, () => {
+      const r = L.pickTheme("x", ...files)
+      const theme = r.theme === null ? null : r.theme.id || (JSON.stringify(r.theme) === JSON.stringify(L.normalizeTheme({})) ? "{}" : "?")
+      assert.deepEqual({ theme, error: r.error, pending: r.pending }, want)
+    }))
+  for (const [i, shown] of SHOWN)
+    test("shownCharacter from pickTheme's source, branch " + i, () => {
+      assert.equal(L.shownCharacter(L.pickTheme("x", ...PICK_BRANCHES[i][0]).source, "shiba"), shown)
+    })
+  test("pickTheme's sources", () => {
+    assert.deepEqual(PICK_BRANCHES.map(([files]) => L.pickTheme("x", ...files).source),
+      ["asked", "asked", "asked", "asked", "fallback", "fallback", "asked", "none"])
+  })
+})

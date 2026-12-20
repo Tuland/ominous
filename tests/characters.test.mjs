@@ -504,3 +504,23 @@ describe("defaults with values from the panel", () => {
     }
   })
 })
+
+// Service.qml's characterList today, written by hand from its source (change
+// service-files-and-commands, 6.0): every theme on disk but the professional one and the
+// strategies, with its emoji ("" without one) and where it comes from.
+const CHOICES_CATALOG = () => L.themeCatalog(["shuffle.json", "robot.json", "marine.json"], ["boss.json", "classic.json", "marine.json", "shiba.json"])
+const CHOICES = [
+  { name: "boss", emoji: "", source: "shipped" },
+  { name: "marine", emoji: "", source: "user (overrides shipped)" },
+  { name: "robot", emoji: "", source: "user" },
+  { name: "shiba", emoji: "🐕", source: "shipped" }
+]
+
+describe("the characters the service lists: pinned", () => {
+  test("the catalog of the pin holds a strategy file and the professional theme", () => {
+    assert.deepEqual([...CHOICES_CATALOG().map((t) => t.name)], ["boss", "classic", "marine", "robot", "shiba", "shuffle"])
+  })
+  test("characterChoices gives them", () => {
+    assert.deepEqual(JSON.parse(JSON.stringify(L.characterChoices(CHOICES_CATALOG(), "classic", { shiba: "🐕", robot: "" }))), CHOICES)
+  })
+})

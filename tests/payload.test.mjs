@@ -358,3 +358,19 @@ describe("payload keys", () => {
     for (const k of read) assert.match(open, new RegExp("root\\.\\w+ = p\\." + k + "\\b"), k)
   })
 })
+
+// The test card's meeting, as cmdTest in Service.qml builds it today, pinned before it moves to
+// Logic.testPayload (change service-files-and-commands, 5.0).
+const TEST_MEETING = (at) => ({ title: "Ominous test meeting", startMs: at + 60000, endMs: at + 30 * 60000,
+                                location: "Nowhere in particular", calendar: "test", url: "https://meet.google.com/" })
+
+describe("the test card", () => {
+  test("its meeting reads as a valid payload", () => {
+    const p = L.normalizePayload(TEST_MEETING(5_000_000))
+    assert.equal(p.title, "Ominous test meeting")
+    assert.equal(p.url, "https://meet.google.com/")
+  })
+  test("Logic.testPayload gives it", () => {
+    assert.deepEqual({ ...L.testPayload(5_000_000) }, TEST_MEETING(5_000_000))
+  })
+})
