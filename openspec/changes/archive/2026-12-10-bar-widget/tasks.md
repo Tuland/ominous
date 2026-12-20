@@ -234,8 +234,8 @@
   of `docs/development.md`. The untrusted inputs are `overrides.json`, the theme `emoji` and the
   text the panel shows; the sinks are the `qs.Ui` controls, the `Process` argv lists and the
   editor launch.
-  - Two Cursor reviewers start together in herdr, `diff-review` and `security-review`, each in
-    its own pane, with their re-check rounds. A blocker, or a fix that rewrites a large part,
+  - Two reviewers start together, `diff-review` and `security-review`, each in
+    its own context, with their re-check rounds. A blocker, or a fix that rewrites a large part,
     gets a fresh full round.
   - The diff review also checks that the panel and IPC paths call the same functions, and that
     the call sites follow design decision 4 (`pickTime`, `claimDue`, `look`, `shownFor`,
@@ -245,7 +245,7 @@
 
   Verify: neither verdict leaves a should-fix or a blocker.
 
-  Result (2026-12-10): Cursor `diff-review` and `security-review` (grok-4.7-high), read-only
+  Result (2026-12-10): `diff-review` and `security-review`, read-only
   commands only (git status/diff/log, a node check of `__proto__` assignment). Code review: 4
   should-fix and 1 nit, all fixed (added hosts over the base in the Join hosts menu, an empty IPC
   argument for `test` and `calendars`, "six keys" in the spec, the open card's mode and join hosts

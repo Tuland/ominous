@@ -14,7 +14,7 @@
 
 ## 3. Review
 
-- [x] 3.1 Code review and security review of this change, in a separate context (a fresh Cursor reviewer started in a herdr pane, with a neutral brief: read-only, no network, no `gh` or `curl`, no shell experiments, what to read and the answer format only; its commands checked in the transcript afterwards), against the proposal, the design and the Security section of `docs/development.md`. It reads the diff and also the ignored copies in `.claude/skills/codixel/`, which the diff does not show, with special attention to `tools/setup-dev.sh` (fetch by SHA, no checkout, temporary directory, no symlink, nothing executed from the fetched files). Fix the findings or take them to the user
+- [x] 3.1 Code review and security review of this change, in a separate context (a fresh reviewer, with a neutral brief: read-only, no network, no `gh` or `curl`, no shell experiments, what to read and the answer format only; its commands checked in the transcript afterwards), against the proposal, the design and the Security section of `docs/development.md`. It reads the diff and also the ignored copies in `.claude/skills/codixel/`, which the diff does not show, with special attention to `tools/setup-dev.sh` (fetch by SHA, no checkout, temporary directory, no symlink, nothing executed from the fetched files). Fix the findings or take them to the user
 
 ## Workflow follow-up
 

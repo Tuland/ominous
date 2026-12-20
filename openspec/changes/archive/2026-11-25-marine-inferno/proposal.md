@@ -10,7 +10,7 @@ symmetric mouth survive), only partly at 32x32, and not at 16x16. `dev-art-tooli
 tools for a redraw; this is the first character to use them, and it sets the size and
 animation rules that shiba and boss will follow in their own changes.
 
-At the same time, a design review of the card (Cursor, as a designer) found three layout
+At the same time, a design review of the card (a separate reviewer, as a designer) found three layout
 problems. They show up as soon as the sprite grows: the sprite is pinned to the top of the
 title, so with a long title the countdown sits next to empty space. The column has one
 spacing for everything. And in the angry phase the caption repeats the phase color, so three

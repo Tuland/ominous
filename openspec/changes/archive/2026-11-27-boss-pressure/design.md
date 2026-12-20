@@ -98,7 +98,7 @@ boss's `angry.particles` becomes `none` (the steam was dropped) and `colors.role
   the drop and gains the exception: an anger mark sits in front, in a corner of the head, over
   the contour if it must (sheets 027-028).
 - "use roles ... `urgent` for anger marks" becomes fixed reds for an anger mark, with the reason
-  (Cursor's, item 34): a vein stops reading as blood when the theme's urgent is not red.
+  (the reviewer's, item 34): a vein stops reading as blood when the theme's urgent is not red.
 - The colors bullet is rewritten whole: the legacy boss's `accent` tie and `muted` steam go, and
   every playful character uses fixed colors.
 - The opening paragraph that says the boss is still 16x16 and drawn as coordinates says that

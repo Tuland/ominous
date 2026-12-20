@@ -8,9 +8,9 @@
 
 ## 2. Review
 
-- [x] 2.1 Code review and security review of this change's diff, in a context separate from the author's: two Cursor reviewers started together in herdr, `diff-review` (code review) and `security-review` (security brief), each in its own pane, against the proposal and the Security section of `docs/development.md`, with their re-check rounds until no should-fix is left. Fix the findings inside the change; decisions go to the user
+- [x] 2.1 Code review and security review of this change's diff, in a context separate from the author's: two reviewers started together, `diff-review` (code review) and `security-review` (security brief), each in its own context, against the proposal and the Security section of `docs/development.md`, with their re-check rounds until no should-fix is left. Fix the findings inside the change; decisions go to the user
 
-- [x] 2.2 Review findings (Cursor `diff-review`: approve, no findings; `security-review`: approve with nits): a skipped test passes, so on CI (`CI` set) a missing GNU `timeout` now fails the grace-period test instead of skipping it, and the Security row says so. Checked with `node --test tests/agenda.test.mjs` (63/63, 0 skipped), `tests/run.sh --unit` (374/374) and `tests/docs.test.mjs`
+- [x] 2.2 Review findings (`diff-review`: approve, no findings; `security-review`: approve with nits): a skipped test passes, so on CI (`CI` set) a missing GNU `timeout` now fails the grace-period test instead of skipping it, and the Security row says so. Checked with `node --test tests/agenda.test.mjs` (63/63, 0 skipped), `tests/run.sh --unit` (374/374) and `tests/docs.test.mjs`
 
 ## Workflow follow-up
 

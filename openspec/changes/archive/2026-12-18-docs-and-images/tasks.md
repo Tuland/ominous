@@ -74,7 +74,7 @@
   at most 830 px wide.
 - [x] 4.3 Show the three filmstrips and GIFs to the user and settle the captions (and any frame)
   in `storyboard.json`. Verify: the user approves; files regenerated.
-  The user left the wording to the agent, with a second opinion when unsure: a Cursor (Grok)
+  The user left the wording to the agent, with a second opinion when unsure: a separate
   review against the storyboard texts changed six (tense 8 "back" -> "cut back" for all three,
   marine angry 12 "bob" -> "head bob", shiba angry 29 "storm" -> "snarl", boss relaxed "calm" ->
   "smug"); frames unchanged.
@@ -171,8 +171,8 @@
   of `docs/development.md`. The input to check is the summon payload's `still` (same user): it
   must not let a card escape the input guard, keep the keyboard without a way out, or reach a
   real alert; and no picture may carry real data.
-  - Two Cursor reviewers start together in herdr, `diff-review` and `security-review`, each in
-    its own pane, with their re-check rounds. A blocker, or a fix that rewrites a large part,
+  - Two reviewers start together, `diff-review` and `security-review`, each in
+    its own context, with their re-check rounds. A blocker, or a fix that rewrites a large part,
     gets a fresh full round.
   - Fix what holds, and take decisions to the user.
 

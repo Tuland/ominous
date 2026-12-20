@@ -112,8 +112,8 @@
   closing kind order (declined, quiet, removed) in both places of the follow; the new notice
   kind accepted by the payload check with no fields and drawn from fixed text; the map row and
   the rule paragraph match the code and stay short; nothing reads OmaCal's settings.
-  - Two Cursor reviewers start together in herdr, `diff-review` and `security-review`, each in
-    its own pane, with their re-check rounds. A blocker, or a fix that rewrites a large part,
+  - Two reviewers start together, `diff-review` and `security-review`, each in
+    its own context, with their re-check rounds. A blocker, or a fix that rewrites a large part,
     gets a fresh full round. No other code review of the same diff.
   - Fix what holds, and take decisions to the user.
   - After 2.4 and 2.5 (they rewrite the filter and add a log line), a fresh full round of both

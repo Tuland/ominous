@@ -54,7 +54,7 @@
 
 ## 8. Review
 
-- [x] 8.1 Code review and security review of the change's diff (`git diff` plus new untracked files), read against proposal, specs, design and the "Security" section of `docs/development.md`: two Cursor reviewers started together in herdr, `diff-review` and `security-review`, each in its own pane, with their re-check rounds (a fresh full round after a blocker or a fix that rewrites a large part). Fix what holds, take decisions to the user; verify no should-fix or blocker is left in either verdict.
+- [x] 8.1 Code review and security review of the change's diff (`git diff` plus new untracked files), read against proposal, specs, design and the "Security" section of `docs/development.md`: two reviewers started together, `diff-review` and `security-review`, each in its own context, with their re-check rounds (a fresh full round after a blocker or a fix that rewrites a large part). Fix what holds, take decisions to the user; verify no should-fix or blocker is left in either verdict.
   Result (2026-12-07): `diff-review` round 1: two should-fix (the security map row and a test for the focus restart; the `Card's monitor removed` requirement missing from the delta) and two nits (a saved file does not rebuild; the Service comment named every callback), all checked and fixed; re-check: all four resolved, nothing new, `components/ModeSwitch.qml` included. `security-review`: no finding, pass (it read the diff with the fixes and the opacity change). Both ran only read-only `git status`, `git diff` and `find`.
 
 ## Workflow follow-up

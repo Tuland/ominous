@@ -30,7 +30,7 @@
 
 ## 6. Review
 
-- [x] 6.1 Code review and security review of the change's diff (`git diff` plus new untracked files), read against proposal, specs, design and the "Security" section of `docs/development.md`: two Cursor reviewers started together in herdr, `diff-review` and `security-review`, each in its own pane, with their re-check rounds (a fresh full round after a blocker or a fix that rewrites a large part). Fix what holds, take decisions to the user; verify no should-fix or blocker is left in either verdict.
+- [x] 6.1 Code review and security review of the change's diff (`git diff` plus new untracked files), read against proposal, specs, design and the "Security" section of `docs/development.md`: two reviewers started together, `diff-review` and `security-review`, each in its own context, with their re-check rounds (a fresh full round after a blocker or a fix that rewrites a large part). Fix what holds, take decisions to the user; verify no should-fix or blocker is left in either verdict.
 
 ## Workflow follow-up
 

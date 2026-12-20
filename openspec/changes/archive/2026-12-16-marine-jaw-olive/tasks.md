@@ -51,8 +51,8 @@
 - [x] 4.1 Run the code review and the security review of the change's diff (`git diff` plus new
   untracked files), read against the proposal, the design and the "Security" section of
   `docs/development.md`. The shipped part is art grids and a generated theme file only.
-  - Two Cursor reviewers start together in herdr, `diff-review` and `security-review`, each in
-    its own pane, with their re-check rounds. A blocker, or a fix that rewrites a large part,
+  - Two reviewers start together, `diff-review` and `security-review`, each in
+    its own context, with their re-check rounds. A blocker, or a fix that rewrites a large part,
     gets a fresh full round.
   - The diff review also checks that only the 8 cells changed in the listed frames, and that the
     checks.md entry matches the sheets.

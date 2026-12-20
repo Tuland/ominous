@@ -16,7 +16,7 @@
 
 ## 4. Review
 
-- [x] 4.1 Code review and security review of this change's diff, in a separate context (a fresh Cursor reviewer through herdr, briefed read-only, no network, no `gh` or `curl`; its commands checked in the transcript afterwards), against the proposal, the spec, the design and the Security section of `docs/development.md`; fix the findings or take them to the user
+- [x] 4.1 Code review and security review of this change's diff, in a separate context (a fresh reviewer, briefed read-only, no network, no `gh` or `curl`; its commands checked in the transcript afterwards), against the proposal, the spec, the design and the Security section of `docs/development.md`; fix the findings or take them to the user
 
 ## Workflow follow-up
 

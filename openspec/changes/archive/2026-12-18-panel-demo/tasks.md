@@ -98,13 +98,13 @@
   of `docs/development.md`. The input is the `demo` argument (same user); the point to check is
   that no real value reaches the demo status, the panel or the shot, and that no command changes
   anything during a demo, from the panel or a terminal.
-  - Two Cursor reviewers start together in herdr, `diff-review` and `security-review`, each in
-    its own pane, with their re-check rounds. A blocker, or a fix that rewrites a large part,
+  - Two reviewers start together, `diff-review` and `security-review`, each in
+    its own context, with their re-check rounds. A blocker, or a fix that rewrites a large part,
     gets a fresh full round.
   - Fix what holds, and take decisions to the user.
 
   Verify: neither verdict leaves a should-fix or a blocker.
-  Result (2026-12-18, grok-4.7-high, read-only, 11 commands in all, none beyond reading): no
+  Result (2026-12-18, read-only, 11 commands in all, none beyond reading): no
   blocker. Fixed: a refused change in the demo panel now rebuilds the rows from the scene
   (`SettingsPanel.snapBack()`, on both paths), and a playful group or Veil "Custom" does not
   switch during a demo; the "Order on screen" scenario takes the line about the file only when

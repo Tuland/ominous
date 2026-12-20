@@ -12,7 +12,7 @@ setup to other projects, so it states principles, not Ominous commands.
 
 Only `v0.4.0` carries a record (`Audit: full at 4a4317e`), and `4a4317e` is the commit of the
 audit fix (`bound-calendars-child`), not the one the full audit read. The design was worked out
-with a separate reviewer (Cursor, read-only) in two rounds before the proposal, then a plan
+with a separate reviewer (read-only) in two rounds before the proposal, then a plan
 review and a follow-up question; where they differed, the decisions say which way and why.
 
 Names used below: **`<C>`** the commit an audit read; **`<F>`** the last commit of the audit-fix

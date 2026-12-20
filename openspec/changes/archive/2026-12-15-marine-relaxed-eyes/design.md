@@ -53,7 +53,7 @@ the one it compares the saved file with), so a rerun of the whole road keeps the
 `base40/relaxed.png` stays the pipeline's output.
 
 Alternatives: change `pipe.js` to sample the eye row from the eye opening's dark pixels only (the
-Cursor consult's procedure, candidate K): dropped, it made 4-cell dark bars ("TV censorship")
+separate consult's procedure, candidate K): dropped, it made 4-cell dark bars ("TV censorship")
 and a pipeline change could move other approved cells. Mirror one eye onto the other (B-J):
 dropped, it copied the averaged, nose-ward shape and put the eyes too close or, moved apart,
 unnatural.

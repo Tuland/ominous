@@ -60,8 +60,8 @@
   nothing (plain text only, no URL handling); the README names no install command; the
   exemption clause keeps out every part a `plugin-packaging` requirement binds; the security
   map row still matches what the header can show.
-  - Two Cursor reviewers start together in herdr, `diff-review` and `security-review`, each in
-    its own pane, with their re-check rounds. A blocker, or a fix that rewrites a large part,
+  - Two reviewers start together, `diff-review` and `security-review`, each in
+    its own context, with their re-check rounds. A blocker, or a fix that rewrites a large part,
     gets a fresh full round. No other code review of the same diff.
   - Fix what holds, and take decisions to the user.
 

@@ -184,8 +184,8 @@ does not move. The rules' texts do not change, except the two rule changes in th
   - the new rule worded as design.md says.
 
   How it runs:
-  - Two Cursor reviewers start together in herdr, `diff-review` and `security-review`, each in
-    its own pane, with their re-check rounds. A blocker, or a fix that rewrites a large part,
+  - Two reviewers start together, `diff-review` and `security-review`, each in
+    its own context, with their re-check rounds. A blocker, or a fix that rewrites a large part,
     gets a fresh full round. No other code review of the same diff.
   - Fix what holds, and take decisions to the user.
   - Note the outcome of every Design finding here: fixed, closed by an argued exception, or

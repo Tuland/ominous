@@ -63,7 +63,7 @@
   points to the skill for the details; `grep -n "full by default" CLAUDE.md` finds nothing.
 - [x] 3.3 `CLAUDE.local.md` (outside git): plan review for an audit-fix change only when a fix
   has a design choice, and then of that choice only; its Review is the auditor's re-check in its
-  own pane, plus `diff-review` when a fix changes logic, no `security-review` beside the auditor;
+  own context, plus `diff-review` when a fix changes logic, no `security-review` beside the auditor;
   the private backlog for nits and when to revisit it (a second contributor). Verify: the plan
   review and Review paragraphs name the exception.
 
@@ -85,8 +85,8 @@
   with no valid record, a changed environment or a new name (the lookups at the base); the record's
   two shas give the right base and the right gate-1 commit; the audit-fix path cannot carry other
   work; every place says the same thing.
-  - Two Cursor reviewers start together in herdr, `diff-review` and `security-review`, each in
-    its own pane, with their re-check rounds. A blocker, or a fix that rewrites a large part,
+  - Two reviewers start together, `diff-review` and `security-review`, each in
+    its own context, with their re-check rounds. A blocker, or a fix that rewrites a large part,
     gets a fresh full round. No other code review of the same diff.
   - Fix what holds, and take decisions to the user.
 

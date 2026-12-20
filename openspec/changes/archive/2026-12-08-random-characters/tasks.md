@@ -44,7 +44,7 @@
 
 ## 5. Review
 
-- [x] 5.1 Code review and security review of the change's diff (`git diff` plus new untracked files), read against proposal, specs and design and the "Security" section of `docs/development.md` (`service.json` is untrusted input; names reach file paths through `ThemeSlot`): two Cursor reviewers started together in herdr, `diff-review` and `security-review`, each in its own pane, with their re-check rounds (a fresh full round after a blocker or a fix that rewrites a large part). The diff review also checks `consume`, `shownPlayful` and `follow()`, which the live checks cannot see on the card. Fix what holds, take decisions to the user; verify no should-fix or blocker is left in either verdict.
+- [x] 5.1 Code review and security review of the change's diff (`git diff` plus new untracked files), read against proposal, specs and design and the "Security" section of `docs/development.md` (`service.json` is untrusted input; names reach file paths through `ThemeSlot`): two reviewers started together, `diff-review` and `security-review`, each in its own context, with their re-check rounds (a fresh full round after a blocker or a fix that rewrites a large part). The diff review also checks `consume`, `shownPlayful` and `follow()`, which the live checks cannot see on the card. Fix what holds, take decisions to the user; verify no should-fix or blocker is left in either verdict.
   Result (2026-12-08): diff-review, 3 rounds: blocker `reconcileBag` (an empty bag with a short
   round list skipped `dealRound`, so a round could start with the last character) fixed with
   tests; should-fixes fixed: one save per real alert (`pickNextFrom`), stale reads of

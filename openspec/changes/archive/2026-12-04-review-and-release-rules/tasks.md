@@ -23,7 +23,7 @@
 
 ## 4. Review
 
-- [x] 4.1 Code review and security review of this change's diff, in a context separate from the author's: two Cursor reviewers started together in herdr, `diff-review` (code review) and `security-review` (security brief, with the narrowed and skipped audit levels read against the threat model in `docs/development.md`, "Security"), each in its own pane, with their re-check rounds until no should-fix is left. Fix the findings inside the change; decisions go to the user
+- [x] 4.1 Code review and security review of this change's diff, in a context separate from the author's: two reviewers started together, `diff-review` (code review) and `security-review` (security brief, with the narrowed and skipped audit levels read against the threat model in `docs/development.md`, "Security"), each in its own context, with their re-check rounds until no should-fix is left. Fix the findings inside the change; decisions go to the user
 
 ## Workflow follow-up
 

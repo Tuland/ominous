@@ -27,7 +27,7 @@ eyes. The user chose a redraw of those cells (option W on sheet 082) as final.
   (the user asked for the solution to be recorded by part).
 - `CHANGELOG.md`: one line under Unreleased.
 - **Two read-only commands in `tools/grid-inspect.mjs`**, for the two measurements this work
-  needed and no tool offered (the Cursor consult wrote 4 node scripts of its own for the first,
+  needed and no tool offered (the separate consult wrote 4 node scripts of its own for the first,
   and the second was written by hand three times in the session):
   - `mirror <theme> <phase> <frame> [--rows A-B]`: finds the silhouette's symmetry axis (a
     column for an odd width, between two columns for an even one) and lists the mirrored cell

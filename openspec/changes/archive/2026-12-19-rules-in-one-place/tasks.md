@@ -112,8 +112,8 @@
   test; the two check policies kept apart; the notice table reachable only by own keys; every
   host, date and plain-object check of untrusted input still as strict as before; the QML
   binding loads.
-  - Two Cursor reviewers start together in herdr, `diff-review` and `security-review`, each in
-    its own pane, with their re-check rounds. A blocker, or a fix that rewrites a large part,
+  - Two reviewers start together, `diff-review` and `security-review`, each in
+    its own context, with their re-check rounds. A blocker, or a fix that rewrites a large part,
     gets a fresh full round. No other code review of the same diff.
   - Fix what holds, and take decisions to the user.
 

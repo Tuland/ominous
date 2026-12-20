@@ -119,8 +119,8 @@
   of `docs/development.md`. The untrusted inputs are `ominous.json`, `overrides.json`,
   `state.json` and `themes.json`; the sinks are `ominous.json`, its backup and the terminal
   launch.
-  - Two Cursor reviewers start together in herdr, `diff-review` and `security-review`, each in
-    its own pane, with their re-check rounds. A blocker, or a fix that rewrites a large part,
+  - Two reviewers start together, `diff-review` and `security-review`, each in
+    its own context, with their re-check rounds. A blocker, or a fix that rewrites a large part,
     gets a fresh full round.
   - The diff review also checks that the panel and the IPC reach the same `cmdSave` and
     `cmdReset`, that nothing is cleared before the read-back passes, and that no write happens

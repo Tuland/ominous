@@ -18,7 +18,7 @@ See proposal.md for the problem. What the code does today:
   carries the look (`Logic.look`), checked again by `Logic.normalizePayload`.
 - Every shipped playful tense phase: 12 frames x 900 ms, `loopFrom` 8, intro 7200 ms. `classic`
   has no sprite. The frame-by-frame scenes are in the exploration's
-  `drafts/phase-timing/scenes.yaml`; the round-2 review (Cursor) is summarized in its
+  `drafts/phase-timing/scenes.yaml`; the round-2 review is summarized in its
   `proposal.md`.
 
 ## Goals / Non-Goals

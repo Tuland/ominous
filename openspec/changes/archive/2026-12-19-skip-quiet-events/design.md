@@ -17,7 +17,7 @@ title, trimmed and folded for case and accents, against the user's list, matched
 "contains"; an untitled event is never quiet; the field is set "whichever switches are on".
 OmaCal 5.4.0 sent no such field.
 
-The shape (no key) was settled in explore: the user, then two separate Cursor opinions. The
+The shape (no key) was settled in explore: the user, then two separate opinions. The
 first, asked about this case, chose a key with default `true`; the second, asked first for a
 general rule on what Ominous takes from OmaCal, chose no key at 0.88. The user chose no key.
 

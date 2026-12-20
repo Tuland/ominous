@@ -10,9 +10,9 @@
 
 ## 2. Review
 
-- [x] 2.1 Code review and security review of this change's diff, in a context separate from the author's: two Cursor reviewers started together in herdr (`diff-review` and `security-review`, the second pane under the first), against the proposal, with their re-check rounds until no should-fix is left. Fix the findings inside the change; decisions go to the user
+- [x] 2.1 Code review and security review of this change's diff, in a context separate from the author's: two reviewers started together (`diff-review` and `security-review`), against the proposal, with their re-check rounds until no should-fix is left. Fix the findings inside the change; decisions go to the user
 
-- [x] 2.2 Review findings (Cursor `security-review`: no findings; `diff-review`: approve, nits on the style test's stripper): template literals are no longer stripped, so a `${Color.x}` inside one is seen; a `/*` inside a quoted string, or a `//` or `/*` inside a template literal, can still hide code after it, a documented limit (`ponytail:` comment; no QML file has a template literal in code). Checked with `node --test tests/style.test.mjs` (148/148)
+- [x] 2.2 Review findings (`security-review`: no findings; `diff-review`: approve, nits on the style test's stripper): template literals are no longer stripped, so a `${Color.x}` inside one is seen; a `/*` inside a quoted string, or a `//` or `/*` inside a template literal, can still hide code after it, a documented limit (`ponytail:` comment; no QML file has a template literal in code). Checked with `node --test tests/style.test.mjs` (148/148)
 
 ## Workflow follow-up
 

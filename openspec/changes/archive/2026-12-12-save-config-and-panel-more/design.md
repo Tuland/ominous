@@ -24,7 +24,7 @@ See proposal.md for why. The relevant state today:
   `ConfirmDialog.handleKey` from it.
 - `bar-widget` decision 4 ruled out writing `ominous.json`, and decision 12 records two reviews
   against it. Both weighed the plugin writing the file on every panel change. A design review of
-  this change (Cursor, 2026-12-11) found their objections do not hold for one explicit save, and
+  this change (2026-12-11) found their objections do not hold for one explicit save, and
   that the earlier plan of printing the effective config with `config` would have frozen
   `joinHosts` and the epoch defaults into the file. `config` stays as it is.
 

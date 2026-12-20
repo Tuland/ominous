@@ -59,8 +59,8 @@
   with nothing from data; the trap matches the agenda's; the pattern test, the two GNU `timeout`
   tests and the `Service.qml` source check hold what the spec scenario says; every
   rewritten map line matches the code and the launcher on this machine.
-  - Two Cursor reviewers start together in herdr, `diff-review` and `security-review`, each in
-    its own pane, with their re-check rounds. A blocker, or a fix that rewrites a large part,
+  - Two reviewers start together, `diff-review` and `security-review`, each in
+    its own context, with their re-check rounds. A blocker, or a fix that rewrites a large part,
     gets a fresh full round. No other code review of the same diff.
   - Fix what holds, and take decisions to the user.
 
@@ -72,4 +72,4 @@
 - Archive the change. No CHANGELOG entry: the calendar list is part of the bar panel, new in
   0.4.0.
 - Commit when the user asks; then the release-audit agent re-checks finding 1 and nits 2 and 4
-  in its pane, and the release goes on (fast-forward `main`, step 3 of `ominous-release`).
+  in its own context, and the release goes on (fast-forward `main`, step 3 of `ominous-release`).

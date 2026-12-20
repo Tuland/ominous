@@ -180,7 +180,7 @@ model every 5 s and rebuilding the rows would close an open menu. The veil is a 
 Custom" with a one-line description, and the slider shows only for Custom; Reset sits at the
 right end of its row's label line.
 
-After a design review of the live panel (Cursor, 2026-12-10) the layout follows the shell's own
+After a design review of the live panel (2026-12-10) the layout follows the shell's own
 panels (power, mv7plus, audio): one left edge for everything; a `PanelSeparator` and a
 `PanelSectionHeader` per section; each setting on one line, name on the left and its
 `ToggleSwitch` or `NumberField` (with its unit) on the right, Reset between them; a one-line
@@ -247,7 +247,7 @@ other backlog item, a summon for a different meeting on an open card, is already
 
 ### 12. Editable lists: menus, and join hosts by difference
 Seen live: a list in the panel is too tall, `ominous.json` has no default list to edit, and a
-`joinHosts` there replaces all 17 hosts. Two design reviews (Cursor, 2026-12-10) weighed letting
+`joinHosts` there replaces all 17 hosts. Two design reviews (2026-12-10) weighed letting
 the plugin write `ominous.json` and advised against it (Reset, JSONC comments, two writers, mode
 and character still elsewhere). So:
 - Each list is one line in the panel; its entries are chosen in `qs.Ui`'s `MultiSelect`, a

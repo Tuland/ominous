@@ -188,7 +188,7 @@
 ## 7. Review
 
 - [x] 7.1 Run a code review and a security review of this change's diff in a separate context:
-  - a fresh Cursor reviewer in a herdr pane, with a neutral brief (read-only, no network, no
+  - a fresh reviewer, with a neutral brief (read-only, no network, no
     `gh` or `curl`, no shell experiments; only what to read and the answer format);
   - plus `/code-review` and `/security-review`.
 

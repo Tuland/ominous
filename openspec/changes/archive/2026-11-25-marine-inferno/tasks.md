@@ -63,7 +63,7 @@
 
 ## 8. Review
 
-- [x] 8.1 Code review and security review of this change's diff in a separate context: a fresh Cursor reviewer in a herdr pane, with a neutral brief (read-only, no network, no `gh` or `curl`, no shell experiments, what to read and the answer format only), plus `/code-review` and `/security-review`. Read it against the proposal, the spec delta, the design and the Security section of `docs/development.md`, with attention to `loopFrom` and the grid reader as untrusted-input paths. Check the reviewer's commands in its transcript afterwards. Fix the findings inside the change, and take decisions to the user
+- [x] 8.1 Code review and security review of this change's diff in a separate context: a fresh reviewer, with a neutral brief (read-only, no network, no `gh` or `curl`, no shell experiments, what to read and the answer format only), plus `/code-review` and `/security-review`. Read it against the proposal, the spec delta, the design and the Security section of `docs/development.md`, with attention to `loopFrom` and the grid reader as untrusted-input paths. Check the reviewer's commands in its transcript afterwards. Fix the findings inside the change, and take decisions to the user
 
 ## Workflow follow-up
 

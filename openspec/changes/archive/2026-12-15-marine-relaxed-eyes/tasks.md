@@ -55,7 +55,7 @@
   `grid-inspect mirror` and `photo` commands. Verify: IDs follow EYE-08 with no
   renumbering, and `tests/style.test.mjs` / `tests/run.sh --unit` still pass.
 - [x] 3.2 Add a line to `drafts/marine/history/HISTORY.md` (drafts, git-ignored) for sheets
-  073-082 and the Cursor consult. Verify: the item names the chosen option W and the rejected ones.
+  073-082 and the separate consult. Verify: the item names the chosen option W and the rejected ones.
 - [x] 3.3 Add the user-visible line under `### Changed` of `## [Unreleased]` in `CHANGELOG.md`
   (the marine's relaxed eyes redrawn). Verify: the bullet sits under that heading, and
   `tests/packaging.test.mjs` (Unreleased on top) passes.
@@ -77,8 +77,8 @@
   untracked files), read against the proposal, the design and the "Security" section of
   `docs/development.md`. The untrusted input is the PNG `grid-inspect photo` reads; the shipped
   part is art grids and a generated theme file only.
-  - Two Cursor reviewers start together in herdr, `diff-review` and `security-review`, each in
-    its own pane, with their re-check rounds. A blocker, or a fix that rewrites a large part,
+  - Two reviewers start together, `diff-review` and `security-review`, each in
+    its own context, with their re-check rounds. A blocker, or a fix that rewrites a large part,
     gets a fresh full round.
   - The diff review also checks that only the relaxed frame changed, that the 11 cells match
     design.md, and that the new checks.md entries match the sheets.

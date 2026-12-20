@@ -151,7 +151,7 @@ through mise it depends on mise's internal install layout (measured: the `aube` 
 the lint passes (locally, on pre-push and in CI), and splits the pinned versions between
 `mise.toml` and the lockfile; a hand-written `.d.ts` is a second description of Node that can
 drift. None of them would catch an index outside the grid, the bug the tool exists to prevent; the
-tests do. A second opinion (Cursor, read-only, 2026-12-07) reached the same verdict.
+tests do. A second opinion (read-only, 2026-12-07) reached the same verdict.
 
 `tests/style.test.mjs` is extended to `tools/*.mjs`: a header comment (after the `#!` line when
 there is one) and a JSDoc block above every function, whether written `function name(`,
