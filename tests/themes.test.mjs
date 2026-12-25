@@ -2,7 +2,7 @@
 import { readFileSync, readdirSync } from "node:fs"
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
-import { L } from "./helpers.mjs"
+import { L, shippedCharacters } from "./helpers.mjs"
 
 describe("theme files", () => {
   const sprite = {
@@ -210,7 +210,7 @@ describe("theme choice", () => {
 })
 
 describe("theme commands", () => {
-  const shippedFiles = ["boss.json", "classic.json", "marine.json", "shiba.json"]
+  const shippedFiles = ["classic.json", ...shippedCharacters().map((n) => n + ".json")].sort()
   const cfgD = L.normalizeConfig(null, 1)
   const names = (cat) => [...cat].map((t) => t.name)   // copied out of the vm realm for deepEqual
 
@@ -419,8 +419,8 @@ describe("shipped themes", () => {
   const files = readdirSync(themesDir).filter((f) => f.endsWith(".json"))
   const load = (file) => JSON.parse(readFileSync(new URL(file, themesDir), "utf8"))
 
-  test("classic, marine, shiba and boss exist", () => {
-    for (const f of ["classic.json", "marine.json", "shiba.json", "boss.json"]) assert.ok(files.includes(f), f)
+  test("classic and every shipped character exist", () => {
+    for (const f of ["classic.json", ...shippedCharacters().map((n) => n + ".json")]) assert.ok(files.includes(f), f)
   })
 
   for (const file of files) {
@@ -441,11 +441,11 @@ describe("shipped themes", () => {
   })
 
   // every playful character is a 40x40 bust
-  for (const [name, size] of [["marine", 40], ["shiba", 40], ["boss", 40]]) {
+  for (const name of shippedCharacters()) {
     test(name + ": three distinct expressions, captions, growing animation", () => {
       const t = L.normalizeTheme(load(name + ".json"))
-      assert.equal(t.cols, size)
-      assert.equal(t.rows, size)
+      assert.equal(t.cols, 40)
+      assert.equal(t.rows, 40)
       const ph = t.phases
       assert.equal(ph.relaxed.frames.length, 1)                                             // relaxed stands still
       assert.ok(ph.tense.frames.length >= 2 && ph.angry.frames.length >= 2)
@@ -463,7 +463,7 @@ describe("shipped themes", () => {
     })
   }
 
-  for (const name of ["marine", "shiba", "boss"])
+  for (const name of shippedCharacters())
   test(name + ": tense and angry play an intro once, then loop; the jolt waits for the loop", () => {
     const ph = L.normalizeTheme(load(name + ".json")).phases
     assert.ok(ph.tense.loopFrom > 0 && ph.tense.loopFrom < ph.tense.frames.length)
@@ -491,8 +491,11 @@ describe("shipped themes", () => {
     const artDir = new URL("../tools/art/", import.meta.url)
     const schema = JSON.parse(readFileSync(new URL("characters.schema.json", artDir), "utf8"))
     const keys = Object.keys(schema).filter((k) => !k.startsWith("_"))
-    const names = readdirSync(artDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)
-    assert.deepEqual(names.sort(), ["boss", "marine", "shiba"])
+    const names = shippedCharacters()
+    // Both ways: every folder has its theme file, and every theme file but classic has its folder.
+    const themeNames = readdirSync(new URL("../themes/", import.meta.url)).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5))
+    assert.deepEqual(names.filter((n) => !themeNames.includes(n)), [], "folders of tools/art/ with no themes/<name>.json")
+    assert.deepEqual(themeNames.filter((n) => n !== "classic" && !names.includes(n)), [], "theme files with no folder in tools/art/")
     for (const name of names) {
       const c = JSON.parse(readFileSync(new URL(name + "/character.json", artDir), "utf8")), where = name + "/character.json"
       assert.deepEqual(Object.keys(c).sort(), keys.slice().sort(), where + ": the schema's keys, no more, no fewer")
@@ -724,7 +727,7 @@ describe("storyboards", () => {
   const schema = JSON.parse(readFileSync(new URL("storyboard.schema.json", artDir), "utf8"))
   const theme = (name) => L.normalizeTheme(JSON.parse(readFileSync(new URL(`../themes/${name}.json`, import.meta.url), "utf8")))
   const board = (name) => JSON.parse(readFileSync(new URL(name + "/storyboard.json", artDir), "utf8"))
-  const shipped = ["marine", "shiba", "boss"]
+  const shipped = shippedCharacters()
 
   test("the schema: every standard has a description, a source, a known measure and known checks", () => {
     for (const [name, s] of Object.entries(schema.standards)) {

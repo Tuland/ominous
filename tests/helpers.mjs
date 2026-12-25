@@ -1,10 +1,20 @@
-// Loads Logic.js the way QML does (minus the pragma) and shares the fixtures every test file uses.
+// Shares Logic.js (loaded by tools/logic.mjs) and the fixtures and helpers every test file uses.
 // Run all tests: node --test tests/      (tests/run.sh also runs the live checks)
-import { readFileSync } from "node:fs"
-import vm from "node:vm"
+import { readFileSync, readdirSync } from "node:fs"
+import { L } from "../tools/logic.mjs"
+export { L }
 
-export const L = {}
-vm.runInNewContext(readFileSync(new URL("../Logic.js", import.meta.url), "utf8").replace(".pragma library", ""), L)
+/** A file's text, by its path from the repository root. */
+export const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8")
+/** A JSON round trip: Logic's objects come from another realm, so deepEqual needs plain copies. */
+export const plain = (v) => JSON.parse(JSON.stringify(v))
+/** Every row of a panel model, section after section. */
+export const rows = (m) => m.sections.flatMap((s) => s.rows)
+/** The panel model's row with this key. */
+export const row = (m, key) => rows(m).find((r) => r.key === key)
+/** The shipped characters, sorted: the folders of tools/art/, which the themes are drawn from. */
+export const shippedCharacters = () => readdirSync(new URL("../tools/art/", import.meta.url), { withFileTypes: true })
+  .filter((d) => d.isDirectory()).map((d) => d.name).sort()
 
 export const cfg = L.normalizeConfig({ calendars: ["Work@Example.com"], leadSeconds: 60 })
 export const now = 1_000_000_000_000

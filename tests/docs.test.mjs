@@ -1,11 +1,10 @@
 // The README and docs/ stay true to the code, and every link in them leads somewhere.
-import { readFileSync, readdirSync, existsSync } from "node:fs"
+import { readdirSync, existsSync } from "node:fs"
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
-import { L } from "./helpers.mjs"
+import { L, read } from "./helpers.mjs"
 import { generated } from "../tools/make-config-docs.mjs"
 
-const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8")
 const exists = (path) => existsSync(new URL("../" + path, import.meta.url))
 const listMd = (dir) => readdirSync(new URL("../" + dir, import.meta.url)).filter((f) => f.endsWith(".md")).map((f) => dir + f)
 // User pages at the top of docs/; pages for people working on Ominous in docs/contributing/.

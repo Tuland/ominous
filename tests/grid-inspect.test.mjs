@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url"
 import assert from "node:assert/strict"
 import { after, describe, test } from "node:test"
 import { deflateSync, crc32 } from "node:zlib"
-import { InspectError, decodePng, diff, diffSince, find, loadTheme, mirror, palette, photo, readPng, safe, show } from "../tools/grid-inspect.mjs"
+import { InspectError, decodePng, diff, diffSince, find, loadTheme, mirror, palette, phases, photo, readPng, safe, show } from "../tools/grid-inspect.mjs"
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url))
 const TOOL = ROOT + "tools/grid-inspect.mjs"
@@ -79,6 +79,40 @@ describe("grid-inspect: show", () => {
   test("a phase with no frames in an otherwise valid sprite", () => {
     const t = loadTheme(tiny({ a: "#000000" }, { relaxed: [["aa"]] }))
     throwsWith(() => show(t, "angry", "0"), 2, /no frames in angry/)
+  })
+})
+
+describe("grid-inspect: show --mean and phases", () => {
+  test("--mean: the luma of the cells with a #rrggbb value, by hand; transparent and roles left out", () => {
+    // Gray a (L 30) and b (L 90), c transparent, d a role. Rows 0-1, cols 1-2 are b c / a b:
+    // (90 + 30 + 90) / 3 = 70 over 3 of 4 cells.
+    const t = loadTheme(tiny({ a: "#1e1e1e", b: "#5a5a5a", c: "transparent", d: "accent" }, { relaxed: [["abc", "dab"]], tense: [["abc", "dab"]], angry: [["abc", "dab"]] }))
+    const last = (out) => out.split("\n").at(-1)
+    assert.equal(last(show(t, "relaxed", "0", "0-1", "1-2", true)), "mean L 70 over 3 of 4 cells (the rest transparent or a role)")
+    assert.equal(last(show(t, "relaxed", "0", "0-0", "2-2", true)), "mean L none: no cell of the 1 has a #rrggbb value")
+    // A range of the marine, computed here from its palette.
+    const raw = rawOf("marine"), rows = marine.phases.tense.frames[3].slice(28, 32).map((r) => r.slice(12, 25))
+    const ls = rows.join("").split("").map((l) => raw.palette[l]).filter((v) => /^#[0-9a-f]{6}$/i.test(v))
+      .map((v) => [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16))).map(([r, g, b]) => 0.3 * r + 0.59 * g + 0.11 * b)
+    assert.match(last(show(marine, "tense", "3", "28-31", "12-24", true)), new RegExp(`^mean L ${Math.round(ls.reduce((a, b) => a + b, 0) / ls.length)} over ${ls.length} of 52 cells`))
+    assert.equal(show(marine, "tense", "3", "28-31", "12-24"), show(marine, "tense", "3", "28-31", "12-24", true).split("\n").slice(0, -1).join("\n"))
+  })
+
+  test("phases: the marine's frame counts, loopFrom and frameMs are its theme file's", () => {
+    const raw = rawOf("marine"), lines = phases(marine).split("\n")
+    assert.equal(lines.length, 3)
+    for (const [i, p] of ["relaxed", "tense", "angry"].entries()) {
+      const spec = raw.phases[p], loopFrom = spec.loopFrom ?? 0
+      assert.match(lines[i], new RegExp(`^${p}: ${spec.frames.length} frames, 40x40, loopFrom ${loopFrom}, frameMs ${marine.phases[p].frameMs},`))
+      if (spec.frameMs !== undefined) assert.equal(marine.phases[p].frameMs, spec.frameMs)
+    }
+    assert.match(lines[1], /intro 7\.2 s, loop 3\.6 s$/)
+  })
+
+  test("the script: --mean takes no value, phases takes one theme", () => {
+    assert.match(run(["show", "marine", "relaxed", "0", "--rows", "0-1", "--mean"]).stdout, /^mean L /m)
+    assert.equal(run(["phases", "marine"]).stdout, phases(marine) + "\n")
+    assert.equal(run(["phases"]).status, 2)
   })
 })
 
@@ -476,7 +510,7 @@ describe("grid-inspect: the script", () => {
 
   test("in a copy of the repository: frames not compared exit 0, and the stale check warns", () => {
     const copy = join(scratch, "repo")
-    for (const p of ["Logic.js", "tools/grid-inspect.mjs", "tools/draw-themes.py", "tools/art", "themes"]) cpSync(ROOT + p, join(copy, p), { recursive: true })
+    for (const p of ["Logic.js", "tools/grid-inspect.mjs", "tools/logic.mjs", "tools/draw-themes.py", "tools/art", "themes"]) cpSync(ROOT + p, join(copy, p), { recursive: true })
     const git = (...args) => execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: copy, env: noGit, encoding: "utf8" })
     git("init", "-q")
     git("add", ".")
@@ -510,8 +544,9 @@ describe("grid-inspect: the script", () => {
 describe("grid-inspect: read only", () => {
   test("its imports are only what reading needs", () => {
     const imports = [...readFileSync(TOOL, "utf8").matchAll(/^import (.+) from "([^"]+)"$/gm)].map((m) => m[2] + " " + m[1])
-    assert.deepEqual(imports.sort(), ["node:child_process { execFileSync }", "node:fs { closeSync, constants, fstatSync, openSync, readFileSync, readSync }", "node:path { resolve }",
-                                      "node:url { fileURLToPath, pathToFileURL }", "node:vm vm", "node:zlib { inflateSync }"])
+    // ./logic.mjs only reads Logic.js.
+    assert.deepEqual(imports.sort(), ["./logic.mjs { L }", "node:child_process { execFileSync }", "node:fs { closeSync, constants, fstatSync, openSync, readFileSync, readSync }", "node:path { resolve }",
+                                      "node:url { fileURLToPath, pathToFileURL }", "node:zlib { inflateSync }"])
   })
 
   test("the checkout's git status does not change", () => {

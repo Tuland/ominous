@@ -22,10 +22,10 @@ LIGHT="Catppuccin Latte"; DARK="Gruvbox"
 SNAP=$(mktemp -d)
 
 SHOOT=$(dirname "$0")/../tools/shoot-card.sh
+# shellcheck source=tools/capture.sh
+source "$(dirname "$0")/../tools/capture.sh"
 # Whether a card of this plugin is on screen; a Hyprland that cannot say counts as yes.
-layer() { local l; l=$(hyprctl layers -j 2>/dev/null) || return 0; grep -q '"namespace": *"ominous-alert"' <<< "$l"; }
-# Holds real alerts for 60 s more.
-hold_alerts() { [[ $(omarchy-shell ominous hold 60 2>/dev/null) == ok ]]; }
+layer() { local l; l=$(hyprctl layers -j 2>/dev/null) || return 0; grep -q "\"namespace\": *\"$ALERT_LAYER\"" <<< "$l"; }
 
 #######################################
 # Describes everything a theme change could touch, as stable text.
@@ -74,7 +74,7 @@ echo "saved: $ORIGINAL ($(wc -l < "$SNAP/before.txt") manifest lines) -> $SNAP"
 
 # Nothing is changed yet: a plugin that cannot hold, or a card on screen once held, stops the run
 # here (the card is left as it is).
-hold_alerts || { echo "the running plugin cannot hold alerts: restart the shell" >&2; rm -rf "$SNAP"; exit 1; }
+can_hold || { echo "the running plugin cannot hold alerts: restart the shell" >&2; rm -rf "$SNAP"; exit 1; }
 for _ in $(seq 25); do layer || break; sleep 0.2; done
 if layer; then
   omarchy-shell -q ominous hold 0 2>/dev/null
@@ -129,13 +129,13 @@ shoot() {
 }
 
 for theme in "$LIGHT" "$DARK"; do
-  hold_alerts   # the theme change takes a while; no gap before the next shot
+  can_hold   # the theme change takes a while; no gap before the next shot
   OMARCHY_THEME_HEADLESS=1 OMARCHY_THEME_SKIP_BACKGROUND=1 omarchy-theme-set "$theme" >/dev/null || { echo "FAIL omarchy-theme-set '$theme'"; exit 1; }
   apply_palette; sleep 1.5
   slug=${theme// /-}
-  for art in marine shiba boss; do
+  while IFS= read -r art; do
     for phase in relaxed tense angry; do shoot "$art-$slug-$phase" "$art" playful "$phase"; done
-  done
+  done < <(shipped_characters)
   shoot "classic-$slug-angry" marine professional angry
 done
 echo "screenshots: $OUT"

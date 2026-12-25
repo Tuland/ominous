@@ -20,6 +20,8 @@
 
 set -u
 cd "$(dirname "$0")/.." || exit 2
+# shellcheck source=tools/capture.sh
+source tools/capture.sh
 OUT=docs/images
 BG='#060B1E' FG='#B9A99A' HEAD='#F6C9A0' LABEL='#7D82D9' FRAME='#1E2650'
 CELL=3
@@ -31,21 +33,6 @@ done
 for tool in magick python3 fc-match; do command -v $tool >/dev/null || { echo "missing: $tool"; exit 1; }; done
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$OUT"
-
-#######################################
-# Prints the file of an installed font, or stops the run when fontconfig only has a stand-in.
-# Arguments:
-#   The family and style, as fc-match reads them (e.g. "JetBrainsMono Nerd Font:style=Bold").
-# Outputs:
-#   The font file's path; the reason on stderr when it is missing.
-#######################################
-font_file() {
-  local file family
-  file=$(fc-match -f '%{file}' "$1") family=$(fc-match -f '%{family}' "$1")
-  [[ $family == *"${1%%:*}"* && -f $file ]] && { echo "$file"; return; }
-  echo "font missing: $1 (Omarchy's default font)" >&2
-  exit 1
-}
 
 #######################################
 # Writes a PNG with no time stamps, at the highest compression, so a rerun gives the same bytes.
@@ -163,18 +150,9 @@ art_character() {
 #######################################
 need_ethereal() {
   local name
-  name=$(cat "$HOME/.local/state/omarchy/current/theme.name" 2>/dev/null)
+  name=$(omarchy_theme_name)
   [[ $name == ethereal ]] && return
   echo "the card and panel pictures are made under the Omarchy theme ethereal (now: ${name:-unknown}); switch to it, or run only: $0 art" >&2
-  exit 1
-}
-
-#######################################
-# Holds real alerts for 60 s more, or stops the run when the plugin cannot.
-#######################################
-hold_alerts() {
-  [[ $(omarchy-shell ominous hold 60 2>/dev/null) == ok ]] && return 0
-  echo "the running plugin cannot hold alerts: restart the shell" >&2
   exit 1
 }
 

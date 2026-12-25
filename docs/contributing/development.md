@@ -48,13 +48,15 @@ goes is under [Design](#design).
 | `themes/` | The shipped themes. `marine`, `shiba` and `boss` are drawn by `tools/draw-themes.py`: change the art there and rerun it, never the JSON by hand (`tests/run.sh` fails if they differ). All three come from text grids in `tools/art/<theme>/`, exported from drafts and read by the script. |
 | `tools/draw-themes.py` | Draws the shipped characters and writes their JSON. |
 | `tools/art/<theme>/` | The text grids of a redrawn character, one `<phase>.txt` per phase, read by `tools/draw-themes.py` (`marine`, `shiba` and `boss`). |
-| `tools/grid-inspect.mjs` | Inspects the frames of `themes/<theme>.json`, read only: a crop, what changed between frames or since a git revision, where a color sits, the palette, a frame's mirror symmetry; and a reference PNG measured under the cell grid. For agents: `.claude/skills/ominous-theme/inspect.md`. |
+| `tools/grid-inspect.mjs` | Inspects the frames of `themes/<theme>.json`, read only: a crop, what changed between frames or since a git revision, where a color sits, the palette, each phase's frames and timing (`phases`), a frame's mirror symmetry, the mean lightness of a crop (`show --mean`); and a reference PNG measured under the cell grid. For agents: `.claude/skills/ominous-theme/inspect.md`. |
 | `tools/setup-dev.sh` | Fetches the development-only third-party tools (`mise run setup`). |
 | `.claude/skills/codixel/`, `drafts/` | Ignored by git: the fetched pixel-art skill, and the drafts made while exploring new art (reference images, draft scripts, comparison sheets). A unit test checks that both stay ignored. Never shipped. |
+| `tools/logic.mjs` | Loads `Logic.js` the way QML does, once, for the Node tools and the tests (`tests/helpers.mjs` re-exports it). |
 | `tools/make-config-docs.mjs` | Writes `docs/ominous.example.jsonc` and `docs/ominous.schema.json` from the config declaration in `Logic.js` (`--check` only compares); a unit test fails when they are stale. |
 | `.githooks/pre-push` | The pre-push hook: runs the unit checks before every push except a deletion. |
 | `tools/lint.sh` | Static checks: `qmllint` on the QML, `shellcheck` on the scripts, `tsc` on the JSDoc types of `Logic.js`, `mypy` on the Python. |
-| `tools/shoot-card.sh` | Photographs one theme in one phase: a synthetic card on an opaque veil, never the desktop. Holds real alerts while it runs (`hold`) and stops if a card is already on screen; `make-preview.sh` and `theme-check.sh` hold them for their whole run. Every shot is a still card: the payload's `still: {nowMs, frame}` holds the card at a fixed time and one sprite frame, with no animation, no jolt and no closing by itself, so the same arguments give the same picture (start 10:00, end 10:30; relaxed and tense drawn at 09:50:30, angry at 10:01:35, local time). `OMINOUS_SHOOT_FRAME=<n>` picks the frame (default 0; the phase's first when it has fewer); `OMINOUS_SHOOT_WAIT=<seconds>` (0 to 30) waits longer (or shorter) than the default 1.6 s for the veil to turn opaque before the capture. Only screenshot tools send `still`; the input guard keeps the real clock. |
+| `tools/capture.sh` | The capture helpers, sourced by `shoot-card.sh`, `shoot-panel.sh`, `make-preview.sh`, `make-doc-images.sh` and `tests/theme-check.sh`: the hold of real alerts, the check for the card's layer, the font lookup and the Omarchy theme's name (`tests/tools.test.mjs` ties its values to `Logic.js` and `Alert.qml`). |
+| `tools/shoot-card.sh`, `tools/still-payload.mjs` | Photographs one theme in one phase: a synthetic card on an opaque veil, never the desktop. The payload comes from `still-payload.mjs`, built from `Logic.js`; the optional notice is any kind of `NOTICE_KINDS`. Holds real alerts while it runs (`hold`) and stops if a card is already on screen; `make-preview.sh` and `theme-check.sh` hold them for their whole run. Every shot is a still card: the payload's `still: {nowMs, frame}` holds the card at a fixed time and one sprite frame, with no animation, no jolt and no closing by itself, so the same arguments give the same picture (start 10:00, end 10:30; relaxed and tense drawn at 09:50:30, angry at 10:01:35, local time). `OMINOUS_SHOOT_FRAME=<n>` picks the frame (default 0; the phase's first when it has fewer); `OMINOUS_SHOOT_WAIT=<seconds>` (0 to 30) waits longer (or shorter) than the default 1.6 s for the veil to turn opaque before the capture. Only screenshot tools send `still`; the input guard keeps the real clock. |
 | `tools/shoot-panel.sh` | Photographs the bar panel in one `demo` scene (`basic`, `more`, `strategy`, `changed`): made-up data only, cropped to the panel card from the rectangle the widget reports (`demoPanel`), corners outside its radius transparent, never the bar or the desktop. Holds real alerts while it runs and stops if a card is on screen; the panel opens on the focused monitor and takes the keyboard for a few seconds (at most 20). Only on Omarchy's own bar. |
 | `tools/render-frames.py` | Renders a theme's frames as pictures, exactly as the card draws them (one PPM per frame, a cell size, over a background color): the faces and strips of `make-doc-images.sh` and `make-preview.sh` need no screenshot. |
 | `tools/make-doc-images.sh`, `docs/images/` | The pictures of the README and the docs, and the script that makes them: `cards` (two still cards, `shoot-card.sh`), `panels` (the four demo scenes, `shoot-panel.sh`) and `art` (each character's faces, filmstrip and angry animation, rendered from the theme files). `cards` and `panels` need the running shell and the Omarchy theme `ethereal`, and hold real alerts; `art` runs anywhere and gives the same bytes on every run. |
@@ -118,6 +120,9 @@ tools/lint.sh                # lint only: qmllint, shellcheck, tsc, mypy
 tests/run.sh --live --restart --keys   # live only, after a QML edit; --keys also types M on the card
 tests/run.sh --restart --refresh       # all checks; --refresh also checks that a test card stays open
                                        # across an agenda refresh (about a minute). Run before a release
+tests/run.sh --live --only hold,demo   # only these blocks, plus the `afterwards` checks. Blocks: status,
+    # mode, settings, save, themes, theme-commands, characters, preview, link, closing, refresh,
+    # hold, demo, keys (naming refresh or keys turns it on)
 tests/theme-check.sh <dir>   # the card under a light and a dark Omarchy theme, screenshots in <dir>;
                              # puts your Omarchy theme back and proves it
 tools/shoot-panel.sh <scene> <out.png>  # the bar panel with made-up data (demo scene), cropped to the panel
@@ -139,7 +144,8 @@ is not JavaScript; `mypy --strict` checks `tools/*.py`. Both come from `mise.tom
 missing one fails with a hint to run `mise install`.
 
 Every `tests/run.sh` adds a line to `tests/results.log` (not committed): date, commit, results
-and what failed. On GitHub, `.github/workflows/tests.yml` runs `tests/run.sh --unit` on every
+and what failed; a run with `--only` writes `(only <list>)` after its live count. A release, and a
+task that asks for a whole run, needs a line without `only`. On GitHub, `.github/workflows/tests.yml` runs `tests/run.sh --unit` on every
 push and pull request; the live checks need a running shell and stay local.
 
 A `pre-push` hook runs `tests/run.sh --unit` (through `mise exec` when mise is installed) and
@@ -152,6 +158,12 @@ for a few seconds each, and for about a minute in a row with `--refresh` (longer
 is not read).
 They restore the state files and any user theme they touch, and check that `ominous.json` is
 unchanged.
+
+With `--restart`, the checks wait by the clock, up to 60 s, until `status` says `ready: true`, and
+print one `INFO restart: ready after N s` line. A failed restart check prints its diagnostics in
+its failure reason, which `tests/results.log` keeps: the seconds the restart took and its exit
+status, the seconds until `status` answered and until `ready: true`, whether the status read
+failed, and the process ID and start time of the shell before and after. No shell log is copied.
 
 ## Code style
 

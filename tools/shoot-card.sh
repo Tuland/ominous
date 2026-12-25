@@ -3,8 +3,8 @@
 #   tools/shoot-card.sh <playful-theme> <professional|playful> <relaxed|tense|angry> <out.png> [title] [link] [notice]
 # e.g. tools/shoot-card.sh shiba playful angry /tmp/shiba-angry.png
 # The link defaults to a Meet one; give another to photograph how an unrecognized link looks.
-# The notice (changed, moved, removed or declined) adds the note a calendar change shows; none
-# by default, so tools/make-preview.sh is unaffected.
+# The notice (any kind of NOTICE_KINDS in Logic.js) adds the note a calendar change shows; none
+# by default, so tools/make-preview.sh is unaffected. The payload comes from tools/still-payload.mjs.
 #
 # It summons a synthetic meeting straight into the overlay, with the theme files read from
 # themes/ (or a path to any theme JSON) and `dim: 1`: the veil behind the card is then opaque,
@@ -32,55 +32,27 @@
 
 set -u
 cd "$(dirname "$0")/.." || exit 2
+# shellcheck source=tools/capture.sh
+source tools/capture.sh
 [[ $# -ge 4 ]] || { sed -n '2,3p' "$0"; exit 2; }
 theme=$1 mode=$2 phase=$3 out=$4 title=${5:-Quarterly planning} link=${6:-https://meet.google.com/} notice=${7:-}
-case $mode in professional|playful) ;; *) echo "mode must be professional or playful"; exit 2 ;; esac
-case $phase in relaxed|tense|angry) ;; *) echo "phase must be relaxed, tense or angry"; exit 2 ;; esac
-case $notice in ''|changed|moved|removed|declined) ;; *) echo "notice must be changed, moved, removed or declined"; exit 2 ;; esac
 [[ -f $theme ]] && theme_file=$theme || theme_file=themes/$theme.json
 [[ -f $theme_file ]] || { echo "no theme file: $theme_file"; exit 1; }
 frame=${OMINOUS_SHOOT_FRAME:-0} wait=${OMINOUS_SHOOT_WAIT:-1.6}
 [[ $frame =~ ^[0-9]+$ ]] || { echo "OMINOUS_SHOOT_FRAME must be a whole number from 0: $frame" >&2; exit 2; }
+# The payload, from Logic.js (tools/still-payload.mjs); it refuses an unknown mode, phase or notice.
+payload=$(node tools/still-payload.mjs "$mode" "$phase" "$theme_file" "$title" "$link" "$notice" "$frame") || exit 2
 # At most 30 s: the hold lasts 60 s and is renewed only before each try, and a still card never
 # closes by itself, so a longer wait could let a real alert replace the card before the capture.
 if ! [[ $wait =~ ^([0-9]+(\.[0-9]*)?|\.[0-9]+)$ ]] || ! python3 -I -c 'import sys; sys.exit(float(sys.argv[1]) > 30)' "$wait"; then
   echo "OMINOUS_SHOOT_WAIT must be a number of seconds from 0 to 30: $wait" >&2; exit 2
 fi
-for tool in grim magick python3; do command -v $tool >/dev/null || { echo "missing: $tool"; exit 1; }; done
+for tool in grim magick python3 node; do command -v $tool >/dev/null || { echo "missing: $tool"; exit 1; }; done
 
 ID=$(python3 -c 'import json; print(json.load(open("manifest.json"))["id"])')
 omarchy-shell ominous status >/dev/null 2>&1 || { echo "the shell does not answer; is the plugin enabled?"; exit 1; }
 output=$(hyprctl monitors -j | python3 -c 'import json,sys; print(next(m["name"] for m in json.load(sys.stdin) if m["focused"]))')
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
-
-#######################################
-# Whether a card of this plugin is on any monitor.
-# Returns:
-#   0 when the `ominous-alert` layer is on screen, or when Hyprland cannot say (so a doubt
-#   never counts as a clear screen); 1 otherwise.
-#######################################
-card_shown() {
-  local layers
-  layers=$(hyprctl layers -j 2>/dev/null) || return 0
-  python3 -c '
-import json, sys
-try:
-    d = json.loads(sys.argv[1])
-    sys.exit(1 if not any(l["namespace"] == "ominous-alert" for v in d.values() for ls in v["levels"].values() for l in ls) else 0)
-except Exception:
-    sys.exit(0)' "$layers"
-}
-
-#######################################
-# Holds real alerts for 60 s more, or stops the run when the plugin cannot.
-# Outputs:
-#   Why the run stopped, on stderr.
-#######################################
-hold_alerts() {
-  [[ $(omarchy-shell ominous hold 60 2>/dev/null) == ok ]] && return 0
-  echo "the running plugin cannot hold alerts: restart the shell" >&2
-  exit 1
-}
 
 # Hold first, then look: a real alert can no longer open after the screen is found clear.
 if [[ -z ${OMINOUS_HOLD_OWNER:-} ]]; then
@@ -92,8 +64,8 @@ else
 fi
 # A card still on screen after 5 s (one a previous call is closing has gone by then) is not ours:
 # stop, and leave it.
-for _ in $(seq 25); do card_shown || break; sleep 0.2; done
-if card_shown; then echo "a card is on screen: close it and run again" >&2; exit 1; fi
+for _ in $(seq 25); do alert_layer_up || break; sleep 0.2; done
+if alert_layer_up; then echo "a card is on screen: close it and run again" >&2; exit 1; fi
 # From here on any card is this run's, so it is hidden on exit (before the hold ends).
 if [[ -z ${OMINOUS_HOLD_OWNER:-} ]]; then
   trap 'omarchy-shell -q shell hide "$ID"; omarchy-shell -q ominous hold 0 2>/dev/null; echo "real alerts released" >&2; rm -rf "$TMP"' EXIT
@@ -101,37 +73,6 @@ else
   trap 'omarchy-shell -q shell hide "$ID"; rm -rf "$TMP"' EXIT
 fi
 
-payload=$(python3 - "$mode" "$phase" "$theme_file" "$title" "$link" "$notice" "$frame" <<'EOF'
-import datetime, json, sys
-mode, phase, theme_file, title, link, notice, frame = sys.argv[1:8]
-
-
-def at(hour: int, minute: int, second: int = 0) -> int:
-    """Today at a local wall-clock time, in epoch milliseconds."""
-    t = datetime.datetime.now().replace(hour=hour, minute=minute, second=second, microsecond=0)
-    return int(t.timestamp()) * 1000
-
-
-# The drawing instant, fixed: every time below comes from the clock face, never from now.
-draw = at(10, 1, 35) if phase == "angry" else at(9, 50, 30)
-# A countdown long enough for the capture (it holds on a still card); a move to 13:00.
-notes = {"changed": {"kind": "changed", "fields": ["title", "link"]},
-         "moved": {"kind": "moved", "movedToMs": at(13, 0), "closeInSeconds": 60},
-         "removed": {"kind": "removed", "closeInSeconds": 60},
-         "declined": {"kind": "declined", "closeInSeconds": 60}}
-print(json.dumps({"notice": notes.get(notice),
-    # A closing card has no link, as the service sends it.
-    "title": title, "location": "Room 4", "calendar": "work",
-    "url": "" if notice in ("moved", "removed", "declined") else link,
-    "startMs": at(10, 0), "endMs": at(10, 30),
-    "still": {"nowMs": draw, "frame": int(frame)},
-    "leadSeconds": 900,
-    # Holds the phase: tense covers the ten minutes, relaxed never reaches its threshold.
-    "tenseSeconds": 3600 if phase == "tense" else 15,
-    "dim": 1, "mode": mode,
-    "themes": {"professional": json.load(open("themes/classic.json")), "playful": json.load(open(theme_file))}}))
-EOF
-) || exit 1
 
 #######################################
 # Whether the only thing on the veil is the card. The card is centred on the monitor, so the
@@ -159,15 +100,15 @@ sys.exit(0 if centred and clear else 1)'
 # Whether the card's layer is on the monitor that is about to be captured. Without it, a
 # failed summon or a focus change would leave the desktop in the capture.
 # Globals:
-#   output
+#   output, ALERT_LAYER
 # Returns:
-#   0 when the `ominous-alert` layer is on that monitor, 1 otherwise.
+#   0 when the card's layer (ALERT_LAYER) is on that monitor, 1 otherwise.
 #######################################
 card_on_output() {
   hyprctl layers -j | python3 -c '
 import json, sys
 levels = json.load(sys.stdin).get(sys.argv[1], {}).get("levels", {})
-sys.exit(0 if any(l["namespace"] == "ominous-alert" for ls in levels.values() for l in ls) else 1)' "$output" 2>/dev/null
+sys.exit(0 if any(l["namespace"] == sys.argv[2] for ls in levels.values() for l in ls) else 1)' "$output" "$ALERT_LAYER" 2>/dev/null
 }
 
 # Up to three tries, 3 s apart: a notification on screen usually leaves within that time.

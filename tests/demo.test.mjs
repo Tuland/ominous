@@ -3,13 +3,10 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { describe, test } from "node:test"
-import { L } from "./helpers.mjs"
+import { L, plain, rows, row, shippedCharacters } from "./helpers.mjs"
 
-const plain = (v) => JSON.parse(JSON.stringify(v))
 const start = new Date(2026, 11, 9, 10, 0).getTime()   // local time
 const run = (o = {}) => ({ ready: true, holdSeconds: 0, demoStartMs: start, demoSeconds: 20, demoPanel: null, ...o })
-const rows = (m) => m.sections.flatMap((s) => s.rows)
-const row = (m, key) => rows(m).find((r) => r.key === key)
 const scenes = ["basic", "more", "strategy", "changed"]
 
 describe("demo command", () => {
@@ -100,10 +97,15 @@ describe("demo status", () => {
       for (const c of a.config.calendars) assert.ok(["personal", "work@example.com"].includes(c))
       assert.deepEqual(plain(a.config.joinHosts), plain(L.DEFAULT_JOIN_HOSTS))
       for (const k of ["joinServicesRemove", "joinHostsAdd", "joinHostsRemove"]) assert.deepEqual(plain(a.config[k]), [])
-      assert.deepEqual(plain(a.characters.map((c) => c.name)), ["boss", "marine", "shiba"])
+      assert.deepEqual(plain(a.characters.map((c) => c.name)), shippedCharacters())
       assert.deepEqual(plain(a.themes), { professional: "classic", playful: L.DEMO_SCENES[s].playful })
       assert.equal(a.cardCharacter, "")
     }
+  })
+
+  test("DEMO_CHARACTERS names every shipped character, and no other", () => {
+    // In the folders' order too: the demo's status lists them in this order.
+    assert.deepEqual(plain(L.DEMO_CHARACTERS.map((c) => c.name)), shippedCharacters())
   })
 
   test("the characters' emoji are the shipped themes' own", () => {

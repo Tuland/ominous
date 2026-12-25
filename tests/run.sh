@@ -3,17 +3,22 @@
 #   tests/run.sh                  unit (node --test, themes vs tools/draw-themes.py, tools/lint.sh) + live (needs the running shell)
 #   tests/run.sh --unit           unit only; needs no shell
 #   tests/run.sh --live           live only
-#   tests/run.sh --restart --keys --refresh  passed on to tests/live.sh (see its header)
+#   tests/run.sh --restart --keys --refresh --only <block,...>  passed on to tests/live.sh (see its
+#                                 header); results.log marks a partial run with `(only <list>)`
 cd "$(dirname "$0")/.." || exit 2
 
-UNIT=1; LIVE=1; LIVE_ARGS=()
-for a in "$@"; do
-  case $a in
+UNIT=1; LIVE=1; LIVE_ARGS=(); ONLY=""
+# Prints the usage line and exits 2.
+usage() { echo "usage: $0 [--unit|--live] [--restart] [--keys] [--refresh] [--only <block,...>]" >&2; exit 2; }
+while (($#)); do
+  case $1 in
     --unit) LIVE=0 ;;
     --live) UNIT=0 ;;
-    --restart|--keys|--refresh) LIVE_ARGS+=("$a") ;;
-    *) echo "usage: $0 [--unit|--live] [--restart] [--keys] [--refresh]" >&2; exit 2 ;;
+    --restart|--keys|--refresh) LIVE_ARGS+=("$1") ;;
+    --only) (($# >= 2)) || usage; ONLY=$2; LIVE_ARGS+=("$1" "$2"); shift ;;
+    *) usage ;;
   esac
+  shift
 done
 
 out=$(mktemp); trap 'rm -f "$out"' EXIT
@@ -47,9 +52,11 @@ fi
 if ((LIVE)); then
   echo "== live"
   tests/live.sh "${LIVE_ARGS[@]}" 2>&1 | tee "$out"
+  # A usage error (the block names live in live.sh only): nothing ran, so no results.log line.
+  ((PIPESTATUS[0] == 2)) && exit 2
   line=$(grep '^live: ' "$out" | tail -1)
   p=$(sed -n 's/^live: \([0-9]*\) passed.*/\1/p' <<<"$line"); f=$(sed -n 's/^live: [0-9]* passed, \([0-9]*\) failed.*/\1/p' <<<"$line")
-  live_res="${p:-0}/$(( ${p:-0} + ${f:-1} ))"
+  live_res="${p:-0}/$(( ${p:-0} + ${f:-1} ))${ONLY:+ (only $ONLY)}"
   if [[ ${f:-1} != 0 ]]; then rc=1; problems+="live: $(sed -n 's/^live: .*failed \[\(.*\)\]$/\1/p' <<<"$line") "; fi
 fi
 

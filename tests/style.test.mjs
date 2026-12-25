@@ -2,11 +2,11 @@
 // (docs/contributing/development.md, "Code style"): JSDoc in Logic.js and QML, the Google Shell Style Guide
 // in scripts, Google docstrings in Python. These checks read the source as text: they prove
 // a comment is there and names each parameter, not that it is true.
-import { readFileSync, readdirSync } from "node:fs"
+import { readdirSync } from "node:fs"
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
+import { read } from "./helpers.mjs"
 
-const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8")
 const list = (dir, ext) => readdirSync(new URL("../" + dir + "/", import.meta.url)).filter((f) => f.endsWith(ext)).map((f) => dir + "/" + f)
 
 /**
@@ -90,8 +90,9 @@ describe("scripts", () => {
     const lines = text.split("\n")
 
     test(file + " has a header comment", () => {
-      assert.match(lines[0], /^#!/)
-      assert.match(lines[1], /^#/, file + " has no comment right after the shebang")
+      // The sourced tools/capture.sh names its shell for shellcheck instead of a shebang.
+      assert.match(lines[0], file === "tools/capture.sh" ? /^# shellcheck shell=bash$/ : /^#!/)
+      assert.match(lines[1], /^#/, file + " has no comment right after its first line")
     })
 
     test(file + " documents every function", () => {
@@ -120,6 +121,8 @@ describe("Node tools", () => {
 
     test(file + " documents every function", () => {
       const found = lines.map((l, i) => [i, declaration.exec(l)]).filter(([, m]) => m)
+      // A module with no function at all (tools/logic.mjs) has nothing to document.
+      if (!/\bfunction\b|=>/.test(lines.join("\n"))) return
       assert.ok(found.length > 0, file + ": found its functions")
       for (const [i, m] of found) {
         assert.ok(blockAbove(lines, i) !== "", file + ": " + (m[1] || m[2]) + " has no /** */ block directly above")

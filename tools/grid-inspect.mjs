@@ -1,16 +1,19 @@
 #!/usr/bin/env node
 // Inspects the pixel grids of a theme, read only: a frame or a crop of it, the cells that differ
 // between two frames or since a git revision, where a letter or color sits, and the palette.
-//   tools/grid-inspect.mjs show    <theme> <phase> <frame> [--rows A-B] [--cols A-B]
+//   tools/grid-inspect.mjs show    <theme> <phase> <frame> [--rows A-B] [--cols A-B] [--mean]
 //   tools/grid-inspect.mjs diff    <theme> <phase> <a> <b> [--bands A-B,C-D,...]
 //   tools/grid-inspect.mjs diff    <theme> <phase> <a> [--ref <rev>] [--bands A-B,...]
 //   tools/grid-inspect.mjs find    <theme> <letter-or-value>
 //   tools/grid-inspect.mjs palette <theme>
+//   tools/grid-inspect.mjs phases  <theme>
 //   tools/grid-inspect.mjs mirror  <theme> <phase> <frame> [--rows A-B]
 //   tools/grid-inspect.mjs photo   <png> --crop k,x0,y0 (--rows A-B | --band A-B) --cols A-B [--below N] [--theme T]
 // mirror finds a frame's symmetry axis from its silhouette and lists the mirrored cells that
-// differ; photo measures a reference image (8-bit RGB or RGBA PNG) under the 40-cell grid of the
-// drafts' pipeline, cut at --crop (k pixels a cell, the grid's corner at x0,y0).
+// differ; show --mean adds the mean lightness of the cells shown, measured as photo measures it;
+// phases gives each phase's frames, size, loopFrom, frameMs, and intro and loop seconds; photo
+// measures a reference image (8-bit RGB or RGBA PNG) under the 40-cell grid of the drafts'
+// pipeline, cut at --crop (k pixels a cell, the grid's corner at x0,y0).
 // <theme> is a shipped theme name (themes/<name>.json) or a path to a theme file ending in .json.
 // The theme goes through Logic.normalizeTheme, so the tool sees what the card sees. Rows, columns
 // and frames count from 0; a range A-B includes both ends. Before reading a shipped theme from
@@ -21,27 +24,27 @@
 // Agents: .claude/skills/ominous-theme/inspect.md.
 import { closeSync, constants, fstatSync, openSync, readFileSync, readSync } from "node:fs"
 import { execFileSync } from "node:child_process"
-import vm from "node:vm"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { resolve } from "node:path"
 import { inflateSync } from "node:zlib"
+import { L } from "./logic.mjs"
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url))
-const L = {}
-vm.runInNewContext(readFileSync(new URL("../Logic.js", import.meta.url), "utf8").replace(".pragma library", ""), L)
 const PHASES = ["relaxed", "tense", "angry"]
 
 const USAGE = `usage:
-  tools/grid-inspect.mjs show    <theme> <phase> <frame> [--rows A-B] [--cols A-B]
+  tools/grid-inspect.mjs show    <theme> <phase> <frame> [--rows A-B] [--cols A-B] [--mean]
   tools/grid-inspect.mjs diff    <theme> <phase> <a> <b> [--bands A-B,C-D,...]
   tools/grid-inspect.mjs diff    <theme> <phase> <a> [--ref <rev>] [--bands A-B,...]
   tools/grid-inspect.mjs find    <theme> <letter-or-value>
   tools/grid-inspect.mjs palette <theme>
+  tools/grid-inspect.mjs phases  <theme>
   tools/grid-inspect.mjs mirror  <theme> <phase> <frame> [--rows A-B]
   tools/grid-inspect.mjs photo   <png> --crop k,x0,y0 (--rows A-B | --band A-B) --cols A-B [--below N] [--theme T]
 <theme>: a shipped theme name, or a path to a theme file ending in .json.
 <phase>: relaxed, tense or angry. Numbers count from 0; A-B includes both ends.
 diff with one frame compares it with the same frame at HEAD, or at --ref <rev>.
+show --mean adds the mean lightness of the cells with a #rrggbb value, as photo measures it.
 photo: --crop is the pipeline's crop (k > 0 pixels a cell, x0 and y0 whole numbers); --band takes
 fractional rows (e.g. 18.25-19.2) and prints one line per column; --below N counts the pixels
 whose lightness is under N; --theme T adds the nearest palette letter.`
@@ -138,9 +141,12 @@ export function range(text, what, max) {
  * @param {string} frame The frame number.
  * @param {?string} rows An optional row range A-B.
  * @param {?string} cols An optional column range A-B.
+ * @param {boolean} [mean] Add a line with the mean lightness of the cells shown that have an
+ *     opaque #rrggbb value (luma, as photo measures it); transparent cells and roles are counted
+ *     apart.
  * @returns {string}
  */
-export function show(theme, phase, frame, rows = null, cols = null) {
+export function show(theme, phase, frame, rows = null, cols = null, mean = false) {
   const frames = framesOf(theme, phase)
   const f = whole(frame, "frame", frames.length - 1)
   const [r0, r1] = rows === null ? [0, theme.rows - 1] : range(rows, "rows", theme.rows - 1)
@@ -151,7 +157,34 @@ export function show(theme, phase, frame, rows = null, cols = null) {
                "     " + numbers.map((n) => n[0]).join(""),
                "     " + numbers.map((n) => n[1]).join("")]
   for (let r = r0; r <= r1; r++) out.push(String(r).padStart(3, " ") + "  " + safe(frames[f][r].slice(c0, c1 + 1)))
+  if (mean) {
+    const ls = [], cells = (r1 - r0 + 1) * (c1 - c0 + 1)
+    for (let r = r0; r <= r1; r++) {
+      for (const letter of frames[f][r].slice(c0, c1 + 1)) {
+        const value = Object.prototype.hasOwnProperty.call(theme.palette, letter) ? theme.palette[letter] : null
+        const rgb = value === null ? null : rgbOf(value)
+        if (rgb) ls.push(luma(rgb))
+      }
+    }
+    out.push(ls.length ? `mean L ${Math.round(ls.reduce((t, l) => t + l, 0) / ls.length)} over ${ls.length} of ${cells} cells (the rest transparent or a role)`
+                       : `mean L none: no cell of the ${cells} has a #rrggbb value`)
+  }
   return out.join("\n")
+}
+
+/**
+ * Each phase's timing: frame count, size, loopFrom, frameMs, and the seconds of its intro (the
+ * frames before loopFrom, played once) and of one loop, as Logic.normalizeTheme gives them.
+ *
+ * @param {*} theme A theme from loadTheme.
+ * @returns {string}
+ */
+export function phases(theme) {
+  return PHASES.map((p) => {
+    const { frames, loopFrom, frameMs } = theme.phases[p]
+    const secs = (/** @type {number} */ n) => String(Math.round(n * frameMs) / 1000)
+    return `${p}: ${frames.length} frames, ${theme.cols}x${theme.rows}, loopFrom ${loopFrom}, frameMs ${frameMs}, intro ${secs(loopFrom)} s, loop ${secs(frames.length - loopFrom)} s`
+  }).join("\n")
 }
 
 /**
@@ -765,14 +798,16 @@ function themeAt(name, rev) {
  *
  * @param {string[]} args The command line after the command.
  * @param {string[]} allowed The options this command accepts.
+ * @param {string[]} [flags] The options among them that take no value; given, they are "".
  * @returns {{pos: string[], opt: Object<string, string>}}
  * @throws {InspectError} Status 2 for an unknown option or one without a value.
  */
-function parseArgs(args, allowed) {
+function parseArgs(args, allowed, flags = []) {
   const pos = [], opt = /** @type {Object<string, string>} */ ({})
   for (let i = 0; i < args.length; i++) {
     if (!args[i].startsWith("--")) { pos.push(args[i]); continue }
     const name = args[i].slice(2)
+    if (flags.includes(name)) { opt[name] = ""; continue }
     if (!allowed.includes(name)) throw new InspectError(`unknown option ${safe(args[i])}\n${USAGE}`, 2)
     if (i + 1 >= args.length) throw new InspectError(`${safe(args[i])} needs a value`, 2)
     opt[name] = args[++i]
@@ -797,9 +832,9 @@ export function main(argv) {
    */
   const need = (pos, counts) => { if (!counts.includes(pos.length)) throw new InspectError(USAGE, 2) }
   if (cmd === "show") {
-    const { pos, opt } = parseArgs(rest, ["rows", "cols"])
+    const { pos, opt } = parseArgs(rest, ["rows", "cols", "mean"], ["mean"])
     need(pos, [3])
-    return show(readTheme(pos[0]).theme, pos[1], pos[2], opt.rows ?? null, opt.cols ?? null)
+    return show(readTheme(pos[0]).theme, pos[1], pos[2], opt.rows ?? null, opt.cols ?? null, opt.mean !== undefined)
   }
   if (cmd === "diff") {
     const { pos, opt } = parseArgs(rest, ["ref", "bands"])
@@ -822,6 +857,11 @@ export function main(argv) {
     const { pos } = parseArgs(rest, [])
     need(pos, [1])
     return palette(readTheme(pos[0]).theme)
+  }
+  if (cmd === "phases") {
+    const { pos } = parseArgs(rest, [])
+    need(pos, [1])
+    return phases(readTheme(pos[0]).theme)
   }
   if (cmd === "mirror") {
     const { pos, opt } = parseArgs(rest, ["rows"])

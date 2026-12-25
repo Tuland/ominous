@@ -1,7 +1,7 @@
 // Which meetings alert, once, and what status says about them.
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
-import { L, cfg, now, ev } from "./helpers.mjs"
+import { L, cfg, now, ev, plain } from "./helpers.mjs"
 import { execFileSync, spawnSync } from "node:child_process"
 import { chmodSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -189,7 +189,7 @@ describe("status with a huge agenda", () => {
 })
 
 describe("agenda read", () => {
-  const MAX = 1048576
+  const MAX = L.AGENDA_MAX_BYTES
   // A valid agenda JSON padded with spaces to exactly n bytes.
   const padded = (n) => { const s = JSON.stringify({ data: [ev({})] }); return s + " ".repeat(n - s.length) }
   const prev = [ev({ eventId: 99 })]
@@ -310,8 +310,8 @@ describe("agenda command", () => {
   })
 
   test("exactly 1 MiB: all of it, exit 0", () => {
-    const r = run(all, "head -c 1048576 /dev/zero")
-    assert.deepEqual([r.bytes, r.code], [1048576, 0])
+    const r = run(all, `head -c ${L.AGENDA_MAX_BYTES} /dev/zero`)
+    assert.deepEqual([r.bytes, r.code], [L.AGENDA_MAX_BYTES, 0])
   })
 
   // Without `timeout` the 127 is this harness's bash failing to exec it; the service would not
@@ -694,7 +694,6 @@ describe("test and preview cards are not followed", () => {
 })
 
 describe("calendars for the bar panel", () => {
-  const plain = (v) => JSON.parse(JSON.stringify(v))
   const list = (data) => JSON.stringify({ data })
 
   test("names from OmaCal, as calendars holds them, sorted, each once", () => {

@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Live checks against the RUNNING Omarchy shell, through the plugin's IPC.
-#   tests/live.sh [--restart] [--keys] [--refresh]
+#   tests/live.sh [--restart] [--keys] [--refresh] [--only <block,...>]
 #     --restart  run `omarchy restart shell` first (needed after QML edits)
 #     --refresh  also check that a test card stays open across an agenda refresh; it waits for
 #                the service's next agenda read (about a minute, longer if the agenda is not read;
 #                the card holds the keyboard meanwhile), so it is run before a release
 #     --keys     also inject keystrokes with wtype (M toggles the mode); opt-in because
 #                it types into whatever has the keyboard if the card is not up yet
+#     --only     run only the named blocks (BLOCKS below), plus the `afterwards` checks; naming
+#                refresh or keys turns that block on, as its flag does; with --restart, the two
+#                restart checks are reported right after the restart whatever the list names
 # The card flashes on screen and grabs the keyboard several times, and so does the bar panel on
 # the focused monitor (`demo`). Your state files
 # (state.json, themes.json, service.json, overrides.json) and any user theme named marine are restored on exit,
@@ -15,13 +18,39 @@
 # reads like an error, else its last non-blank one) and a final `live: N passed, M failed` line; exits 1 on any failure.
 
 set -u
-RESTART=0; KEYS=0; REFRESH=0
-for a in "$@"; do
-  case $a in
+# The blocks, in the order they run.
+BLOCKS=(status mode settings save themes theme-commands characters preview link closing refresh hold demo keys)
+# Prints the usage line, which names the blocks, and exits 2.
+usage() {
+  local IFS=,
+  echo "usage: $0 [--restart] [--keys] [--refresh] [--only <block,...>]   blocks: ${BLOCKS[*]}" >&2
+  exit 2
+}
+RESTART=0; KEYS=0; REFRESH=0; ONLY=""; ONLY_SET=0
+while (($#)); do
+  case $1 in
     --restart) RESTART=1 ;; --keys) KEYS=1 ;; --refresh) REFRESH=1 ;;
-    *) echo "usage: $0 [--restart] [--keys] [--refresh]" >&2; exit 2 ;;
+    --only) (($# >= 2)) || usage; ONLY=$2; ONLY_SET=1; shift ;;
+    *) usage ;;
   esac
+  shift
 done
+if ((ONLY_SET)); then
+  [[ -n $ONLY ]] || usage
+  IFS=, read -ra only_list <<<"$ONLY"
+  for b in "${only_list[@]}"; do
+    [[ " ${BLOCKS[*]} " == *" $b "* ]] || usage
+  done
+  [[ ",$ONLY," == *,refresh,* ]] && REFRESH=1
+  [[ ",$ONLY," == *,keys,* ]] && KEYS=1
+fi
+# Whether block $1 runs: always without --only, else when the list names it.
+want() { ((!ONLY_SET)) || [[ ",$ONLY," == *",$1,"* ]]; }
+# The block the next checks belong to; check() skips them when it does not run. Empty before the
+# first block and for `afterwards`: those checks always run.
+BLOCK=""
+# Starts block $1.
+block() { BLOCK=$1; }
 
 CONFIG=$HOME/.config/omarchy/ominous.json
 STATE_DIR=$HOME/.local/state/ominous
@@ -36,7 +65,7 @@ pass=0; fail=0; failed=()
 #######################################
 # Runs one check and records the result.
 # Globals:
-#   pass, fail, failed, BK (its stderr goes to a file there)
+#   pass, fail, failed, BK (its stderr goes to a file there), BLOCK (skipped when not wanted)
 # Arguments:
 #   The check's description.
 #   The command and its arguments; its stdout is discarded, and its stderr kept until it ends.
@@ -46,6 +75,7 @@ pass=0; fail=0; failed=()
 #######################################
 check() {
   local name=$1 err=$BK/check.err reason; shift
+  [[ -z $BLOCK ]] || want "$BLOCK" || return 0
   if "$@" >/dev/null 2>"$err"; then echo "PASS $name"; pass=$((pass + 1)); return; fi
   # A script's error line (node and Python end with a stack or a version), else the last line.
   reason=$(grep -E '^[A-Za-z.]*(Error|Exception)\b' "$err" | tail -n 1)
@@ -168,26 +198,82 @@ hold_between() { local s; s=$(hold_left) && ((s >= $1 && s <= $2)); }
 restart_hold="skip"
 # The same for a demo; skipped when the running plugin is older than `demo`.
 restart_demo="skip"
+# What the restart did, printed in a failed restart check (the diagnostics): never a shell log,
+# which may hold meeting titles.
+restart_diag=""
+# Prints the seconds since the $EPOCHREALTIME value $1, with one decimal.
+since() { awk -v a="$1" -v b="$EPOCHREALTIME" 'BEGIN { printf "%.1f", b - a }'; }
+# Prints the Omarchy shell instance's process ID and start time, or "none".
+shell_instance() {
+  local pid
+  pid=$(quickshell list -a -j 2>/dev/null \
+    | jq -r '[.[] | select(.config_path | endswith("/shell/shell.qml")) | .pid] | first // empty' 2>/dev/null)
+  if [[ -n $pid ]]; then echo "pid $pid started $(ps -o lstart= -p "$pid" | xargs)"; else echo none; fi
+}
+# Seconds a restart may take until the service says `ready: true`: twice the slowest of five
+# measured runs (6.9 s on 2026-12-25), and at least the 60 s `omarchy restart shell` waits itself.
+RESTART_DEADLINE=60
 if ((RESTART)); then
   [[ $(omarchy-shell ominous hold 60 2>/dev/null) == ok ]] && hold_between 50 60 && restart_hold="set"
   [[ $(omarchy-shell ominous demo "basic 60" 2>/dev/null) == ok ]] && restart_demo="set"
-  omarchy restart shell >/dev/null 2>&1; wait_for 75 status_ok
-  if [[ $restart_hold == set ]]; then hold_between 0 0 && restart_hold="ended" || restart_hold="kept"; fi
-  if [[ $restart_demo == set ]]; then
-    [[ $(jsonget "(d['demoScene'], d['demoSeconds'])") == "('', 0)" ]] && restart_demo="ended" || restart_demo="kept"
+  shell_before=$(shell_instance); t0=$EPOCHREALTIME
+  omarchy restart shell >/dev/null 2>&1; restart_rc=$?; t_restart=$(since "$t0")
+  # Waits by the clock for `ready: true`; hold and demo act on memory, so a new instance answers
+  # them before it has read its files.
+  t_status=never; t_ready=never; deadline=$((SECONDS + RESTART_DEADLINE))
+  while ((SECONDS < deadline)); do
+    if r=$(jsonget "d['ready']" 2>/dev/null); then
+      [[ $t_status == never ]] && t_status="$(since "$t0") s"
+      [[ $r == True ]] && { t_ready="$(since "$t0") s"; break; }
+    fi
+    sleep 0.2
+  done
+  read_ok=yes
+  if [[ $restart_hold == set ]]; then
+    if s=$(hold_left 2>/dev/null); then
+      ((s == 0)) && restart_hold="ended" || restart_hold="kept"
+    else
+      read_ok=no; restart_hold="unreadable"
+    fi
   fi
+  if [[ $restart_demo == set ]]; then
+    if s=$(jsonget "(d['demoScene'], d['demoSeconds'])" 2>/dev/null); then
+      [[ $s == "('', 0)" ]] && restart_demo="ended" || restart_demo="kept"
+    else
+      read_ok=no; restart_demo="unreadable"
+    fi
+  fi
+  [[ $t_ready == never ]] && t_ready="never (deadline ${RESTART_DEADLINE} s)"
+  restart_diag="restart ${t_restart} s exit ${restart_rc}; status after ${t_status}; ready after ${t_ready}; status read ok: ${read_ok}; shell before: ${shell_before}; after: $(shell_instance)"
+  echo "INFO restart: ready after ${t_ready}"
 fi
 if ! status_ok; then
-  echo "FAIL shell answers on the ominous IPC target (is the shell running and the plugin enabled?)"
-  echo "live: 0 passed, 1 failed [shell not reachable]"
+  echo "FAIL shell answers on the ominous IPC target (is the shell running and the plugin enabled?)${restart_diag:+: $restart_diag}"
+  echo "live: 0 passed, 1 failed [shell not reachable${restart_diag:+: $restart_diag}]"
   exit 1
 fi
+# Whether the restart succeeded, the service became ready and the restart ended what was set
+# before it ($1: ended, kept or unreadable); else the result and the diagnostics.
+restart_ended() {
+  [[ $1 == ended && $restart_rc == 0 && $t_ready != never* ]] && return 0
+  echo "${1/unreadable/status unreadable}; $restart_diag" >&2; return 1
+}
+# The restart's two results, whatever --only names.
+case $restart_hold in
+  ended|kept|unreadable) check "a shell restart ends a hold" restart_ended "$restart_hold" ;;
+  *) ((RESTART)) && echo "SKIP a shell restart ends a hold (the plugin before the restart had no hold)" ;;
+esac
+case $restart_demo in
+  ended|kept|unreadable) check "a shell restart ends a demo" restart_ended "$restart_demo" ;;
+  *) ((RESTART)) && echo "SKIP a shell restart ends a demo (the plugin before the restart had no demo)" ;;
+esac
 hide; wait_for 15 overlay_closed
 sum_before=$(md5sum "$CONFIG" 2>/dev/null | cut -d' ' -f1)
 # No settings from the panel while the checks run (overrides.json is restored on exit).
 rm -f "$OVERRIDES"; settle
 
 # ---- status
+block "status"
 status_shape() { jsonget "d['mode'] in ('professional','playful') and set(d['themes'])=={'professional','playful'} and 'themeError' in d and 'tenseSeconds' in d['config']" | grep -qx True; }
 check "status reports mode, themes, themeError and the config" status_shape
 
@@ -198,14 +284,15 @@ check "status reports unknownKeys, ignoredValues and configError" config_report_
 # shows. node is a development tool of this repository, like the unit tests'.
 config_round_trip() {
   omarchy-shell ominous config > "$BK/config.out" && omarchy-shell ominous status > "$BK/status.out" || return 1
-  node -e '
-    const fs = require("fs"), vm = require("vm"), L = {}
-    vm.runInNewContext(fs.readFileSync(process.argv[1], "utf8").replace(".pragma library", ""), L)
+  node --input-type=module -e '
+    import fs from "node:fs"
+    import { pathToFileURL } from "node:url"
+    const { L } = await import(pathToFileURL(process.argv[1]).href)
     const r = L.parseConfig(fs.readFileSync(process.argv[2], "utf8"))
     const shown = JSON.parse(fs.readFileSync(process.argv[3], "utf8")).config
     const same = JSON.stringify(JSON.parse(JSON.stringify(r.config))) === JSON.stringify(shown)
     process.exit(r.error === "" && r.unknownKeys.length === 0 && r.ignored.length === 0 && same ? 0 : 1)
-  ' "$(dirname "$0")/../Logic.js" "$BK/config.out" "$BK/status.out"
+  ' "$(dirname "$0")/../tools/logic.mjs" "$BK/config.out" "$BK/status.out"
 }
 check "config prints a complete config that reads back to the one status shows" config_round_trip
 
@@ -218,6 +305,7 @@ no_title_in_status() {
 check "status never prints a meeting title" no_title_in_status
 
 # ---- saved mode
+block "mode"
 # Whether the service reports mode $1.
 mode_is() { [[ $(jsonget "d['mode']") == "$1" ]]; }
 # Prints the mode ominous.json asks for.
@@ -230,6 +318,7 @@ check "a garbage state file falls back to the config mode" state_garbage
 check "deleting the state file falls back to the config mode" state_removed
 
 # ---- settings from the panel (overrides.json) and the mode command
+block "settings"
 # The file's own value of leadSeconds, before any panel value.
 file_lead() { jsonget "d['config']['leadSeconds']"; }
 set_shows_in_status() {
@@ -339,6 +428,7 @@ two_sets_in_a_row() {
 check "two sets in the same second: status and overrides.json give the second" two_sets_in_a_row
 
 # ---- save to the config file, and reset all (they rewrite ominous.json, put back after each)
+block "save"
 #######################################
 # Puts ominous.json and its backup back as they were before the run, and lets the service read it.
 # Globals:
@@ -399,7 +489,7 @@ if ((SAVE_CHECKS)); then
   check "save moves a set value into ominous.json; status then names ominous.json" save_moves_value
   check "save refuses a file with an out-of-range value: no file, no backup, the panel value stays" save_refuses_range
   check "save, then ominous.json edited by hand: the service follows it" save_then_hand_edit
-else
+elif want save; then
   echo "SKIP save checks: ominous.json or its backup is a link"
 fi
 check "reset all clears a set value and a saved mode, and leaves service.json (the pin) as it was" reset_all
@@ -408,10 +498,11 @@ check "help answers with the commands" help_answers
 # ---- user themes
 # These checks break and fix a user marine.json, so playful must use marine: forget a saved
 # theme choice (themes.json is restored on exit).
-rm -f "$THEME_CHOICE"; settle
+block "themes"
+want themes && { rm -f "$THEME_CHOICE"; settle; }
 # Prints the service's theme error, empty when none.
 theme_err() { jsonget "d['themeError']"; }
-mkdir -p "$THEMES"
+want themes && mkdir -p "$THEMES"
 theme_valid() { echo '{"progress":true}' > "$THEMES/marine.json"; settle; [[ -z $(theme_err) ]]; }
 theme_broken() { echo 'not json' > "$THEMES/marine.json"; settle; [[ $(theme_err) == *marine* ]]; }
 theme_fixed() { echo '{"progress":true}' > "$THEMES/marine.json"; settle; [[ -z $(theme_err) ]]; }
@@ -428,7 +519,8 @@ theme_removed() { rm -f "$THEMES/marine.json"; settle; [[ -z $(theme_err) ]]; }
 check "removing the user theme falls back to the shipped one" theme_removed
 
 # ---- theme commands
-rm -f "$THEME_CHOICE"; settle
+block "theme-commands"
+want theme-commands && { rm -f "$THEME_CHOICE"; settle; }
 # Whether the playful mode uses theme $1.
 playful_is() { [[ $(jsonget "d['themes']['playful']") == "$1" ]]; }
 lists_shipped() {
@@ -468,7 +560,8 @@ theme_then_hand_edit() {
 check "theme shiba, then themes.json written by hand with boss: the service follows it" theme_then_hand_edit
 
 # ---- characters (the pin, the exclusions and the strategy's state are in service.json, put back
-# on exit; the checks expect the shipped themes only: boss, marine and shiba in the pool)
+# on exit; the checks expect the shipped themes only in the pool: the folders of tools/art/)
+block "characters"
 status_rotation_shape() {
   jsonget "isinstance(d['defaults']['epoch'], int) and d['defaults']['latest'] >= 2 and d['defaults']['known'] is True and 'strategy' in d and 'next' in d and isinstance(d['excluded'], list) and 'cardCharacter' in d" | grep -qx True
 }
@@ -529,9 +622,10 @@ exclude_then_hand_edit() {
   omarchy-shell ominous include "boss" >/dev/null; put_back "$SERVICE"; return $r
 }
 check "exclude boss, then the service.json from before written back: nothing is excluded" exclude_then_hand_edit
-omarchy-shell ominous theme reset >/dev/null; settle
+want characters && { omarchy-shell ominous theme reset >/dev/null; settle; }
 
 # ---- preview
+block "preview"
 usage_on_bad_phase() { [[ $(omarchy-shell ominous preview "bogus") == usage:* ]]; }
 check "preview rejects an unknown phase" usage_on_bad_phase
 
@@ -547,6 +641,7 @@ done
 check "a very long title still opens" preview_opens "relaxed playful $(printf 'word%.0s ' {1..60})Supercalifragilisticexpialidocious_without_spaces"
 
 # ---- an unrecognized link
+block "link"
 UNKNOWN_LINK=https://evil.example/ominous-live-check
 # Summons a card for a meeting whose link is not in the join hosts.
 summon_unknown_link() {
@@ -561,6 +656,7 @@ unknown_link_opens() {
 check "a card with an unrecognized link opens and closes" unknown_link_opens
 
 # ---- a note about a calendar change
+block "closing"
 # Summons a card with a "removed" note that closes by itself after $1 seconds. Real alerts are
 # held first, so none replaces this card (the caller ends the hold).
 summon_closing() {
@@ -576,6 +672,8 @@ closes_after_countdown() {
 }
 check "a card with a closing note closes at the end of its countdown" closes_after_countdown
 
+# ---- an agenda refresh (opt-in)
+block "refresh"
 # Prints when the service last read the agenda.
 last_fetch() { jsonget "d['lastFetch']"; }
 # Whether the agenda was read again since FETCH_BEFORE.
@@ -606,17 +704,14 @@ stays_across_refresh() {
   ((r == 0)) || echo "summon=${answer:-none} open_after_summon=$opened lastFetch_before=$FETCH_BEFORE lastFetch_after=$after lastError=${error:-none} open_before_hide=$open_end" >&2
   return $r
 }
-if ((REFRESH)); then
+if ((REFRESH)) && want refresh; then
   check "a test card stays open across an agenda refresh" stays_across_refresh
-else
+elif want refresh; then
   echo "SKIP a test card stays open across an agenda refresh (needs --refresh)"
 fi
 
 # ---- holding real alerts
-case $restart_hold in
-  ended|kept) check "a shell restart ends a hold" test "$restart_hold" = ended ;;
-  *) ((RESTART)) && echo "SKIP a shell restart ends a hold (the plugin before the restart had no hold)" ;;
-esac
+block "hold"
 holds_and_ends() {
   [[ $(omarchy-shell ominous hold 5) == ok ]] && hold_between 1 5 || return 1
   [[ $(omarchy-shell ominous hold 0) == "hold ended" ]] && hold_between 0 0
@@ -645,10 +740,7 @@ ends_by_itself() { omarchy-shell ominous hold 2 >/dev/null && sleep 3 && hold_be
 check "a hold ends by itself" ends_by_itself
 
 # ---- the panel demo (it opens the bar panel on the focused monitor, which takes the keyboard)
-case $restart_demo in
-  ended|kept) check "a shell restart ends a demo" test "$restart_demo" = ended ;;
-  *) ((RESTART)) && echo "SKIP a shell restart ends a demo (the plugin before the restart had no demo)" ;;
-esac
+block "demo"
 # Prints the seconds left in the demo.
 demo_left() { jsonget "d['demoSeconds']"; }
 # Whether the demo has $1 to $2 seconds left.
@@ -721,13 +813,13 @@ demo_real_data_out() {
   omarchy-shell ominous status > "$BK/demo.out" || r=1
   grep -q live-check "$BK/demo.out" && { echo "a value of the user's reached the demo status" >&2; r=1; }
   python3 -c '
-import json, sys
+import json, os, sys
 d = json.load(open(sys.argv[1]))
 ok = ([c["value"] for c in d["calendarList"]] == ["personal", "work@example.com"]
       and set(d["config"]["calendars"]) <= {"personal", "work@example.com"}
       and d["config"]["joinHostsAdd"] == [] and d["config"]["joinHostsRemove"] == [] and d["config"]["joinServicesRemove"] == []
-      and [c["name"] for c in d["characters"]] == ["boss", "marine", "shiba"])
-sys.exit(0 if ok else 1)' "$BK/demo.out" || r=1
+      and [c["name"] for c in d["characters"]] == sorted(e.name for e in os.scandir(sys.argv[2]) if e.is_dir()))
+sys.exit(0 if ok else 1)' "$BK/demo.out" "$(dirname "$0")/../tools/art" || r=1
   omarchy-shell ominous demo 0 >/dev/null
   [[ $(jsonget "d['config']['calendars']") == "['live-check-calendar']" ]] || r=1
   omarchy-shell ominous reset "calendars" >/dev/null; omarchy-shell ominous reset "joinHostsAdd" >/dev/null
@@ -767,8 +859,9 @@ demo_opens_panel() {
 check "a demo opens the panel on the focused monitor with its look, reports it, and closes it" demo_opens_panel
 
 # ---- keys (opt-in)
+block "keys"
 state_mode_is() { [[ $(python3 -c "import json;print(json.load(open('$STATE'))['mode'])" 2>/dev/null) == "$1" ]]; }
-if ((KEYS)); then
+if ((KEYS)) && want keys; then
   if command -v wtype >/dev/null; then
     rm -f "$STATE"; settle
     omarchy-shell ominous preview "relaxed professional" >/dev/null
@@ -842,6 +935,7 @@ if ((KEYS)); then
 fi
 
 # ---- afterwards
+block ""
 check "ominous.json was not modified" test "$sum_before" = "$(md5sum "$CONFIG" 2>/dev/null | cut -d' ' -f1)"
 check "no overlay is left open" overlay_closed
 

@@ -123,7 +123,8 @@ latest when the environment or a new name says so. The release's tag (or whateve
 records the level, the commit the audit read and, when findings were fixed, the commit where
 the fixes were re-checked, and, for a full audit, the environment. The tag goes on only after
 the release commit is shown to differ from the last audited or re-checked commit in release
-metadata alone and the checks have passed on the pushed commit.
+metadata alone, the checks have passed on the pushed commit, and the marketplace has published
+that commit (the order is in the `ominous-release` skill, step 4).
 
 ### What stops a release, and how audit findings are fixed
 Only a blocker or a should-fix stops a release. A line of the map that claims a guarantee the

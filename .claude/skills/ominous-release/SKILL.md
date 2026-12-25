@@ -6,8 +6,9 @@ description: Cut an Ominous release, or decide whether one is due and which vers
 # Releasing Ominous
 
 The version lives in one place, `manifest.json` (`version`). `CHANGELOG.md` says what each
-version changed, and a git tag `vX.Y.Z` marks the commit. Omarchy and the marketplace read only
-the manifest; the tag is for people and for GitHub releases. `tests/packaging.test.mjs` fails
+version changed, and a git tag `vX.Y.Z` marks the commit, once the gates passed and, for the
+marketplace, once it approved that commit (step 4). Omarchy and the marketplace read only the
+manifest; the tag is for people and for GitHub releases. `tests/packaging.test.mjs` fails
 when the newest released version in the changelog differs from the manifest.
 
 Never push and never force-move a pushed tag: those steps are the user's. Create a GitHub
@@ -31,8 +32,9 @@ fails:
    `omacom/omarchy-plugin-marketplace` whose title names Ominous
    (`gh issue list --repo omacom/omarchy-plugin-marketplace --author @me --state open --json
    number,title,body`), and read the commit SHA from each body (the commit field of the form).
-   An open request for another commit stops the release until it is approved or closed. If `gh`
-   cannot answer or a body cannot be read, ask the user.
+   An open request for another commit stops the release until it is approved or closed: while a
+   request is open, no tag goes on and no new release starts (step 4.7). If `gh` cannot answer
+   or a body cannot be read, ask the user.
 
 ## 2. Propose the version
 
@@ -242,12 +244,13 @@ the map. A choice towards more checking needs no question.
 
 The marketplace's own scanner (`scripts/security-baseline.mjs`) cannot run here: it reads the
 repository through the GitHub API at a pushed commit and has no local-folder mode. It runs at
-gate 2 of step 4, right after the push, so keep this audit at least as strict as what it checks.
+gate 2 (step 4.5), right after the push of `main`, so keep this audit at least as strict as what it checks.
 
 ## 3. Cut it
 
 1. In `CHANGELOG.md` (Keep a Changelog), rename `## [Unreleased]` to `## [X.Y.Z] - <today, YYYY-MM-DD>` and put a
-   new empty `## [Unreleased]` above it. Check the entries: user-visible only, and every `ominous.json` key added since the last tag is
+   new empty `## [Unreleased]` above it (after a spent version, also give the old section its
+   `Not tagged:` line: step 4, "The version rule"). Check the entries: user-visible only, and every `ominous.json` key added since the last tag is
    named (`git show <tag>:Logic.js | grep -o '^  { key: "[A-Za-z]*"'` against the same on the
    working tree; before the tag has `CONFIG_FIELDS`, compare `DEFAULTS` by eye), grouped as
    Added / Changed / Fixed (Removed and Security when needed), breaking items first with what
@@ -260,40 +263,75 @@ gate 2 of step 4, right after the push, so keep this audit at least as strict as
    which works only under the Omarchy theme `ethereal` (ask the user to switch to it first; the
    script never switches it), showing it to the user before committing.
 4. Commit only the files named, with the message `Release X.Y.Z`. No tag yet: the tag waits
-   for the gates of step 4.
+   for the gates and the marketplace's approval of step 4.
 
-## 4. Gates, then the tag
+## 4. Gates, approval, then the tag
+
+One sequence, in this order. A step that waits on the user or on GitHub ends with its check.
 
 1. Before any push: `git diff <audited commit>..HEAD` (read it whole, not only `--stat`), where
    the audited commit is `<F>` when there was an audit-fix change, else `<C>`; it
    touches only `CHANGELOG.md`, the `version` line of `manifest.json` and `preview.png` from
    `tools/make-preview.sh`. With an `<F>`, also `git log --oneline <C>..<F>` holds only the
    commits of the audit-fix change and `git diff --name-only <C> <F>` stays within its allowed
-   paths (step 2.5), else the audit runs again. Anything else goes back to step 2.5. Call the Release commit's full
-   SHA `<R>`.
-2. Tell the user to run `git push origin main`. That is the only push of the release branch:
-   never push a working branch onto `main` by a refspec (`<branch>:main`), which ships whatever
-   that branch holds.
-3. **Gate 1**: once they say it is pushed, check that `origin/main` is `<R>`, then watch the
-   `tests` workflow on it (`gh run list --commit <R>`, `gh run watch`) until it is green.
-4. **Gate 2**: clone `omacom/omarchy-plugin-marketplace` into the scratchpad, or `git pull` an
-   existing clone. Reread the workflow the marketplace runs for this kind of issue
+   paths (step 2.5), else the audit runs again. Anything else goes back to step 2.5. Call the
+   Release commit's full SHA `<R>`. After `git fetch origin`, write down `<M>`, the full SHA of
+   `git rev-parse origin/main`.
+2. Tell the user to run `git push origin <R>:refs/heads/releases/X.Y.Z` (the working branch; a
+   fast-forward). Never a refspec onto `main`, which would ship whatever that ref holds.
+   Check: after `git fetch origin`, `git rev-parse origin/releases/X.Y.Z` is `<R>`.
+3. **Gate 1**, before `main` moves: watch the `tests` workflow on `<R>` (`gh run list --commit
+   <R>`, `gh run watch`) until it is green. Check: after `git fetch origin`,
+   `git rev-parse origin/main` is still `<M>`.
+4. Tell the user to run `git push origin main`, the only push of `main` in a release. Check:
+   after `git fetch origin`, `git rev-parse origin/main` is `<R>`. From here the version is
+   spent (below).
+5. **Gate 2**, on `main`'s HEAD, because the marketplace's scripts accept no other commit: clone
+   `omacom/omarchy-plugin-marketplace` into the scratchpad, or `git pull` an existing clone.
+   Reread the workflow the marketplace runs for this kind of issue
    (`.github/workflows/validate-plugin-update.yml` for a listed plugin; the submission's
    workflow for a new listing): the scripts and their arguments may change. Then have the user
    run them on `<R>`, as that workflow does (`scripts/validate-plugin-update.mjs`, or
    `scripts/validate-submission.mjs` only for a new listing, and `scripts/security-baseline.mjs`):
    they need the user's gh token. Both must exit 0 with no failure and no compatibility
    warning.
-5. Tag `<R>` with the record: write the message to a file in the scratchpad, then
-   `git tag -a vX.Y.Z <R> -F <file>`.
-6. Tell the user to run `git push origin vX.Y.Z`.
-7. Show the user the changelog section and, with their consent, create the GitHub release:
-   `gh release create vX.Y.Z --title "Ominous X.Y.Z" --notes-file <the section>`.
+6. Write the tag message with the record (below) to a file in the scratchpad now, and keep it
+   until step 9. The environment is not measured again at tag time.
+7. The marketplace request, by case (step 5): the user opens [Verify] for `<R>`, or for a
+   submission edits the issue. `main` gets no new commit while the request is open: a fix that
+   cannot wait waits for the request to close or to be dropped, then takes the ordinary path, and
+   a commit that was overtaken is never tagged. Check before any push while it is open: after
+   `git fetch origin`, `git rev-parse origin/main` is `<R>`.
+8. **Approval**: every case ends with the marketplace publishing `<R>` (an update replaces
+   `listingValidatedCommit`, as its `VERIFICATION.md` says; a submission in review or a first
+   listing adds the entry with it). Check, after a `git pull` of the clone: the Ominous entry of
+   `registry.json` names `<R>` as `listingValidatedCommit` (`jq` or `node -e` on the file). The
+   label `approved-and-verified` alone is not proof ("A retained label is not proof of
+   publication").
+9. `git tag -a vX.Y.Z <R> -F <the file of step 6>`; tell the user to run
+   `git push origin vX.Y.Z`; then show the user the changelog section (after a spent version,
+   both sections: below) and, with their consent,
+   create the GitHub release: `gh release create vX.Y.Z --title "Ominous X.Y.Z" --notes-file
+   <the file of those sections>`. No step tags `<R>` before the check of step 8.
 
-A failed gate means a fix through an ordinary OpenSpec change (not the audit-fix path), a new commit, and the sequence again from
-step 2.5 (the audit level is decided again on the new code). The version is not tagged until
-then. In step 3 on that second pass, the `## [X.Y.Z]` section and the manifest version are
-already there: add the fix to that section, do not rename `Unreleased` again.
+A failed gate, or a refused request, means a fix through an ordinary OpenSpec change (not the
+audit-fix path), a new commit, and the sequence again from step 2.5 (the audit level is decided
+again on the new code). On that second pass `<R>` is the new Release commit; a commit without a
+tag is never a record, and step 2.5 still reads the newest ancestor tag.
+
+**The version rule.** A version is spent once its Release commit is on `origin/main`: after
+`git fetch origin`, `git merge-base --is-ancestor <R> origin/main` holds. A failure is never
+sorted by which gate reported it.
+
+- **Not spent** (`main` did not move, as after a failed gate 1): reuse X.Y.Z. In step 3 the `## [X.Y.Z]`
+  section and the manifest version are already there: add the fix to that section, do not rename
+  `Unreleased` again.
+- **Spent** (gate 2 failed, or the request was refused): X.Y.Z is never tagged, and the fix
+  ships as X.Y.(Z+1), with no choice of class in step 2. The `## [X.Y.Z]` section stays, with
+  this first line: `Not tagged: this commit reached main and did not pass the release gates or
+  the marketplace review. The fix is X.Y.(Z+1).` Its compare link points at `<R>`; the link of
+  X.Y.(Z+1) compares from the last existing tag, with `...`. The GitHub release of X.Y.(Z+1)
+  carries both sections.
 
 ### The record
 
@@ -329,7 +367,9 @@ records back with `git tag -l --format='%(refname:short) %(contents)'`.
 
 ## 5. Marketplace
 
-The facts come from the marketplace's own `SUBMISSION.md` (in the clone of gate 2); read it
+How step 4.7 opens the request in each case; in every case the tag waits for the approval of
+step 4.8. The facts come from
+the marketplace's own `SUBMISSION.md` and `VERIFICATION.md` (in the clone of gate 2); read them
 again, since the process may change.
 
 - **Submission still in review** (labels such as `needs-fixes`): the maintainer's approval is

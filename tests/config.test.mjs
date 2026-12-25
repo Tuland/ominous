@@ -1,7 +1,7 @@
 // ominous.json, the saved mode and the saved theme choice.
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
-import { L } from "./helpers.mjs"
+import { L, plain } from "./helpers.mjs"
 
 describe("config", () => {
   test("lead time and dim", () => {
@@ -69,7 +69,6 @@ describe("config", () => {
 })
 
 describe("epochs of defaults", () => {
-  const plain = (v) => JSON.parse(JSON.stringify(v))
 
   test("epoch 1 keeps the defaults up to 0.3.5, the rest follows the latest", () => {
     const one = L.defaultsFor(1), latest = L.defaultsFor(L.LATEST_EPOCH)
@@ -137,23 +136,23 @@ describe("config file", () => {
 
 describe("config file: comments and trailing commas", () => {
   const strip = (t) => L.stripJsonc(t)
-  const read = (t) => L.parseConfig(t).config
+  const parsed = (t) => L.parseConfig(t).config
 
   test("a plain file reads exactly as before", () => {
     const plain = '{"calendars": ["Work@Example.com"], "leadSeconds": 90, "themes": {"playful": "shiba"}}'
     assert.equal(strip(plain), plain)
-    assert.deepEqual(JSON.parse(JSON.stringify(read(plain))), JSON.parse(JSON.stringify(L.normalizeConfig(JSON.parse(plain)))))
+    assert.deepEqual(JSON.parse(JSON.stringify(parsed(plain))), JSON.parse(JSON.stringify(L.normalizeConfig(JSON.parse(plain)))))
   })
 
   test("a commented-out option keeps its default", () => {
-    const c = read('{\n  "leadSeconds": 120,\n  // "dim": 0.5\n}')
+    const c = parsed('{\n  "leadSeconds": 120,\n  // "dim": 0.5\n}')
     assert.equal(c.leadSeconds, 120)
     assert.equal(c.dim, null)
   })
 
   test("a comment after a value, and a comment on the last line without a newline", () => {
-    assert.equal(read('{"leadSeconds": 30 // half a minute\n}').leadSeconds, 30)
-    assert.equal(read('{"leadSeconds": 30}\n// the end').leadSeconds, 30)
+    assert.equal(parsed('{"leadSeconds": 30 // half a minute\n}').leadSeconds, 30)
+    assert.equal(parsed('{"leadSeconds": 30}\n// the end').leadSeconds, 30)
   })
 
   test("// inside a string is part of the string", () => {
@@ -170,7 +169,7 @@ describe("config file: comments and trailing commas", () => {
   test("trailing commas, also nested and before a comment", () => {
     assert.deepEqual(JSON.parse(strip('{"a": [1, 2,], "b": {"c": 1,},}')), { a: [1, 2], b: { c: 1 } })
     assert.deepEqual(JSON.parse(strip('{"a": [1,\n // "x",\n],\n}')), { a: [1] })
-    assert.equal(read('{"calendars": ["work",],}').calendars[0], "work")
+    assert.equal(parsed('{"calendars": ["work",],}').calendars[0], "work")
   })
 
   test("a comma inside a string before a bracket is kept", () => {
@@ -178,7 +177,7 @@ describe("config file: comments and trailing commas", () => {
   })
 
   test("a leading byte order mark is ignored", () => {
-    assert.equal(read("\uFEFF" + '{"leadSeconds": 45}').leadSeconds, 45)
+    assert.equal(parsed("\uFEFF" + '{"leadSeconds": 45}').leadSeconds, 45)
     assert.equal(L.parseConfig("\uFEFF" + '{"leadSeconds": 45}').error, "")
   })
 
@@ -213,7 +212,6 @@ describe("config file: unknown keys", () => {
 })
 
 describe("the config declaration", () => {
-  const plain = (v) => JSON.parse(JSON.stringify(v))
 
   test("DEFAULTS come from CONFIG_FIELDS, one entry per key, none missing", () => {
     const keys = [...L.CONFIG_FIELDS].map((f) => f.key)
@@ -238,7 +236,6 @@ describe("the config declaration", () => {
 })
 
 describe("the printed config", () => {
-  const plain = (v) => JSON.parse(JSON.stringify(v))
   const keysIn = (text) => [...text.matchAll(/^  "([^"]+)":/gm)].map((m) => m[1])
 
   test("lists every key in order, each under its description, after $schema", () => {
@@ -305,7 +302,6 @@ describe("the printed config", () => {
 })
 
 describe("the config schema", () => {
-  const plain = (v) => JSON.parse(JSON.stringify(v))
   const schema = plain(L.configSchema())
 
   // The few constraints the schema uses, checked by hand: no validator without a dependency.
@@ -507,7 +503,6 @@ describe("values the config ignores", () => {
 })
 
 describe("overrides.json: settings saved from the panel", () => {
-  const plain = (v) => JSON.parse(JSON.stringify(v))
   const file = L.normalizeConfig({ leadSeconds: 120, tenseSeconds: 20, dim: 0.4 })
 
   test("a panel value wins over the file; other keys keep the file's", () => {
@@ -706,7 +701,6 @@ describe("config printed with values from the panel", () => {
 })
 
 describe("join hosts by difference", () => {
-  const plain = (v) => JSON.parse(JSON.stringify(v))
   const hosts = (raw) => plain(L.resolveJoinHosts(L.normalizeConfig(raw)))
 
   test("no keys: the default list", () => {
@@ -767,7 +761,6 @@ describe("review caps", () => {
 })
 
 describe("save to the config file", () => {
-  const plain = (v) => JSON.parse(JSON.stringify(v))
   // What the service does: parse the file with its epoch, lay the saved values over it, save.
   const save = (text, values = {}, state = "", themes = "", epoch = 2) => {
     const parsed = L.parseConfig(text, epoch)
@@ -878,7 +871,6 @@ describe("save to the config file", () => {
 // Today's outputs of checkConfig, written out before it was split into one helper per kind of
 // value: config, ignored (in order) and setKeys must not change.
 describe("checkConfig: pinned outputs", () => {
-  const plain = (v) => JSON.parse(JSON.stringify(v))
   const HOSTS = ["meet.google.com", "zoom.us", "zoom.com", "zoomgov.com", "teams.microsoft.com", "teams.live.com",
                  "teams.microsoft.us", "teams.cloud.microsoft", "webex.com", "meet.jit.si", "whereby.com",
                  "gotomeeting.com", "meet.goto.com", "v.ringcentral.com", "8x8.vc", "meet.proton.me",
@@ -936,7 +928,6 @@ describe("checkConfig: pinned outputs", () => {
 // CONFIG_FIELDS declares the keys; checkConfig reads each one by hand. Every declared key, given a
 // valid value other than its default, must be kept and counted as set.
 describe("every declared key is read by the config check", () => {
-  const plain = (v) => JSON.parse(JSON.stringify(v))
   const sample = {
     calendars: ["work"], onlyWithLink: true, joinHosts: ["zoom.us"], joinServicesRemove: ["Zoom"], joinHostsAdd: ["doxy.me"],
     joinHostsRemove: ["zoom.com"], leadSeconds: 90, tenseSeconds: 25, fullTenseIntro: true, dim: 0.4,

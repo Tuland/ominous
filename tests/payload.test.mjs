@@ -2,7 +2,7 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 import { readFileSync } from "node:fs"
-import { L, cfg } from "./helpers.mjs"
+import { L, cfg, plain } from "./helpers.mjs"
 
 describe("payload between Service and Alert", () => {
   const themes = { professional: L.normalizeTheme({ progress: true }), playful: L.normalizeTheme({ phases: { angry: { caption: "grr" } } }) }
@@ -278,7 +278,6 @@ describe("a card held still for a screenshot", () => {
 // Today's outputs of normalizePayload and normalizeNotice, written out before the shared rules
 // (timing range, date bound, notice table) replaced their own copies.
 describe("payload checks: pinned outputs", () => {
-  const plain = (v) => JSON.parse(JSON.stringify(v))
   const HOSTS = ["meet.google.com", "zoom.us", "zoom.com", "zoomgov.com", "teams.microsoft.com", "teams.live.com",
                  "teams.microsoft.us", "teams.cloud.microsoft", "webex.com", "meet.jit.si", "whereby.com",
                  "gotomeeting.com", "meet.goto.com", "v.ringcentral.com", "8x8.vc", "meet.proton.me",

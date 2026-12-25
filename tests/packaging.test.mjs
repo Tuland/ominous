@@ -3,8 +3,8 @@ import { execFileSync } from "node:child_process"
 import { readFileSync, readdirSync } from "node:fs"
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
+import { read } from "./helpers.mjs"
 
-const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8")
 const manifest = JSON.parse(read("manifest.json"))
 const listMd = (dir) => readdirSync(new URL("../" + dir + "/", import.meta.url)).filter((f) => f.endsWith(".md")).map((f) => dir + "/" + f)
 const listDir = (dir, ext) => readdirSync(new URL("../" + dir + "/", import.meta.url)).filter((f) => f.endsWith(ext)).map((f) => dir + "/" + f)

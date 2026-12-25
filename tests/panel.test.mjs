@@ -1,10 +1,9 @@
 // The bar panel's content (Logic.panelModel): built from the status object, never a meeting title.
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
-import { L } from "./helpers.mjs"
+import { L, plain, rows, row } from "./helpers.mjs"
 import { readFileSync } from "node:fs"
 
-const plain = (v) => JSON.parse(JSON.stringify(v))
 const now = new Date(2026, 11, 9, 10, 0).getTime()   // a Wednesday, local time
 const status = (o = {}) => ({
   ready: true,
@@ -18,7 +17,6 @@ const status = (o = {}) => ({
   nextStart: new Date(2026, 11, 9, 14, 30).toISOString(),
   ...o,
 })
-const row = (m, key) => m.sections.flatMap((s) => s.rows).find((r) => r.key === key)
 
 describe("bar panel model", () => {
   test("sections in order, then the two buttons", () => {
@@ -31,7 +29,7 @@ describe("bar panel model", () => {
   })
 
   test("always-visible rows, with and without a strategy; the rest behind More settings", () => {
-    const always = (m) => m.sections.flatMap((s) => s.rows).filter((r) => r.always).map((r) => r.key)
+    const always = (m) => rows(m).filter((r) => r.always).map((r) => r.key)
     assert.deepEqual(plain(always(L.panelModel(status(), now))),
       ["onlyWithLink", "calendars", "mode", "themes.playful", "next", "leadSeconds"])
     const fixed = L.panelModel(status({ themes: { professional: "classic", playful: "boss" } }), now)
@@ -73,7 +71,7 @@ describe("bar panel model", () => {
   })
 
   test("every row explains itself in a tooltip", () => {
-    for (const r of L.panelModel(status(), now).sections.flatMap((s) => s.rows))
+    for (const r of rows(L.panelModel(status(), now)))
       assert.ok((r.tooltip || "").length > 0, r.key)
     assert.equal(row(L.panelModel(status(), now), "returnWhenStarted").label, "Back from another monitor at start")
   })
@@ -276,7 +274,6 @@ describe("bar panel model", () => {
 })
 
 describe("join hosts menu: added hosts the base would not keep", () => {
-  const plain = (v) => JSON.parse(JSON.stringify(v))
   const roundTrip = (raw) => {
     const cfg = L.normalizeConfig(raw)
     const j = L.joinChoices(cfg)
@@ -343,7 +340,7 @@ const SCENE_LABELS = {
 }
 const sceneRows = (scene) => {
   const run = { ready: true, holdSeconds: 0, demoStartMs: now, demoSeconds: 20, demoPanel: null }
-  return L.panelModel(L.demoStatus(scene, run), now).sections.flatMap((s) => s.rows)
+  return rows(L.panelModel(L.demoStatus(scene, run), now))
 }
 
 describe("the label each row shows", () => {
@@ -387,8 +384,7 @@ describe("names every object has, in a parsed status", () => {
       // With a strategy, so the Next character and pool rows show.
       for (const s of [status({ next: bad, excluded: [bad], themes: { professional: "classic", playful: "shuffle" } }),
                        status({ themes: { professional: bad, playful: bad } })]) {
-        const rows = L.panelModel(s, now).sections.flatMap((sec) => sec.rows)
-        for (const r of rows) assert.ok(!JSON.stringify(r).includes(bad), bad + " in row " + r.key)
+        for (const r of rows(L.panelModel(s, now))) assert.ok(!JSON.stringify(r).includes(bad), bad + " in row " + r.key)
       }
     }
     assert.equal(L.choiceEmoji("constructor", {}), L.FALLBACK_EMOJI)

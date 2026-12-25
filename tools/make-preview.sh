@@ -19,27 +19,15 @@
 
 set -u
 cd "$(dirname "$0")/.." || exit 2
-theme_name=$(cat "$HOME/.local/state/omarchy/current/theme.name" 2>/dev/null)
+# shellcheck source=tools/capture.sh
+source tools/capture.sh
+theme_name=$(omarchy_theme_name)
 if [[ $theme_name != ethereal ]]; then
   echo "preview.png is made under the Omarchy theme ethereal (now: ${theme_name:-unknown}); switch to it and run again" >&2
   exit 1
 fi
 for tool in magick fc-match python3; do command -v $tool >/dev/null || { echo "missing: $tool"; exit 1; }; done
 
-#######################################
-# Prints the file of an installed font, or stops the run when fontconfig only has a stand-in.
-# Arguments:
-#   The family and style, as fc-match reads them (e.g. "JetBrainsMono Nerd Font:style=Bold").
-# Outputs:
-#   The font file's path; the reason on stderr when it is missing.
-#######################################
-font_file() {
-  local file family
-  file=$(fc-match -f '%{file}' "$1") family=$(fc-match -f '%{family}' "$1")
-  [[ $family == *"${1%%:*}"* && -f $file ]] && { echo "$file"; return; }
-  echo "font missing: $1 (Omarchy's default font)" >&2
-  exit 1
-}
 FONT_B=$(font_file "JetBrainsMono Nerd Font:style=Bold") || exit 1
 FONT_R=$(font_file "JetBrainsMono Nerd Font:style=Regular") || exit 1
 
@@ -50,15 +38,6 @@ FONT_R=$(font_file "JetBrainsMono Nerd Font:style=Regular") || exit 1
 #######################################
 showcase() {
   python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["angry.showcase"])' "tools/art/$1/character.json"
-}
-
-#######################################
-# Holds real alerts for 60 s more, or stops the run when the plugin cannot.
-#######################################
-hold_alerts() {
-  [[ $(omarchy-shell ominous hold 60 2>/dev/null) == ok ]] && return 0
-  echo "the running plugin cannot hold alerts: restart the shell" >&2
-  exit 1
 }
 
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT

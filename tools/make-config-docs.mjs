@@ -8,11 +8,9 @@
 // tests/docs.test.mjs fails when they are out of date.
 import { readFileSync, writeFileSync } from "node:fs"
 import { fileURLToPath, pathToFileURL } from "node:url"
-import vm from "node:vm"
+import { L } from "./logic.mjs"
 
 const root = new URL("../", import.meta.url)
-const L = {}
-vm.runInNewContext(readFileSync(new URL("Logic.js", root), "utf8").replace(".pragma library", ""), L)
 
 /** The files this script owns, by path from the repository root, with their expected text. */
 export const generated = () => ({

@@ -2,7 +2,8 @@
 
 `tools/grid-inspect.mjs` answers the questions a review or a drawing session asks about a
 character's frames: what a region looks like, what changed between two frames or since a commit,
-where a color sits, what the palette holds, and whether a frame is symmetric; and how a reference
+where a color sits, what the palette holds, how each phase plays, how light a region is, and
+whether a frame is symmetric; and how a reference
 photo measures under the cell grid. Reach for it before writing a script of your own.
 
 It is **read only**: it reads the theme file (and, for `photo`, a PNG), may run `git show` and
@@ -33,9 +34,11 @@ usage (the message names the valid range).
 
 ## Commands
 
-**`show <theme> <phase> <frame> [--rows A-B] [--cols A-B]`**: a frame, or a crop of it, with
-row numbers on the left and column numbers above (tens, then units). Use it to look at a region
-before and after a change, or around a box `find` reported.
+**`show <theme> <phase> <frame> [--rows A-B] [--cols A-B] [--mean]`**: a frame, or a crop of it,
+with row numbers on the left and column numbers above (tens, then units). Use it to look at a
+region before and after a change, or around a box `find` reported. `--mean` adds one line: the
+mean lightness (`L`, as `photo` measures it) of the cells shown that have a `#rrggbb` value, to
+compare a region of the art with the same region of the reference photo.
 
 ```
 $ tools/grid-inspect.mjs show marine tense 3 --rows 28-31 --cols 12-24
@@ -46,6 +49,11 @@ tense frame 3 of 12, 40x40, rows 28-31, cols 12-24
  29  2)11@@@@@@@11
  30  ((26=======66
  31  2662($*11)(26
+```
+
+```
+$ tools/grid-inspect.mjs show marine tense 3 --rows 28-31 --cols 12-24 --mean | tail -1
+mean L 130 over 52 of 52 cells (the rest transparent or a role)
 ```
 
 **`diff <theme> <phase> <a> <b> [--bands A-B,C-D,...]`**: the cells that differ between two
@@ -100,6 +108,17 @@ $ tools/grid-inspect.mjs palette shiba
 shared values: none
 unused letters: none
 letters not in the palette: none
+```
+
+**`phases <theme>`**: one line per phase, as the card plays it: frame count, size, `loopFrom`,
+`frameMs`, and the seconds of the intro (the frames before `loopFrom`, played once) and of one
+loop. Use it before reading a timing off the art files by hand.
+
+```
+$ tools/grid-inspect.mjs phases marine
+relaxed: 1 frames, 40x40, loopFrom 0, frameMs 500, intro 0 s, loop 0.5 s
+tense: 12 frames, 40x40, loopFrom 8, frameMs 900, intro 7.2 s, loop 3.6 s
+angry: 34 frames, 40x40, loopFrom 10, frameMs 120, intro 1.2 s, loop 2.88 s
 ```
 
 **`mirror <theme> <phase> <frame> [--rows A-B]`**: is the frame symmetric, and on which axis?

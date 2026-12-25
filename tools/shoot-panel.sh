@@ -19,6 +19,8 @@
 
 set -u
 cd "$(dirname "$0")/.." || exit 2
+# shellcheck source=tools/capture.sh
+source tools/capture.sh
 [[ $# -eq 2 ]] || { sed -n '2,3p' "$0"; exit 2; }
 scene=$1 out=$2
 for tool in grim magick python3 hyprctl; do command -v $tool >/dev/null || { echo "missing: $tool"; exit 1; }; done
@@ -26,35 +28,6 @@ for tool in grim magick python3 hyprctl; do command -v $tool >/dev/null || { ech
 omarchy-shell ominous status >/dev/null 2>&1 || { echo "the shell does not answer; is the plugin enabled?"; exit 1; }
 output=$(hyprctl monitors -j | python3 -c 'import json,sys; print(next(m["name"] for m in json.load(sys.stdin) if m["focused"]))')
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
-
-#######################################
-# Whether a card of this plugin is on any monitor.
-# Returns:
-#   0 when the `ominous-alert` layer is on screen, or when Hyprland cannot say (so a doubt
-#   never counts as a clear screen); 1 otherwise.
-#######################################
-card_shown() {
-  local layers
-  layers=$(hyprctl layers -j 2>/dev/null) || return 0
-  python3 -c '
-import json, sys
-try:
-    d = json.loads(sys.argv[1])
-    sys.exit(1 if not any(l["namespace"] == "ominous-alert" for v in d.values() for ls in v["levels"].values() for l in ls) else 0)
-except Exception:
-    sys.exit(0)' "$layers"
-}
-
-#######################################
-# Holds real alerts for 60 s more, or stops the run when the plugin cannot.
-# Outputs:
-#   Why the run stopped, on stderr.
-#######################################
-hold_alerts() {
-  [[ $(omarchy-shell ominous hold 60 2>/dev/null) == ok ]] && return 0
-  echo "the running plugin cannot hold alerts: restart the shell" >&2
-  exit 1
-}
 
 #######################################
 # Prints where the demo's panel card is in a capture of its monitor.
@@ -82,8 +55,8 @@ else
   hold_alerts
 fi
 # A card still on screen after 5 s is not ours: stop, and leave it.
-for _ in $(seq 25); do card_shown || break; sleep 0.2; done
-if card_shown; then echo "a card is on screen: close it and run again" >&2; exit 1; fi
+for _ in $(seq 25); do alert_layer_up || break; sleep 0.2; done
+if alert_layer_up; then echo "a card is on screen: close it and run again" >&2; exit 1; fi
 # From here on a demo may run: it ends on exit (the panel closes), before the hold.
 if [[ -z ${OMINOUS_HOLD_OWNER:-} ]]; then
   trap 'omarchy-shell -q ominous demo 0 2>/dev/null; omarchy-shell -q ominous hold 0 2>/dev/null; echo "demo ended, real alerts released" >&2; rm -rf "$TMP"' EXIT
@@ -106,7 +79,7 @@ read -r monitor x y w h radius <<<"$rect"
 # The panel slides in; it must then be where it was.
 sleep 1
 [[ $(panel_rect) == "$rect" ]] || { echo "the panel moved or closed while it settled: run again" >&2; exit 1; }
-if card_shown; then echo "a card appeared over the panel: run again" >&2; exit 1; fi
+if alert_layer_up; then echo "a card appeared over the panel: run again" >&2; exit 1; fi
 grim -o "$output" "$TMP/full.png" || exit 1
 [[ $(panel_rect) == "$rect" ]] || { echo "the panel moved or closed during the capture: run again" >&2; exit 1; }
 # Only the panel: what lies outside its rounded corners becomes transparent, its color dropped
