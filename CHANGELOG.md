@@ -6,6 +6,8 @@ All notable changes to Ominous are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-25
+
 ### Added
 - Meetings OmaCal marks quiet (titles listed under Settings → Menu bar → Quiet events, OmaCal
   6.10.0 or later) no longer get a card, and are not counted as upcoming in `status` or the
@@ -294,7 +296,8 @@ All notable changes to Ominous are listed here. The format follows
 - Configuration in `~/.config/omarchy/ominous.json`: `calendars`, `leadSeconds`, `dim`.
 - `omarchy-shell ominous test` and `status`.
 
-[Unreleased]: https://github.com/Tuland/ominous/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/Tuland/ominous/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/Tuland/ominous/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Tuland/ominous/compare/v0.3.5...v0.4.0
 [0.3.5]: https://github.com/Tuland/ominous/compare/v0.3.4...v0.3.5
 [0.3.4]: https://github.com/Tuland/ominous/compare/v0.3.3...v0.3.4
