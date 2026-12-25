@@ -47,7 +47,7 @@ comes first so that 0.5.0 runs under the new rules.
   no code reviewer, no plan review for an audit fix) comes with a confidence from 0 to 1 and a
   reason citing a file, line or command, and is asked below 0.80; fixed triggers always ask.
 - **Local workflow** (`CLAUDE.local.md`, not versioned): the audit-fix change's plan review and
-  Review as above, with the auditor's re-check in place of `security-review`.
+  Review as above, with the auditor, in its own context, in place of `security-review`.
 
 ## Capabilities
 

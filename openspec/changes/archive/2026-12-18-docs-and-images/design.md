@@ -25,7 +25,7 @@ See proposal.md for why. What shapes the approach:
   `storyboard.json` (scenes and beats, checked by `tests/themes.test.mjs`).
 - Drafts approved in the explore: filmstrip layout `drafts/filmstrip/008-<theme>-film.png`,
   angry GIFs `drafts/filmstrip/009-<theme>-angry.gif` (44-74 KB each), frame choices from a
-  Gemini consult on the numbered contact sheets `006-*`.
+  consult on the numbered contact sheets `006-*`.
 
 ## Goals / Non-Goals
 
