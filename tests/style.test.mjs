@@ -121,7 +121,7 @@ describe("Node tools", () => {
 
     test(file + " documents every function", () => {
       const found = lines.map((l, i) => [i, declaration.exec(l)]).filter(([, m]) => m)
-      // A module with no function at all (tools/logic.mjs) has nothing to document.
+      // A module with no function at all has nothing to document.
       if (!/\bfunction\b|=>/.test(lines.join("\n"))) return
       assert.ok(found.length > 0, file + ": found its functions")
       for (const [i, m] of found) {
@@ -344,6 +344,84 @@ describe("calendar text on the card", () => {
     assert.deepEqual(unclippedCalendarText(braceBad), [1])
     assert.deepEqual(unclippedCalendarText("Text {\n  text: root.title\n"), [1])
     assert.deepEqual(unclippedCalendarText("Text\n{\n  text: root.location\n}\n"), [1])
+  })
+})
+
+/**
+ * What is wrong with the card's browser launch: anything but the one argument list.
+ *
+ * @param {string} src Alert.qml's source.
+ * @returns {string[]} The problems, empty when the launch is the argument list only.
+ */
+function browserLaunchProblems(src) {
+  const problems = []
+  if (/Util\.execDetached|execDetached\(\s*[^\[\s]/.test(src)) problems.push("execDetached with a string")
+  if (!/execDetached\(\["omarchy-launch-browser", root\.url\]\)/.test(src)) problems.push("no execDetached([\"omarchy-launch-browser\", root.url])")
+  return problems
+}
+
+/**
+ * The body of Service.qml's statusObject(), from its function's `{` to the matching `}`: the
+ * JSDoc above it is left out.
+ *
+ * @param {string} src Service.qml's source.
+ * @returns {string} The body, or "" when the function is not found or its braces do not close.
+ */
+function statusObjectBody(src) {
+  const start = src.indexOf("{", src.indexOf("function statusObject("))
+  if (src.indexOf("function statusObject(") < 0 || start < 0) return ""
+  for (let i = start, depth = 0; i < src.length; i++) {
+    if (src[i] === "{") depth++
+    else if (src[i] === "}" && --depth === 0) return src.slice(start, i + 1)
+  }
+  return ""
+}
+
+/**
+ * What is wrong with the status reply's reading of the agenda: root.events used anywhere but as
+ * Logic.statusSnapshot's first argument, or a title read.
+ *
+ * @param {string} src Service.qml's source.
+ * @returns {string[]} The problems, empty when the agenda goes only through statusSnapshot.
+ */
+function statusObjectProblems(src) {
+  const body = statusObjectBody(src)
+  if (body === "") return ["statusObject() not found"]
+  const problems = []
+  const all = (body.match(/root\.events\b/g) || []).length
+  const through = (body.match(/Logic\.statusSnapshot\(root\.events\b/g) || []).length
+  if (through !== 1 || all !== through) problems.push("root.events read outside Logic.statusSnapshot")
+  if (/title/i.test(body)) problems.push("a title in the status reply")
+  return problems
+}
+
+describe("the agenda in the card's link and the status reply", () => {
+  // docs/contributing/security.md, "OmaCal agenda: link": the browser gets the URL as one argument.
+  test("the card starts the browser from an argument list only", () => {
+    assert.deepEqual(browserLaunchProblems(read("Alert.qml")), [])
+  })
+
+  test("the browser check finds a launch from a string", () => {
+    const src = read("Alert.qml").replace('execDetached(["omarchy-launch-browser", root.url])', 'execDetached("omarchy-launch-browser " + root.url)')
+    assert.deepEqual(browserLaunchProblems(src), ["execDetached with a string", "no execDetached([\"omarchy-launch-browser\", root.url])"])
+  })
+
+  // docs/contributing/security.md, "OmaCal agenda: title and link": the status IPC never prints a
+  // meeting title; tests/agenda.test.mjs covers what statusSnapshot returns.
+  test("the status reply reads the agenda only through Logic.statusSnapshot", () => {
+    assert.deepEqual(statusObjectProblems(read("Service.qml")), [])
+  })
+
+  test("the status check finds the agenda passed on, and a title read", () => {
+    const src = read("Service.qml")
+    assert.notEqual(statusObjectBody(src), "")
+    assert.doesNotMatch(statusObjectBody(src), /^\s*\*/m, "the body leaves out the JSDoc")
+    const fields = src.replace("      ready: root.ready,\n", "      ready: root.ready,\n      events: root.events,\n")
+    assert.notEqual(fields, src)
+    assert.deepEqual(statusObjectProblems(fields), ["root.events read outside Logic.statusSnapshot"])
+    const title = src.replace("      ready: root.ready,\n", "      ready: root.ready,\n      first: s.events.length ? s.events[0].title : \"\",\n")
+    assert.notEqual(title, src)
+    assert.deepEqual(statusObjectProblems(title), ["a title in the status reply"])
   })
 })
 

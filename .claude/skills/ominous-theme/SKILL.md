@@ -19,8 +19,8 @@ through drafts into text grids (see "Redrawing a character").
 
 For new or redrawn art, follow the codixel skill for technique: start from a reference image,
 go step by step, show every step as a picture and check it with the user. Get it once with
-`mise run setup` (it lands in `.claude/skills/codixel/`, which git ignores; the plugin never
-ships it). Where codixel and this skill disagree, this skill wins:
+`mise run fetch-dev-extras` (it lands in `.claude/skills/codixel/`, which git ignores; the
+plugin never ships it). Where codixel and this skill disagree, this skill wins:
 
 - **References:** only CC0, public domain, or made by the user (an own photo or an image they
   generated). Not CC BY, not CC BY-SA. References stay in `drafts/` and may show real people;

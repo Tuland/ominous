@@ -4,6 +4,7 @@
 //   tools/grid-inspect.mjs show    <theme> <phase> <frame> [--rows A-B] [--cols A-B] [--mean]
 //   tools/grid-inspect.mjs diff    <theme> <phase> <a> <b> [--bands A-B,C-D,...]
 //   tools/grid-inspect.mjs diff    <theme> <phase> <a> [--ref <rev>] [--bands A-B,...]
+//   tools/grid-inspect.mjs diff    <theme> [--ref <rev>]
 //   tools/grid-inspect.mjs find    <theme> <letter-or-value>
 //   tools/grid-inspect.mjs palette <theme>
 //   tools/grid-inspect.mjs phases  <theme>
@@ -27,7 +28,7 @@ import { execFileSync } from "node:child_process"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { resolve } from "node:path"
 import { inflateSync } from "node:zlib"
-import { L } from "./logic.mjs"
+import { L, checkRevision, showAt } from "./logic.mjs"
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url))
 const PHASES = ["relaxed", "tense", "angry"]
@@ -36,6 +37,7 @@ const USAGE = `usage:
   tools/grid-inspect.mjs show    <theme> <phase> <frame> [--rows A-B] [--cols A-B] [--mean]
   tools/grid-inspect.mjs diff    <theme> <phase> <a> <b> [--bands A-B,C-D,...]
   tools/grid-inspect.mjs diff    <theme> <phase> <a> [--ref <rev>] [--bands A-B,...]
+  tools/grid-inspect.mjs diff    <theme> [--ref <rev>]
   tools/grid-inspect.mjs find    <theme> <letter-or-value>
   tools/grid-inspect.mjs palette <theme>
   tools/grid-inspect.mjs phases  <theme>
@@ -43,7 +45,9 @@ const USAGE = `usage:
   tools/grid-inspect.mjs photo   <png> --crop k,x0,y0 (--rows A-B | --band A-B) --cols A-B [--below N] [--theme T]
 <theme>: a shipped theme name, or a path to a theme file ending in .json.
 <phase>: relaxed, tense or angry. Numbers count from 0; A-B includes both ends.
-diff with one frame compares it with the same frame at HEAD, or at --ref <rev>.
+diff with one frame compares it with the same frame at HEAD, or at --ref <rev>; with no phase,
+the whole theme: per phase the frame counts, the changed frames and the other fields that differ,
+then the palette and the other top-level keys.
 show --mean adds the mean lightness of the cells with a #rrggbb value, as photo measures it.
 photo: --crop is the pipeline's crop (k > 0 pixels a cell, x0 and y0 whole numbers); --band takes
 fractional rows (e.g. 18.25-19.2) and prints one line per column; --below N counts the pixels
@@ -211,6 +215,21 @@ function withValue(theme, letter) {
 }
 
 /**
+ * The cells that differ between two frames of the same size.
+ *
+ * @param {string[]} x A frame, a list of rows.
+ * @param {string[]} y A frame of the same size.
+ * @returns {number[][]} The cells that differ, as [row, column], row by row.
+ */
+function changedCells(x, y) {
+  const cells = []
+  for (let r = 0; r < x.length; r++) {
+    for (let c = 0; c < x[r].length; c++) if (x[r][c] !== y[r][c]) cells.push([r, c])
+  }
+  return cells
+}
+
+/**
  * The cells that differ between frame a of one theme and frame b of another (or the same).
  * Frames of different sizes are reported with both sizes and not compared.
  *
@@ -230,15 +249,11 @@ function compare(left, right, phase, a, b, title, bands) {
   const groups = bandsOf(bands, left.rows - 1)
   const lines = groups.map(() => []), outside = []
   const x = left.phases[phase].frames[a], y = right.phases[phase].frames[b]
-  let count = 0
-  for (let r = 0; r < left.rows; r++) {
-    for (let c = 0; c < left.cols; c++) {
-      if (x[r][c] === y[r][c]) continue
-      count++
-      const line = `${r},${c}: ${withValue(left, x[r][c])} -> ${withValue(right, y[r][c])}`
-      const g = groups.findIndex(([r0, r1]) => r >= r0 && r <= r1)
-      ;(g < 0 ? outside : lines[g]).push(line)
-    }
+  const cells = changedCells(x, y), count = cells.length
+  for (const [r, c] of cells) {
+    const line = `${r},${c}: ${withValue(left, x[r][c])} -> ${withValue(right, y[r][c])}`
+    const g = groups.findIndex(([r0, r1]) => r >= r0 && r <= r1)
+    ;(g < 0 ? outside : lines[g]).push(line)
   }
   const out = [title, `${count} cell${count === 1 ? "" : "s"} differ`]
   if (!groups.length) return out.concat(outside).join("\n")
@@ -286,6 +301,51 @@ export function diffSince(then, now, phase, a, rev, bands = null) {
     return `${title}\nframe counts differ: ${old.length} at ${safe(rev)}, ${frames.length} now; not compared`
   }
   return compare(then, now, phase, f, f, title, bands)
+}
+
+/**
+ * A whole theme against the same theme at a git revision: per phase, the frame counts, the
+ * frames that changed with their count of changed cells, and the other fields that differ; then
+ * the palette letters added, removed or changed, and the other top-level keys that differ.
+ *
+ * @param {*} then The theme at the revision, from loadTheme.
+ * @param {*} now The theme now, from loadTheme.
+ * @param {string} name The theme's name, for the header.
+ * @param {string} rev The revision, for the header.
+ * @returns {string}
+ */
+export function diffTheme(then, now, name, rev) {
+  const at = safe(rev), value = (/** @type {*} */ v) => safe(JSON.stringify(v) ?? "none")
+  const sameSize = then.cols === now.cols && then.rows === now.rows
+  const out = [`${safe(name)}: whole theme at ${at} -> now`]
+  if (!sameSize) out.push(`sizes differ: ${then.cols}x${then.rows} at ${at}, ${now.cols}x${now.rows} now; frames not compared`)
+  for (const phase of PHASES) {
+    const old = then.phases[phase], cur = now.phases[phase], lines = []
+    const shared = Math.min(old.frames.length, cur.frames.length)
+    for (let f = 0; sameSize && f < shared; f++) {
+      const n = changedCells(old.frames[f], cur.frames[f]).length
+      if (n) lines.push(`  frame ${f}: ${n} cell${n === 1 ? "" : "s"} differ`)
+    }
+    for (let f = shared; f < cur.frames.length; f++) lines.push(`  frame ${f}: added`)
+    for (let f = shared; f < old.frames.length; f++) lines.push(`  frame ${f}: removed`)
+    // The phase's other fields, as Logic.normalizeTheme gives them (color, caption, frameMs...).
+    for (const k of new Set([...Object.keys(cur), ...Object.keys(old)].filter((k) => k !== "frames"))) {
+      if (JSON.stringify(old[k]) !== JSON.stringify(cur[k])) lines.push(`  ${k}: ${value(old[k])} -> ${value(cur[k])}`)
+    }
+    out.push(`${phase}: ${old.frames.length} frame${old.frames.length === 1 ? "" : "s"} at ${at}, ${cur.frames.length} now${lines.length ? "" : ", unchanged"}`, ...lines)
+  }
+  const has = (/** @type {*} */ o, /** @type {string} */ k) => Object.prototype.hasOwnProperty.call(o, k)
+  const pal = []
+  for (const k of [...new Set([...Object.keys(then.palette), ...Object.keys(now.palette)])].sort()) {
+    if (!has(then.palette, k)) pal.push(`  ${safe(k)}: added ${safe(now.palette[k])}`)
+    else if (!has(now.palette, k)) pal.push(`  ${safe(k)}: removed ${safe(then.palette[k])}`)
+    else if (then.palette[k] !== now.palette[k]) pal.push(`  ${safe(k)}: ${safe(then.palette[k])} -> ${safe(now.palette[k])}`)
+  }
+  out.push(pal.length ? "palette:" : "palette: unchanged", ...pal)
+  const keys = [...new Set([...Object.keys(then), ...Object.keys(now)])].filter((k) => k !== "phases" && k !== "palette").sort()
+    .filter((k) => JSON.stringify(then[k]) !== JSON.stringify(now[k]))
+  out.push(`other keys that differ: ${keys.length ? keys.map(safe).join(", ") : "none"}`)
+  return out.join("\n")
 }
 
 /**
@@ -708,11 +768,8 @@ export function photo(img, opt) {
  *     is then its stdout and stderr, or why it could not run.
  */
 function run(cmd, args) {
-  // Without the GIT_ variables a git hook exports (GIT_DIR, GIT_WORK_TREE...), git finds the
-  // repository from ROOT, the one this tool belongs to.
-  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")))
   try {
-    return { ok: true, out: execFileSync(cmd, args, { cwd: ROOT, env: env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 << 20 }) }
+    return { ok: true, out: execFileSync(cmd, args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 << 20 }) }
   } catch (e) {
     const err = /** @type {*} */ (e)
     const out = (String(err.stdout || "") + String(err.stderr || "")).trim() || String(err.message)
@@ -785,12 +842,11 @@ function readTheme(arg) {
  *     path; status 1 when git fails.
  */
 function themeAt(name, rev) {
-  if (!rev || rev.startsWith("-") || rev.includes(":") || /[^\x20-\x7e]/.test(rev)) {
-    throw new InspectError(`revision ${safe(rev)} refused: it must not be empty, start with -, contain : or hold characters outside printable ASCII`, 2)
-  }
-  const r = run("git", ["show", `${rev}:themes/${name}.json`])
-  if (!r.ok) throw new InspectError(`git show ${safe(rev)}:themes/${name}.json failed: ${safe(r.out)}`, 1)
-  return parseTheme(r.out, `${rev}:themes/${name}.json`)
+  const why = checkRevision(rev)
+  if (why) throw new InspectError(`revision ${safe(rev)} refused: ${why}`, 2)
+  let text
+  try { text = showAt(rev, `themes/${name}.json`) } catch (e) { throw new InspectError(safe(String(/** @type {*} */ (e).message)), 1) }
+  return parseTheme(text, `${rev}:themes/${name}.json`)
 }
 
 /**
@@ -838,13 +894,18 @@ export function main(argv) {
   }
   if (cmd === "diff") {
     const { pos, opt } = parseArgs(rest, ["ref", "bands"])
-    need(pos, [3, 4])
+    need(pos, [1, 3, 4])
     if (pos.length === 4) {
       if (opt.ref !== undefined) throw new InspectError("--ref compares one frame with itself at a revision: give one frame", 2)
       return diff(readTheme(pos[0]).theme, pos[1], pos[2], pos[3], opt.bands ?? null)
     }
     const rev = opt.ref ?? "HEAD"
     if (!L.isThemeName(pos[0])) throw new InspectError("a revision can be read only for a shipped theme name, not a path", 2)
+    if (pos.length === 1) {
+      if (opt.bands !== undefined) throw new InspectError("--bands needs one frame: give a phase and a frame", 2)
+      const then = themeAt(pos[0], rev)
+      return diffTheme(then, readTheme(pos[0]).theme, pos[0], rev)
+    }
     const { theme } = readTheme(pos[0])
     return diffSince(themeAt(pos[0], rev), theme, pos[1], pos[2], rev, opt.bands ?? null)
   }

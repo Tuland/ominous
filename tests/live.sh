@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Live checks against the RUNNING Omarchy shell, through the plugin's IPC.
-#   tests/live.sh [--restart] [--keys] [--refresh] [--only <block,...>]
+#   tests/live.sh [--restart] [--keys] [--refresh] [--only <block,...>] [--dry-run]
 #     --restart  run `omarchy restart shell` first (needed after QML edits)
 #     --refresh  also check that a test card stays open across an agenda refresh; it waits for
 #                the service's next agenda read (about a minute, longer if the agenda is not read;
@@ -10,6 +10,10 @@
 #     --only     run only the named blocks (BLOCKS below), plus the `afterwards` checks; naming
 #                refresh or keys turns that block on, as its flag does; with --restart, the two
 #                restart checks are reported right after the restart whatever the list names
+#     --dry-run  print the plan (the blocks that would run, refresh/keys/restart, the user files
+#                backed up and restored) and exit 0 before any IPC call, backup, restart or
+#                keystroke; it names blocks, not checks: some checks decide at run time whether
+#                to run (from the agenda, or a card already open)
 # The card flashes on screen and grabs the keyboard several times, and so does the bar panel on
 # the focused monitor (`demo`). Your state files
 # (state.json, themes.json, service.json, overrides.json) and any user theme named marine are restored on exit,
@@ -23,13 +27,15 @@ BLOCKS=(status mode settings save themes theme-commands characters preview link 
 # Prints the usage line, which names the blocks, and exits 2.
 usage() {
   local IFS=,
-  echo "usage: $0 [--restart] [--keys] [--refresh] [--only <block,...>]   blocks: ${BLOCKS[*]}" >&2
+  echo "usage: $0 [--restart] [--keys] [--refresh] [--only <block,...>] [--dry-run]   blocks: ${BLOCKS[*]}" >&2
   exit 2
 }
-RESTART=0; KEYS=0; REFRESH=0; ONLY=""; ONLY_SET=0
+RESTART=0; KEYS=0; REFRESH=0; ONLY=""; ONLY_SET=0; DRY_RUN=0
+# Why refresh and keys are on: "flag" or "named in --only" (set below).
+REFRESH_WHY=flag; KEYS_WHY=flag
 while (($#)); do
   case $1 in
-    --restart) RESTART=1 ;; --keys) KEYS=1 ;; --refresh) REFRESH=1 ;;
+    --restart) RESTART=1 ;; --keys) KEYS=1 ;; --refresh) REFRESH=1 ;; --dry-run) DRY_RUN=1 ;;
     --only) (($# >= 2)) || usage; ONLY=$2; ONLY_SET=1; shift ;;
     *) usage ;;
   esac
@@ -41,8 +47,8 @@ if ((ONLY_SET)); then
   for b in "${only_list[@]}"; do
     [[ " ${BLOCKS[*]} " == *" $b "* ]] || usage
   done
-  [[ ",$ONLY," == *,refresh,* ]] && REFRESH=1
-  [[ ",$ONLY," == *,keys,* ]] && KEYS=1
+  [[ ",$ONLY," == *,refresh,* ]] && REFRESH=1 && REFRESH_WHY="named in --only"
+  [[ ",$ONLY," == *,keys,* ]] && KEYS=1 && KEYS_WHY="named in --only"
 fi
 # Whether block $1 runs: always without --only, else when the list names it.
 want() { ((!ONLY_SET)) || [[ ",$ONLY," == *",$1,"* ]]; }
@@ -128,6 +134,34 @@ if [[ ! -L $CONFIG && ! -L $CONFIG.bak ]]; then
   USER_FILES+=("$CONFIG" "$CONFIG.bak")
   BACKUP_NAMES+=(ominous.json ominous.json.bak)
 fi
+#######################################
+# Prints the plan of this run for --dry-run, from the run's own gates (want, REFRESH, KEYS,
+# RESTART, BACKUP_NAMES).
+# Globals:
+#   BLOCKS, REFRESH, KEYS, RESTART, REFRESH_WHY, KEYS_WHY, BACKUP_NAMES
+# Outputs:
+#   The blocks, the refresh/keys/restart line, the afterwards line and the user files.
+#######################################
+print_plan() {
+  local b blocks=() refresh=off keys=off restart=no
+  for b in "${BLOCKS[@]}"; do
+    want "$b" || continue
+    [[ $b == refresh ]] && ! ((REFRESH)) && continue
+    [[ $b == keys ]] && ! ((KEYS)) && continue
+    blocks+=("$b")
+  done
+  # The block runs only when want holds too (a flag with --only that does not name it).
+  want refresh && ((REFRESH)) && refresh="on ($REFRESH_WHY)"
+  want keys && ((KEYS)) && keys="on ($KEYS_WHY)"
+  ((RESTART)) && restart=yes
+  local list files
+  list=$(IFS=,; echo "${blocks[*]}"); files=$(IFS=,; echo "${BACKUP_NAMES[*]}")
+  echo "blocks: ${list//,/, }"
+  echo "refresh: $refresh    keys: $keys    restart: $restart"
+  echo "afterwards checks: always"
+  echo "user files backed up and restored: ${files//,/, }"
+}
+if ((DRY_RUN)); then print_plan; exit 0; fi
 BK=$(mktemp -d) || exit 1
 #######################################
 # Copies one user file into the backup folder, if it exists. A failed copy, or a symlink

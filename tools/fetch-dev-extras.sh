@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fetches the development-only third-party tools into folders git ignores. Run it through mise:
-#   mise run setup        (the same as tools/setup-dev.sh)
+#   mise run fetch-dev-extras        (the same as tools/fetch-dev-extras.sh)
 #
 # Today one tool: codixel (MIT), a Claude Code skill for pixel art, used only to explore new
 # character art in drafts/. Its SKILL.md, core/pixel.js and LICENSE are read straight from git

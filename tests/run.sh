@@ -5,21 +5,53 @@
 #   tests/run.sh --live           live only
 #   tests/run.sh --restart --keys --refresh --only <block,...>  passed on to tests/live.sh (see its
 #                                 header); results.log marks a partial run with `(only <list>)`
+#   tests/run.sh --no-writes      the unit tests that write nothing, under Node's permission model
+#                                 (no file write, no child process), then the art check; no lint,
+#                                 no live checks, no temporary file and no results.log line
+# tests/live.sh --dry-run is not passed on: results.log would record a run that did not happen.
 cd "$(dirname "$0")/.." || exit 2
 
-UNIT=1; LIVE=1; LIVE_ARGS=(); ONLY=""
+UNIT=1; LIVE=1; LIVE_ARGS=(); ONLY=""; NO_WRITES=0; LIVE_ASKED=0
+# The test files --no-writes skips: each one imports node:child_process or a function of node:fs
+# that writes (tests/tools.test.mjs keeps this list true). The permission model stops any other
+# file that writes, so a missing name fails the run loudly instead of writing.
+WRITING_TESTS=(agenda grid-inspect packaging scripts)
 # Prints the usage line and exits 2.
-usage() { echo "usage: $0 [--unit|--live] [--restart] [--keys] [--refresh] [--only <block,...>]" >&2; exit 2; }
+usage() { echo "usage: $0 [--unit|--live|--no-writes] [--restart] [--keys] [--refresh] [--only <block,...>]" >&2; exit 2; }
 while (($#)); do
   case $1 in
     --unit) LIVE=0 ;;
-    --live) UNIT=0 ;;
+    --live) UNIT=0; LIVE_ASKED=1 ;;
+    --no-writes) NO_WRITES=1; LIVE=0 ;;
     --restart|--keys|--refresh) LIVE_ARGS+=("$1") ;;
     --only) (($# >= 2)) || usage; ONLY=$2; LIVE_ARGS+=("$1" "$2"); shift ;;
     *) usage ;;
   esac
   shift
 done
+
+if ((NO_WRITES)); then
+  # The live checks write the user's state files.
+  ((LIVE_ASKED || ${#LIVE_ARGS[@]})) && usage
+  files=(); skipped=()
+  for f in tests/*.test.mjs; do
+    name=${f#tests/}; name=${name%.test.mjs}
+    if [[ " ${WRITING_TESTS[*]} " == *" $name "* ]]; then skipped+=("$f"); else files+=("$f"); fi
+  done
+  echo "== unit (no writes)"
+  echo "skipped, they write or run a program: ${skipped[*]}"
+  # One process (--test-isolation=none), so the permission model also covers the test files;
+  # the output stays in a variable, not a temporary file.
+  res=$(node --permission --allow-fs-read='*' --test --test-isolation=none --test-reporter=spec "${files[@]}" 2>&1)
+  node_rc=$?
+  echo "$res"
+  echo "== art"
+  PYTHONDONTWRITEBYTECODE=1 tools/draw-themes.py --check; art_rc=$?
+  echo
+  if ((node_rc || art_rc)); then echo "no-writes: FAILED"; exit 1; fi
+  echo "no-writes: OK   (not recorded in tests/results.log; tests/run.sh --unit is the gate)"
+  exit 0
+fi
 
 out=$(mktemp); trap 'rm -f "$out"' EXIT
 unit_res="-"; live_res="-"; problems=""; rc=0

@@ -541,11 +541,75 @@ describe("grid-inspect: the script", () => {
   })
 })
 
+describe("grid-inspect: a whole theme against a revision", () => {
+  test("in a copy of the repository: frames, fields, palette and other keys", () => {
+    const copy = join(scratch, "whole")
+    for (const p of ["Logic.js", "tools/grid-inspect.mjs", "tools/logic.mjs", "tools/draw-themes.py", "tools/art", "themes"]) cpSync(ROOT + p, join(copy, p), { recursive: true })
+    const git = (...args) => execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: copy, env: noGit, encoding: "utf8" })
+    git("init", "-q")
+    git("add", ".")
+    git("commit", "-q", "-m", "copy")
+    const tool = join(copy, "tools/grid-inspect.mjs"), file = join(copy, "themes/marine.json")
+    const original = readFileSync(file, "utf8")
+    /**
+     * Runs the whole-theme diff after an edit of the theme's JSON, then puts the file back.
+     *
+     * @param {(raw: *) => void} edit Changes the parsed theme.
+     * @param {string[]} [extra] More arguments.
+     * @returns {{status: ?number, stdout: string, stderr: string}}
+     */
+    const after = (edit, extra = []) => {
+      const raw = JSON.parse(original)
+      edit(raw)
+      writeFileSync(file, JSON.stringify(raw))
+      try { return run(["diff", "marine", ...extra], tool, copy, noGit) } finally { writeFileSync(file, original) }
+    }
+    const t = loadTheme(JSON.parse(original)), counts = { relaxed: t.phases.relaxed.frames.length, tense: t.phases.tense.frames.length, angry: t.phases.angry.frames.length }
+
+    const same = after(() => {})
+    assert.equal(same.status, 0, same.stderr)
+    assert.equal(same.stdout, ["marine: whole theme at HEAD -> now", `relaxed: ${counts.relaxed} frame${counts.relaxed === 1 ? "" : "s"} at HEAD, ${counts.relaxed} now, unchanged`,
+                               `tense: ${counts.tense} frames at HEAD, ${counts.tense} now, unchanged`, `angry: ${counts.angry} frames at HEAD, ${counts.angry} now, unchanged`,
+                               "palette: unchanged", "other keys that differ: none", ""].join("\n"))
+
+    const row = t.phases.tense.frames[2][5], other = Object.keys(t.palette).find((k) => k !== row[7])
+    const cell = after((raw) => { const f = raw.phases.tense.frames[2]; f[5] = f[5].slice(0, 7) + other + f[5].slice(8) })
+    assert.match(cell.stdout, new RegExp(`^tense: ${counts.tense} frames at HEAD, ${counts.tense} now\\n  frame 2: 1 cell differ\\nangry:`, "m"))
+    assert.match(cell.stdout, /^relaxed: .*, unchanged$/m)
+
+    const added = after((raw) => raw.phases.angry.frames.push(raw.phases.angry.frames[0]))
+    assert.match(added.stdout, new RegExp(`^angry: ${counts.angry} frames at HEAD, ${counts.angry + 1} now\\n  frame ${counts.angry}: added$`, "m"))
+
+    const letter = Object.keys(t.palette).find((k) => /^#[0-9a-f]{6}$/i.test(t.palette[k]))
+    const pal = after((raw) => { raw.palette[letter] = raw.palette[letter].toLowerCase() === "#123456" ? "#654321" : "#123456" })
+    assert.match(pal.stdout, new RegExp(`^palette:\\n  ${letter}: ${t.palette[letter]} -> #(123456|654321)$`, "m"))
+
+    const ms = after((raw) => { raw.phases.tense.frameMs = 777 })
+    assert.match(ms.stdout, new RegExp(`^tense: [^\\n]*now\\n  frameMs: ${t.phases.tense.frameMs} -> 777$`, "m"))
+
+    const caption = after((raw) => { raw.phases.relaxed.caption = "Changed." })
+    assert.match(caption.stdout, /^relaxed: [^\n]* now\n  caption: "[^"\n]*" -> "Changed\."\ntense: .*, unchanged$/m)
+    assert.match(caption.stdout, /palette: unchanged\nother keys that differ: none\n$/)
+
+    const progress = after((raw) => { raw.progress = raw.progress !== true })
+    assert.match(progress.stdout, /other keys that differ: progress\n$/)
+
+    for (const [args, re] of [[["diff", "marine", "--ref", "-p"], /revision -p refused/], [["diff", file], /not a path/], [["diff", "marine", "--bands", "1-2"], /--bands needs one frame/]]) {
+      const r = run(args, tool, copy, noGit)
+      assert.equal(r.status, 2, args.join(" "))
+      assert.match(r.stderr, re, args.join(" "))
+    }
+    // The 3- and 4-positional forms work as before.
+    assert.match(run(["diff", "marine", "tense", "0"], tool, copy, noGit).stdout, /^tense: frame 0 at HEAD -> now\n0 cells differ\n$/)
+    assert.match(run(["diff", "marine", "tense", "0", "0"], tool, copy, noGit).stdout, /^tense: frame 0 -> frame 0\n0 cells differ\n$/)
+  })
+})
+
 describe("grid-inspect: read only", () => {
   test("its imports are only what reading needs", () => {
     const imports = [...readFileSync(TOOL, "utf8").matchAll(/^import (.+) from "([^"]+)"$/gm)].map((m) => m[2] + " " + m[1])
-    // ./logic.mjs only reads Logic.js.
-    assert.deepEqual(imports.sort(), ["./logic.mjs { L }", "node:child_process { execFileSync }", "node:fs { closeSync, constants, fstatSync, openSync, readFileSync, readSync }", "node:path { resolve }",
+    // ./logic.mjs reads Logic.js, and a file at a revision with `git show`.
+    assert.deepEqual(imports.sort(), ["./logic.mjs { L, checkRevision, showAt }", "node:child_process { execFileSync }", "node:fs { closeSync, constants, fstatSync, openSync, readFileSync, readSync }", "node:path { resolve }",
                                       "node:url { fileURLToPath, pathToFileURL }", "node:zlib { inflateSync }"])
   })
 

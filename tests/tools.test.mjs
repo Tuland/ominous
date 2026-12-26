@@ -1,7 +1,9 @@
 // The tools' copies of the plugin's values: tools/capture.sh against Logic.js and Alert.qml, the
-// sample notices of tools/still-payload.mjs against NOTICE_KINDS, and the blocks of tests/live.sh.
+// sample notices of tools/still-payload.mjs against NOTICE_KINDS, the blocks of tests/live.sh, and
+// the test files tests/run.sh --no-writes skips.
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
+import { existsSync, readdirSync } from "node:fs"
 import { L, plain, read } from "./helpers.mjs"
 
 /** A shell variable's value as tools/capture.sh assigns it (`NAME=value` at the start of a line). */
@@ -60,5 +62,48 @@ describe("tests/live.sh --only", () => {
     // `block ""` starts `afterwards`, which always runs and is no block of --only.
     const started = [...text.matchAll(/^block "([^"]*)"$/gm)].map((m) => m[1]).filter((b) => b !== "")
     assert.deepEqual(started, listed.trim().split(/\s+/))
+  })
+})
+
+/** The node:fs functions that write: a name with one of these prefixes, or createWriteStream. */
+const FS_WRITE = /^(write|append|mkdir|mkdtemp|rm|unlink|rename|copyFile|cp|symlink|link|chmod|chown|truncate|utimes)|^createWriteStream$/
+
+/**
+ * Whether a test file's imports let it write or run a program: node:child_process, a write
+ * function of node:fs, a default or namespace import of node:fs, or anything from node:fs/promises.
+ * @param {string} text the test file's source
+ * @returns {boolean}
+ */
+function importsWrites(text) {
+  for (const m of text.matchAll(/^import\s+(\{[^}]*\}|[^{}\n]+?)\s+from\s+["'](?:node:)?(fs\/promises|fs|child_process)["']/gm)) {
+    const [, what, mod] = m
+    if (mod !== "fs") return true
+    const named = what.match(/^\{([\s\S]*)\}$/)
+    if (!named) return true
+    if (named[1].split(",").map((n) => n.trim().split(/\s+as\s+/)[0]).some((n) => FS_WRITE.test(n))) return true
+  }
+  return false
+}
+
+describe("tests/run.sh --no-writes", () => {
+  const listed = (read("tests/run.sh").match(/^WRITING_TESTS=\(([^)]*)\)$/m) || [])[1]
+
+  test("WRITING_TESTS names exactly the test files whose imports write or run a program", () => {
+    assert.ok(listed, "tests/run.sh declares WRITING_TESTS=(...)")
+    const names = listed.trim().split(/\s+/)
+    for (const n of names) assert.ok(existsSync(new URL(n + ".test.mjs", import.meta.url)), "tests/" + n + ".test.mjs exists")
+    const writing = readdirSync(new URL(".", import.meta.url)).filter((f) => f.endsWith(".test.mjs"))
+      .filter((f) => importsWrites(read("tests/" + f))).map((f) => f.replace(/\.test\.mjs$/, ""))
+    assert.deepEqual([...names].sort(), writing.sort())
+  })
+
+  test("the import check sees each form", () => {
+    assert.ok(importsWrites('import { spawnSync } from "node:child_process"'))
+    assert.ok(importsWrites('import {\n  readFileSync,\n  writeFileSync,\n} from "node:fs"'))
+    assert.ok(importsWrites('import { rmSync as gone } from "fs"'))
+    assert.ok(importsWrites('import fs from "node:fs"'))
+    assert.ok(importsWrites('import * as fs from "node:fs"'))
+    assert.ok(importsWrites('import { readFile } from "node:fs/promises"'))
+    assert.ok(!importsWrites('import { existsSync, readFileSync, readdirSync } from "node:fs"'))
   })
 })

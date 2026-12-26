@@ -83,6 +83,13 @@ relaxed: frame 0 at HEAD -> now
 0 cells differ
 ```
 
+**`diff <theme> [--ref <rev>]`**: the whole theme against the same theme at a revision, in one
+run instead of a loop over every frame: per phase the frame counts, each changed frame with its
+count of changed cells, frames added or removed, and the other fields that differ (`color`,
+`caption`, `frameMs`, `shake`, `loopFrom`); then the palette letters added, removed or changed,
+and the other top-level keys that differ. Shipped themes only. For the cells of one frame, follow
+up with the one-frame form.
+
 **`find <theme> <letter-or-value>`**: where a letter sits, per phase and frame: the count, the
 bounding box and the cells. One character is always a letter (marine's `#` is a letter);
 anything longer is a palette value as written (`#1c1c3180`, `transparent`, `accent`), and finds

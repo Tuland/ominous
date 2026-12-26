@@ -19,12 +19,13 @@ run `mise trust` and `mise install` once in the checkout, and every command ther
 Without mise, the tests still run with the system's tools, but a different version may report
 what the CI does not, or the reverse.
 
-`mise run setup` fetches the third-party tools used only for drawing characters, into folders
-git ignores (`tools/setup-dev.sh`). Today that is [codixel](https://github.com/mankidev/codixel)
-(MIT), a Claude Code skill for pixel art, pinned to one commit and written to
-`.claude/skills/codixel/`; nothing from it is checked out or run by the script, and the plugin
-never ships it. Run it once if you draw; the tests and the CI do not need it. To move to a newer
-commit, read its code first (as was done for the pinned one), then change the SHA in the script.
+`mise run fetch-dev-extras` fetches the third-party tools used only for drawing characters,
+into folders git ignores (`tools/fetch-dev-extras.sh`). Today that is
+[codixel](https://github.com/mankidev/codixel) (MIT), a Claude Code skill for pixel art, pinned
+to one commit and written to `.claude/skills/codixel/`; nothing from it is checked out or run by
+the script, and the plugin never ships it. Run it once if you draw; the tests and the CI do not
+need it. To move to a newer commit, read its code first (as was done for the pinned one), then
+change the SHA in the script.
 
 Tools used only for development: `node` (unit tests), `python3` (scripts and the character
 generator), `qmllint` (Qt 6, at `/usr/lib/qt6/bin/qmllint`), `shellcheck`, `tsc` and `mypy`
@@ -48,10 +49,10 @@ goes is under [Design](#design).
 | `themes/` | The shipped themes. `marine`, `shiba` and `boss` are drawn by `tools/draw-themes.py`: change the art there and rerun it, never the JSON by hand (`tests/run.sh` fails if they differ). All three come from text grids in `tools/art/<theme>/`, exported from drafts and read by the script. |
 | `tools/draw-themes.py` | Draws the shipped characters and writes their JSON. |
 | `tools/art/<theme>/` | The text grids of a redrawn character, one `<phase>.txt` per phase, read by `tools/draw-themes.py` (`marine`, `shiba` and `boss`). |
-| `tools/grid-inspect.mjs` | Inspects the frames of `themes/<theme>.json`, read only: a crop, what changed between frames or since a git revision, where a color sits, the palette, each phase's frames and timing (`phases`), a frame's mirror symmetry, the mean lightness of a crop (`show --mean`); and a reference PNG measured under the cell grid. For agents: `.claude/skills/ominous-theme/inspect.md`. |
-| `tools/setup-dev.sh` | Fetches the development-only third-party tools (`mise run setup`). |
+| `tools/grid-inspect.mjs` | Inspects the frames of `themes/<theme>.json`, read only: a crop, what changed between frames or since a git revision (one frame, or the whole theme), where a color sits, the palette, each phase's frames and timing (`phases`), a frame's mirror symmetry, the mean lightness of a crop (`show --mean`); and a reference PNG measured under the cell grid. For agents: `.claude/skills/ominous-theme/inspect.md`. |
+| `tools/fetch-dev-extras.sh` | Fetches the development-only third-party tools (`mise run fetch-dev-extras`). |
 | `.claude/skills/codixel/`, `drafts/` | Ignored by git: the fetched pixel-art skill, and the drafts made while exploring new art (reference images, draft scripts, comparison sheets). A unit test checks that both stay ignored. Never shipped. |
-| `tools/logic.mjs` | Loads `Logic.js` the way QML does, once, for the Node tools and the tests (`tests/helpers.mjs` re-exports it). |
+| `tools/logic.mjs` | Loads `Logic.js` the way QML does, once, for the Node tools and the tests (`tests/helpers.mjs` re-exports it); `logicAt(rev)` loads it as it was at a git revision, and `showAt(rev, path)` reads any file there (`tools/grid-inspect.mjs` uses it). |
 | `tools/make-config-docs.mjs` | Writes `docs/ominous.example.jsonc` and `docs/ominous.schema.json` from the config declaration in `Logic.js` (`--check` only compares); a unit test fails when they are stale. |
 | `.githooks/pre-push` | The pre-push hook: runs the unit checks before every push except a deletion. |
 | `tools/lint.sh` | Static checks: `qmllint` on the QML, `shellcheck` on the scripts, `tsc` on the JSDoc types of `Logic.js`, `mypy` on the Python. |
@@ -116,6 +117,7 @@ people saved from the panel would stop applying. The user decides, before a chan
 ```bash
 tests/run.sh                 # all checks: unit + art check + lint + live against the running shell
 tests/run.sh --unit          # unit + art check + lint; needs no shell
+tests/run.sh --no-writes     # the unit tests that write nothing, then the art check (below)
 tools/lint.sh                # lint only: qmllint, shellcheck, tsc, mypy
 tests/run.sh --live --restart --keys   # live only, after a QML edit; --keys also types M on the card
 tests/run.sh --restart --refresh       # all checks; --refresh also checks that a test card stays open
@@ -123,6 +125,10 @@ tests/run.sh --restart --refresh       # all checks; --refresh also checks that 
 tests/run.sh --live --only hold,demo   # only these blocks, plus the `afterwards` checks. Blocks: status,
     # mode, settings, save, themes, theme-commands, characters, preview, link, closing, refresh,
     # hold, demo, keys (naming refresh or keys turns it on)
+tests/live.sh --dry-run --only hold,demo   # print the plan (blocks, refresh/keys/restart, user files
+    # backed up) and exit before any IPC call, backup, restart or keystroke
+node --input-type=module -e 'import { L, logicAt } from "./tools/logic.mjs"; const old = logicAt("HEAD"); ...'
+    # Logic.js as it was at a git revision, beside the working tree's L
 tests/theme-check.sh <dir>   # the card under a light and a dark Omarchy theme, screenshots in <dir>;
                              # puts your Omarchy theme back and proves it
 tools/shoot-panel.sh <scene> <out.png>  # the bar panel with made-up data (demo scene), cropped to the panel
@@ -143,10 +149,26 @@ still runs. `tsc` (strict) checks a copy of `Logic.js` without its `.pragma libr
 is not JavaScript; `mypy --strict` checks `tools/*.py`. Both come from `mise.toml`, so a
 missing one fails with a hint to run `mise install`.
 
-Every `tests/run.sh` adds a line to `tests/results.log` (not committed): date, commit, results
+Every `tests/run.sh` but `--no-writes` adds a line to `tests/results.log` (not committed): date, commit, results
 and what failed; a run with `--only` writes `(only <list>)` after its live count. A release, and a
 task that asks for a whole run, needs a line without `only`. On GitHub, `.github/workflows/tests.yml` runs `tests/run.sh --unit` on every
 push and pull request; the live checks need a running shell and stay local.
+
+`tests/run.sh --no-writes` is for reviewers who must not change anything. It runs every unit test
+file not in `WRITING_TESTS` (a list in `tests/run.sh`) under Node's permission model, which denies
+every file write and every child process at run time, then the art check. It skips the files that
+write or run a program (it names them), the lint (it writes a temporary copy of `Logic.js`) and
+the live checks, and it writes no temporary file and no `tests/results.log` line. A test file that
+starts writing without being listed fails with `ERR_ACCESS_DENIED` and writes nothing;
+`tests/tools.test.mjs` keeps the list true. `tests/run.sh --unit` stays the gate for changes and
+releases.
+
+Three options in this repository sound alike: `--check` compares generated files with what the
+generator would write, writes nothing and exits 1 on a difference (`tools/draw-themes.py`,
+`tools/make-config-docs.mjs`); `--dry-run` prints what a command with effects would do and does
+none of it (`tests/live.sh`; `tests/run.sh` refuses it, so `results.log` never records a run that
+did not happen); `--no-writes` runs a checker under a guarantee that it writes nothing
+(`tests/run.sh`).
 
 A `pre-push` hook runs `tests/run.sh --unit` (through `mise exec` when mise is installed) and
 blocks a push that fails it. Git does not enable hooks by itself: run
@@ -298,7 +320,7 @@ The review levels, the map of untrusted data and the APIs not allowed are in
 rerun it; never edit their JSON by hand, because `tests/run.sh` fails when the two differ.
 
 Every character goes through drafts in `drafts/` (reference images and draft scripts using
-codixel, `mise run setup`), then the chosen frames are exported as text grids to
+codixel, `mise run fetch-dev-extras`), then the chosen frames are exported as text grids to
 `tools/art/<theme>/<phase>.txt`, which the script reads. Each character is summed up in `tools/art/<theme>/character.json`
 (`tools/art/characters.schema.json`) and its animation in `tools/art/<theme>/storyboard.json`
 (`tools/art/storyboard.schema.json`); `tests/themes.test.mjs` checks both against the theme
