@@ -4,7 +4,8 @@
 #   tests/run.sh --unit           unit only; needs no shell
 #   tests/run.sh --live           live only
 #   tests/run.sh --restart --keys --refresh --only <block,...>  passed on to tests/live.sh (see its
-#                                 header); results.log marks a partial run with `(only <list>)`
+#                                 header); results.log marks a partial run with `(only <list>)`,
+#                                 and keeps the ready time of a --restart run
 #   tests/run.sh --no-writes      the unit tests that write nothing, under Node's permission model
 #                                 (no file write, no child process), then the art check; no lint,
 #                                 no live checks, no temporary file and no results.log line
@@ -88,7 +89,9 @@ if ((LIVE)); then
   ((PIPESTATUS[0] == 2)) && exit 2
   line=$(grep '^live: ' "$out" | tail -1)
   p=$(sed -n 's/^live: \([0-9]*\) passed.*/\1/p' <<<"$line"); f=$(sed -n 's/^live: [0-9]* passed, \([0-9]*\) failed.*/\1/p' <<<"$line")
-  live_res="${p:-0}/$(( ${p:-0} + ${f:-1} ))${ONLY:+ (only $ONLY)}"
+  # A run with --restart keeps the ready time that live.sh prints.
+  ready=$(sed -n 's/^INFO restart: \(ready after .*\)$/\1/p' "$out" | tail -1)
+  live_res="${p:-0}/$(( ${p:-0} + ${f:-1} ))${ONLY:+ (only $ONLY)}${ready:+; $ready}"
   if [[ ${f:-1} != 0 ]]; then rc=1; problems+="live: $(sed -n 's/^live: .*failed \[\(.*\)\]$/\1/p' <<<"$line") "; fi
 fi
 

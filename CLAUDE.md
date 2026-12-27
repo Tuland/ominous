@@ -69,6 +69,9 @@ goes: its "Design" section. Notes for agents:
   `openspec/config.yaml`; the release audit (its level, what stops a release, the audit-fix
   path, and when a lighter-path judgment goes to the user), the `ominous-release` skill, step
   2.5. The APIs not allowed are listed in `docs/contributing/security.md`; `tests/style.test.mjs` enforces it.
+- A code-quality round (a refactor or a code-quality audit) runs only when the user asks, or when
+  the agent proposes it before a change that touches many files and the user agrees; never on a
+  schedule. How it runs: the `ominous-refactor` skill.
 
 ## Checking a change
 

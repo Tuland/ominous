@@ -1,6 +1,6 @@
 ---
 name: ominous-design
-description: Steps and pitfalls for keeping Ominous one-rule-one-place. Use when a change adds a key, command, notice kind, character, list, table or helper, refactors, edits contributor docs, or answers a Review finding citing Design.
+description: Steps, pitfalls and past patterns for keeping Ominous one-rule-one-place. Use when writing or changing logic/ or the QML files, when a change adds a key, command, notice kind, character, list, table or helper, refactors, edits contributor docs, or answers a Review finding citing Design.
 ---
 
 # Designing a change in Ominous
@@ -26,21 +26,23 @@ how to apply them safely.
    `tests/docs.test.mjs` holds a few anchors of rules that live in one file: a rule you move
    moves its anchor too.
 
-## Techniques learned in change A
+## Patterns from past changes
 
-- A lookup keyed by untrusted input uses own keys only (`Object.prototype.hasOwnProperty.call`),
-  and checks that the key is a string first: `["quiet"]` and `{ toString: ... }` turn into a
-  known key once used as a property name.
-- A map built from outside names (file names, theme names) uses `Object.create(null)`, so
-  `__proto__` or `constructor` is an ordinary entry, never an inherited one.
-- When callers read a value differently (one refuses, one falls back), share only the bound
-  (a named constant), not the check.
-- Share a helper only where the checks are already identical; merging two checks that differ
-  changes behavior, and that goes to the user.
-- Checks with different policies keep their own reporting and share only the predicates.
-- In the tests, `L` is in the test's own realm; only `logicAt` gives objects from another
-  realm (its `vm` context, `tools/logic.mjs`): spread its arrays (`[...old.NOTICE_KINDS]`) or
-  copy them with `plain()` before `assert.deepEqual`.
+`patterns.md`, beside this file, holds the lessons of the archived changes, by section. Read only
+the sections for what you are writing:
+
+| Writing | Sections |
+|---|---|
+| Input from the agenda, a file, IPC or the panel | Untrusted input (with the map in `docs/contributing/security.md`) |
+| A log line | Logs |
+| QML that sets state, handles input, starts up or saves | QML glue: decisions and state |
+| A QML property, signature, animation or timer | QML glue: the engine |
+| A `FileView` or a state file | State files |
+| A `Process`, a child command, or git in a tool | Child processes |
+| A table, a list, a result shape, or a shared helper | Data shapes and one rule |
+| A unit test, a source scan, or a refactor | Tests |
+| A live check in `tests/live.sh` | Live checks |
+| Deadlines, holds, grouping, or a frozen clock | Time |
 
 ## Precedent
 

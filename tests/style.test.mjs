@@ -654,6 +654,15 @@ describe("lists written by hand that must not fall behind", () => {
         assert.ok(read(doc).includes("`" + name + "`"), doc + " does not name the component `" + name + "`")
     }
   })
+
+  // docs/contributing/development.md, "Design": a closed set of strings is one list with a
+  // literal-union type, tied to the list by this test.
+  for (const [type, file, values] of [["Mode", "logic/config.mjs", L.MODES], ["Phase", "logic/themes.mjs", L.PHASES]])
+    test("the " + type + " type in " + file + " lists the same strings, in order", () => {
+      const m = read(file).match(new RegExp("@typedef \\{([^}]*)\\} " + type + "$", "m"))
+      assert.ok(m, file + " declares " + type)
+      assert.deepEqual(m[1].split("|").map((s) => JSON.parse(s.trim())), [...values])
+    })
 })
 
 describe("the bar panel", () => {

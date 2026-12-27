@@ -50,6 +50,11 @@ if ((ONLY_SET)); then
   [[ ",$ONLY," == *,refresh,* ]] && REFRESH=1 && REFRESH_WHY="named in --only"
   [[ ",$ONLY," == *,keys,* ]] && KEYS=1 && KEYS_WHY="named in --only"
 fi
+# Every omarchy-shell call of the run waits up to 10 s for its reply, not its default 2 s: after a
+# restart, once Ominous already answers `ready: true`, the shell stalls for about 2 s while it
+# compiles the other plugins' panels and bar widgets. A value the caller exports wins. No call is
+# retried: a call that changes state must not run twice.
+export OMARCHY_SHELL_IPC_TIMEOUT="${OMARCHY_SHELL_IPC_TIMEOUT:-10s}"
 # Whether block $1 runs: always without --only, else when the list names it.
 want() { ((!ONLY_SET)) || [[ ",$ONLY," == *",$1,"* ]]; }
 # The block the next checks belong to; check() skips them when it does not run. Empty before the
@@ -114,8 +119,24 @@ keep() { rm -f "$BK/kept"; [[ ! -f $1 ]] || cp -p "$1" "$BK/kept"; }
 #   The file.
 #######################################
 put_back() { if [[ -f $BK/kept ]]; then cp -p "$BK/kept" "$1"; else rm -f "$1"; fi; settle; }
+# The last line omarchy-shell wrote to stderr when status_ok failed, cut to 200 characters. All of
+# its stderr comes from its fail(): its own fixed messages or qs ipc's fixed answers, never a shell
+# log (it discards qs ipc's own stderr).
+ipc_error=""
+#######################################
 # Whether the shell answers on the ominous IPC target.
-status_ok() { omarchy-shell ominous status >/dev/null 2>&1; }
+# Globals:
+#   ipc_error (set on a failure)
+# Returns:
+#   0 when the status command succeeds, 1 otherwise.
+#######################################
+status_ok() {
+  local err
+  err=$(omarchy-shell ominous status 2>&1 >/dev/null) && return 0
+  ipc_error=$(tail -n 1 <<<"$err")
+  ipc_error=${ipc_error:0:200}
+  return 1
+}
 # Whether the card's layer is on screen.
 overlay_open() {
   hyprctl layers -j | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if any(l["namespace"]=="ominous-alert" for v in d.values() for ls in v["levels"].values() for l in ls) else 1)'
@@ -282,6 +303,7 @@ if ((RESTART)); then
   echo "INFO restart: ready after ${t_ready}"
 fi
 if ! status_ok; then
+  [[ -n $ipc_error ]] && restart_diag="${restart_diag:+$restart_diag; }ipc: $ipc_error"
   echo "FAIL shell answers on the ominous IPC target (is the shell running and the plugin enabled?)${restart_diag:+: $restart_diag}"
   echo "live: 0 passed, 1 failed [shell not reachable${restart_diag:+: $restart_diag}]"
   exit 1

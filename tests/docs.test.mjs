@@ -141,17 +141,40 @@ describe("ominous skills", () => {
   const skills = readdirSync(new URL("../.claude/skills/", import.meta.url)).filter((d) => d.startsWith("ominous-"))
 
   test("exist", () => {
-    for (const s of ["ominous-theme", "ominous-release", "ominous-design"]) assert.ok(skills.includes(s), "skill " + s)
+    for (const s of ["ominous-theme", "ominous-release", "ominous-design", "ominous-refactor"]) assert.ok(skills.includes(s), "skill " + s)
   })
 
   for (const s of skills) {
+    const pages = readdirSync(new URL("../.claude/skills/" + s + "/", import.meta.url)).filter((f) => f.endsWith(".md"))
     test(s + " names only files that exist", () => {
-      const skill = read(".claude/skills/" + s + "/SKILL.md")
-      // Backticked repo paths, e.g. `tools/shoot-card.sh` or `tests/themes.test.mjs`.
-      const paths = [...skill.matchAll(/`((?:tools|tests|docs|themes|openspec|components|logic)\/[\w./-]+?)`/g)]
-        .map((m) => m[1]).filter((p) => !p.includes("<"))
-      assert.ok(paths.length >= 5, "found the paths the skill names")
-      for (const p of paths) assert.ok(exists(p), "the skill names a missing " + p)
+      for (const page of pages) {
+        const text = read(".claude/skills/" + s + "/" + page)
+        // Backticked repo paths, e.g. `tools/shoot-card.sh` or `tests/themes.test.mjs`.
+        const paths = [...text.matchAll(/`((?:tools|tests|docs|themes|openspec|components|logic)\/[\w./-]+?)`/g)]
+          .map((m) => m[1]).filter((p) => !p.includes("<"))
+        // The floor proves the regex still finds paths; the other pages may name only a few.
+        if (page === "SKILL.md") assert.ok(paths.length >= 5, "found the paths " + s + "/SKILL.md names")
+        for (const p of paths) assert.ok(exists(p), s + "/" + page + " names a missing " + p)
+      }
+    })
+
+    test(s + " names only archived changes that exist", () => {
+      for (const page of pages) {
+        // Archive folder names, e.g. 2026-12-19-rules-in-one-place (patterns.md cites them).
+        const names = [...read(".claude/skills/" + s + "/" + page).matchAll(/\b\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*/g)].map((m) => m[0])
+        for (const n of names) assert.ok(exists("openspec/changes/archive/" + n), s + "/" + page + " names a missing archived change " + n)
+      }
+    })
+
+    test(s + " cites as precedents only change folders that exist", () => {
+      for (const page of pages) {
+        // "- Precedent: a, b (a note), n = 2", maybe wrapped: each name is an archived change, or
+        // one still open (renamed to its archive folder when it is archived).
+        for (const m of read(".claude/skills/" + s + "/" + page).matchAll(/^- Precedent: ([\s\S]*?),\s*n = \d+/gm))
+          for (const n of m[1].replace(/\([^)]*\)/g, "").split(",").map((x) => x.trim()))
+            assert.ok(exists("openspec/changes/archive/" + n) || exists("openspec/changes/" + n),
+              s + "/" + page + " cites a missing change " + JSON.stringify(n))
+      }
     })
   }
 })
@@ -167,6 +190,9 @@ describe("one home per rule", () => {
     ["approximates what they want", "docs/contributing/development.md"],              // Settings
     ["Only copies the diff adds count", "docs/contributing/development.md"],          // Design, grading
     ["never reaching into the file that uses them", "docs/contributing/development.md"], // Architecture
+    ["never against a loose string literal", "docs/contributing/development.md"],    // Design, closed sets
+    ["Icon names, layout values and ids are not user text", "docs/contributing/development.md"], // Design, QML text
+    ["never on every poll or tick", "docs/contributing/development.md"],             // Design, log lines
     ["Unit tests, lint, art check", "docs/contributing/security.md"],                 // the three review levels
     ["one security review per diff", "openspec/config.yaml"],                         // the Review task
     ["Audit: full at", ".claude/skills/ominous-release/SKILL.md"],                    // the audit record
@@ -175,6 +201,7 @@ describe("one home per rule", () => {
     ["validate-plugin-update.mjs", ".claude/skills/ominous-release/SKILL.md"],        // release gates
     ["Before a breaking change starts", ".claude/skills/ominous-release/SKILL.md"],   // after an archive
     ["relaxed 1; tense 3", ".claude/skills/ominous-theme/SKILL.md"],                  // film counts
+    ["a 0/1 Repeater per kind inside each row", ".claude/skills/ominous-refactor/SKILL.md"], // the rejected list
   ]
   const skillFiles = (dir) => readdirSync(new URL("../" + dir, import.meta.url), { withFileTypes: true })
     .flatMap((e) => e.isDirectory() ? skillFiles(dir + e.name + "/") : [dir + e.name])
