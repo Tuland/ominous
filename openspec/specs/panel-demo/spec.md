@@ -105,8 +105,8 @@ During a demo, `status` SHALL keep `ready` and `holdSeconds` real, and SHALL sho
 When a demo starts, the bar widget on the focused monitor SHALL open its panel, or take over its
 panel already open, close any open menu in it, clear its typed text, and show the scene's look.
 When the demo ends, it SHALL close that panel. When that panel closes before the demo ends (a
-click elsewhere), the demo SHALL end. A bar without a direct link to the service SHALL
-NOT open the panel for a demo.
+click elsewhere, or the shell closing every panel, such as with Omarchy's Close all windows), the
+demo SHALL end. A bar without a direct link to the service SHALL NOT open the panel for a demo.
 
 #### Scenario: Opened and closed
 - **WHEN** the panel is closed and the user runs `demo "more 10"`
@@ -118,6 +118,10 @@ NOT open the panel for a demo.
 
 #### Scenario: Closed by the user
 - **WHEN** a demo runs and the user clicks outside its panel
+- **THEN** the panel closes and `status` shows `demoSeconds` 0
+
+#### Scenario: Closed by the shell
+- **WHEN** a demo runs and the user runs Omarchy's Close all windows (Omarchy 4.6.2 or later)
 - **THEN** the panel closes and `status` shows `demoSeconds` 0
 
 ### Requirement: The panel's place in status

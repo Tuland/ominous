@@ -600,6 +600,29 @@ describe("a closing card holds new alerts", () => {
     assert.equal(L.closingUntil(null, now), 0)
   })
 
+  test("closingLogLine: the quoted id and the closing kind, never calendar text", () => {
+    const s = L.shownFor(ev({ title: "Budget review", location: "Room 7", calendar: "work@example.com", eventId: "ev-1" }), cfg)
+    for (const kind of ["removed", "declined", "quiet"])
+      assert.equal(L.closingLogLine("ev-1", L.closingFollow(s, kind, 0).payload, now), 'card for event "ev-1" closing: ' + kind)
+    const moved = L.closingLogLine("ev-1", L.closingFollow(s, "moved", now + 600_000).payload, now)
+    assert.equal(moved, 'card for event "ev-1" closing: moved')
+    assert.equal(L.closingLogLine(null, L.closingFollow(s, "removed", 0).payload, now), "card for event none closing: removed")
+    assert.equal(L.closingLogLine("ev-1", { title: "Budget review", notice: { kind: "changed", fields: ["title"] } }, now), "")
+    assert.equal(L.closingLogLine("ev-1", { title: "Budget review" }, now), "")
+    for (const kind of ["removed", "declined", "quiet", "moved"]) {
+      const line = L.closingLogLine("ev-1", L.closingFollow(s, kind, now + 600_000).payload, now)
+      for (const text of ["Budget review", "Room 7", "work@example.com"]) assert.ok(!line.includes(text), kind + " " + text)
+    }
+    // Only the four closing kinds reach the line; anything else gives no line.
+    for (const kind of ["Budget review", "removed\nBudget review", "changed", 3, undefined])
+      assert.equal(L.closingLogLine("ev-1", { notice: { kind, closeInSeconds: 15 } }, now), "", String(kind))
+    // The id is quoted: a hostile one cannot forge a line; an invalid one reads as none.
+    const removed = L.closingFollow(s, "removed", 0).payload
+    assert.equal(L.closingLogLine('ev"1\nx', removed, now), "card for event " + L.quoted('ev"1\nx') + " closing: removed")
+    assert.ok(!L.closingLogLine('ev"1\nx', removed, now).includes("\n"))
+    for (const bad of ["", NaN, {}]) assert.equal(L.closingLogLine(bad, removed, now), "card for event none closing: removed")
+  })
+
   test("holdsAlerts: until the countdown ends or the card is gone; a shell that cannot tell waits for the end", () => {
     assert.equal(L.holdsAlerts(now + 15_000, true, now), true)
     assert.equal(L.holdsAlerts(now + 15_000, null, now), true)

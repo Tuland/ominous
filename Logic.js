@@ -12,7 +12,7 @@
 //   Panel settings ........... checkOverride, parseOverrides, fileValues, withOverrides, overridesText, overrideLabel, setCommand, resetCommand, modeCommand, configSources
 //   Saving to the file ....... inUseConfig, saveRefusal, saveDocument, savedConfigText, settingsDiff
 //   Agenda ................... omacalCommand, calendarKey, parseCalendars (CALENDARS_COMMAND, CALENDARS_TIMEOUT_SECONDS), isDateMs, hasDateStart, inChosenCalendars, alertRefusal (ALERT_RULES), isAlertable, isConfirmed, eventKey, nextDue, inAlertWindow, isDueNow, claimDue, newRefusals, pruneFired, statusSnapshot, utf8Over, readAgenda
-//   The open card ............ validEventId, shownFor, changedFields, closingKind, closingFollow, calendarFollow, followShown, closingUntil, holdsAlerts, holdCommand, holdLeft
+//   The open card ............ validEventId, shownFor, changedFields, closingKind, closingFollow, calendarFollow, followShown, closingUntil, closingLogLine, holdsAlerts, holdCommand, holdLeft
 //   Timing on the card ....... phase, tenseIntroMs, tenseThresholdMs, tenseWindowMs, tenseStartFrame, latchedTenseThresholdMs, isNewCard, progress, countdown, countdownSample, unusedDescent, isOver, shouldClose, clockLabel, noticeText
 //   Card input ............... isGuarded, initialSelection, nextSelection, activation, isRealScreen, pickScreen, nextScreen, returnsFromAside
 //   Themes ................... isEmojiBase, themeEmoji, parseThemeText, normalizeSprite, normalizeTheme, pickTheme, shownCharacter, frameAt, nextFrame, joltOnEnter, joltOnStep, sameArt, spriteTop
@@ -2064,6 +2064,25 @@ function closingUntil(payload, nowMs) {
   var n = payload && payload.notice
   var s = n && typeof n === "object" ? Number(n.closeInSeconds) : 0
   return s > 0 ? nowMs + s * 1000 : 0
+}
+
+/**
+ * The journal line for a card that starts counting down to close: the quoted event id (`none`
+ * without one) and the note's fixed kind (removed, declined, quiet or moved), never the title or
+ * other calendar text. Empty when the payload has no countdown (closingUntil), as for "changed",
+ * or when its kind is not one of those four.
+ *
+ * @param {*} eventId The event id of the card being replaced; anything validEventId rejects reads as none.
+ * @param {Object<string, *>} payload The payload the shell accepted.
+ * @param {number} nowMs Now, epoch milliseconds.
+ * @returns {string} The line, or "".
+ */
+function closingLogLine(eventId, payload, nowMs) {
+  if (!(closingUntil(payload, nowMs) > 0)) return ""
+  var kind = payload.notice.kind
+  if (["removed", "declined", "quiet", "moved"].indexOf(kind) < 0) return ""
+  var id = validEventId(eventId)
+  return "card for event " + (id !== null ? quoted(id) : "none") + " closing: " + kind
 }
 
 /**
@@ -4201,8 +4220,9 @@ function testPayload(nowMs) {
 
 /**
  * The synthetic meeting of `preview "<phase> [mode] [title...]"`, which lands in one phase and
- * stays there. Relaxed and tense start ten minutes out, and tense stretches its threshold to
- * cover them, so the phase holds instead of lasting only tenseSeconds.
+ * stays there. Relaxed and tense start ten minutes out: relaxed turns tense off (tenseSeconds 0,
+ * which also skips the full tense intro), and tense stretches its threshold to cover them, so the
+ * phase holds instead of lasting only tenseSeconds. Both turn angry at the synthetic start.
  *
  * @param {string} spec The command's argument.
  * @param {number} nowMs Now, epoch milliseconds.
@@ -4219,6 +4239,7 @@ function previewPayload(spec, nowMs) {
   if (hasMode) overrides.mode = words[1]
   if (phase !== "angry") overrides.leadSeconds = 900
   if (phase === "tense") overrides.tenseSeconds = TIMING_MAX_SECONDS
+  if (phase === "relaxed") overrides.tenseSeconds = 0
   return {
     payload: { title: title !== "" ? title : "Ominous preview meeting",
                startMs: phase === "angry" ? nowMs - 20000 : nowMs + 600000, endMs: nowMs + 30 * 60000,

@@ -253,7 +253,7 @@ read before SHALL stay in use until a refresh succeeds.
 ### Requirement: An open card follows the calendar
 While a card opened by an agenda alert is on screen, each refresh SHALL compare its meeting with
 the agenda and, when the meeting changed, update the card as the following requirements say. A
-card the user dismissed SHALL NOT reopen, a card opened by `test` or `preview` SHALL NOT be
+card closed by the user or by the shell SHALL NOT reopen, a card opened by `test` or `preview` SHALL NOT be
 changed or closed by a refresh, and a card counting down to close SHALL NOT be followed any more.
 A change of the user's own config SHALL NOT count as a calendar change.
 
@@ -264,6 +264,10 @@ A change of the user's own config SHALL NOT count as a calendar change.
 #### Scenario: The user dismissed the card
 - **WHEN** the user dismisses a card and a refresh then brings its meeting with a changed link
 - **THEN** no card opens until another alert is due
+
+#### Scenario: The shell closed the card
+- **WHEN** a card is open and the user runs Omarchy's Close all windows (Ctrl+Alt+Delete, Omarchy 4.6.2 or later)
+- **THEN** the card closes and stays closed, and no card opens until another alert is due
 
 #### Scenario: The config changes while a card is open
 - **WHEN** a card is open and the user removes its calendar from `calendars` before the next refresh
@@ -306,6 +310,10 @@ close; Esc (while the card has the keyboard) and Dismiss SHALL close it at once.
 #### Scenario: Declined
 - **WHEN** a card is open and a refresh holds its meeting declined
 - **THEN** the card shows "Declined in your calendar - closing in 15 s" without a Join button
+
+#### Scenario: Declined and left out of the agenda
+- **WHEN** a card is open, the user declines its meeting, and OmaCal leaves the meeting out of the next agenda
+- **THEN** the card shows "Removed from your calendar - closing in 15 s" without a Join button
 
 #### Scenario: Made quiet
 - **WHEN** a card is open and a refresh holds its meeting with `"quiet": true`, because the user listed its title in OmaCal's Quiet events
@@ -498,3 +506,20 @@ list the panel had SHALL stay when the read also ends in an error.
 #### Scenario: A calendar list within the cap
 - **WHEN** OmaCal prints a valid calendar list of multibyte names under 65536 UTF-8 bytes
 - **THEN** the panel offers every calendar in it, up to the list's cap
+
+### Requirement: A closing card is logged
+When a card starts counting down to close because its meeting was removed, declined, made quiet
+or moved, the service SHALL log one line with the meeting's event id, quoted (`none` without a valid id), and the note's kind
+(removed, declined, quiet or moved), and never the meeting's title or other calendar text.
+
+#### Scenario: The closing is logged
+- **WHEN** a refresh no longer holds the meeting of an open card titled "Budget review"
+- **THEN** the log gets one line with the meeting's event id and "removed", and no line holds "Budget review"
+
+#### Scenario: A moved meeting is logged
+- **WHEN** a refresh moves the meeting of an open card to another start
+- **THEN** the log gets one line with the meeting's event id and "moved"
+
+#### Scenario: A changed meeting is not a closing
+- **WHEN** a refresh brings the card's meeting with another title
+- **THEN** no closing line is logged

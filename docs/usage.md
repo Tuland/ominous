@@ -25,7 +25,9 @@ flowchart LR
 
 When tense has less time left than its intro, it starts on the loop; `fullTenseIntro` moves
 tense earlier so the intro plays whole. A card that opens after the start goes straight to
-angry. `Esc`, Dismiss or Join close the card in any phase.
+angry. `Esc`, Dismiss or Join close the card in any phase. On Omarchy 4.6.2 and later, Close all
+windows (`Ctrl+Alt+Delete`) closes the card, which does not reopen, and the bar panel, which ends
+a running demo.
 
 While the card is open, it follows your calendar (read once a minute):
 
@@ -37,6 +39,10 @@ While the card is open, it follows your calendar (read once a minute):
   calendar", "Quiet in OmaCal", "Moved to 15:00") with a countdown: it closes after 15 seconds
   (or when the meeting ends, if sooner), or at once with `Esc` or Dismiss. A moved meeting alerts again for its new start while that start is still in its alert window.
   While the countdown runs, a new alert waits for it to end (or for you to close the card).
+  OmaCal 6.8 and later leave declined meetings out of the agenda, so a meeting you decline while
+  its card is open reads as "Removed from your calendar". The closing is logged with the event
+  id and its kind, never the title, place or calendar:
+  `journalctl --user -t omarchy-shell --grep "ominous: card for event"`.
 - A card you dismissed does not come back for a change.
 
 Which meetings alert:
@@ -160,7 +166,7 @@ hosts, the shipped characters, a start 30 minutes away) and one of four looks: `
 always shown), `more` ("More settings" open), `strategy` (a strategy, the next character and
 "Picked from" with one character left out) or `changed` (settings changed here, with their
 Reset). The panel takes the keyboard while it is open. The demo ends by itself after at most
-60 seconds, with `demo 0`, when you close the panel, or with a shell restart; meanwhile `status`
+60 seconds, with `demo 0`, when you close the panel (Close all windows included), or with a shell restart; meanwhile `status`
 shows the made-up settings (with `demoScene`, `demoSeconds` and `demoPanel`, where the panel is
 in a capture of its monitor), and every command that would change a setting or a file, open a
 card or read OmaCal answers "demo running: nothing changed", from the panel or a terminal. It

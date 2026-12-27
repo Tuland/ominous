@@ -74,11 +74,21 @@ describe("payload between Service and Alert", () => {
 
   test("tense stays tense, relaxed stays relaxed, angry stays angry", () => {
     const at = 1_000_000
-    for (const [phase, want] of [["relaxed", "relaxed"], ["tense", "tense"], ["angry", "angry"]]) {
-      const r = L.previewPayload(phase, at)
-      const p = roundTrip({ ...r.payload, ...L.look(cfg, "professional", themes), ...r.overrides })
-      assert.equal(L.phase(p.startMs, at + 5 * 60_000, p.tenseSeconds), phase === "angry" ? "angry" : want, phase + " five minutes in")
-      assert.equal(L.phase(p.startMs, at + 1000, p.tenseSeconds), want, phase + " right away")
+    for (const tenseSeconds of [15, 600, 3600]) {
+      const cfgT = L.normalizeConfig({ tenseSeconds, fullTenseIntro: true })
+      for (const ph of ["relaxed", "tense", "angry"]) {
+        const r = L.previewPayload(ph, at)
+        const p = roundTrip({ ...r.payload, ...L.look(cfgT, "professional", themes), ...r.overrides })
+        // The threshold the card uses, with an intro as long as the shipped characters'.
+        const thresholdS = L.tenseThresholdMs(p.tenseSeconds, true, 7200, p.startMs - at) / 1000
+        const label = ph + " with tenseSeconds " + tenseSeconds
+        assert.equal(L.phase(p.startMs, at + 1000, thresholdS), ph, label + " right away")
+        assert.equal(L.phase(p.startMs, at + 5 * 60_000, thresholdS), ph, label + " five minutes in")
+        if (ph !== "angry") {
+          assert.equal(L.phase(p.startMs, p.startMs - 1, thresholdS), ph, label + " just before the start")
+          assert.equal(L.phase(p.startMs, p.startMs, thresholdS), "angry", label + " at the start")
+        }
+      }
     }
   })
 })
@@ -95,6 +105,7 @@ describe("preview", () => {
     assert.equal(r.overrides.mode, "playful")
     assert.equal(r.overrides.tenseSeconds, 3600)
     assert.equal(r.overrides.leadSeconds, 900)
+    assert.equal(L.previewPayload("relaxed", 1000).overrides.tenseSeconds, 0)             // relaxed turns tense off
     const noMode = L.previewPayload("angry Late again", 1000)
     assert.equal(noMode.payload.title, "Late again")
     assert.equal(noMode.overrides.mode, undefined)                                          // the active mode is kept

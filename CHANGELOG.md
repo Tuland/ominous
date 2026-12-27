@@ -6,6 +6,21 @@ All notable changes to Ominous are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- When a card starts counting down to close because its meeting was removed, declined, made
+  quiet or moved, the shell's log says so by event id and kind, never by title, place or calendar:
+  `journalctl --user -t omarchy-shell --grep "ominous: card for event"`.
+
+### Fixed
+- `preview relaxed` stays relaxed whatever `tenseSeconds` you set; with 600 or more it used to
+  open in tense.
+
+### Changed
+- OmaCal 6.8 and later leave declined meetings out of the agenda, so a meeting declined while
+  its card is open reads as "Removed from your calendar". See [the open card](docs/usage.md).
+- On Omarchy 4.6.2 and later, Close all windows closes the card, which does not reopen, and the
+  bar panel, which ends a running demo.
+
 ## [0.5.0] - 2026-12-25
 
 ### Added

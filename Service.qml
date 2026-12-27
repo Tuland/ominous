@@ -516,13 +516,17 @@ Item {
    * After a refresh, makes the agenda card on screen follow its meeting: Logic.followShown
    * decides, this applies. A failed summon hides the card, so the old meeting never stays.
    * During a hold the card is only forgotten when closed; tick() follows again when it ends.
+   * A closing card that was summoned gets one journal line (Logic.closingLogLine).
    */
   function follow(): void {
     const now = Date.now()
     const r = Logic.followShown(root.shown, root.overlayOpen(), root.events, now, Logic.holdsAlerts(root.holdUntilMs, null, now))
     if (r.action === "keep") return
+    const id = root.shown ? root.shown.eventId : null
     if (r.action === "update" && root.summon(root.withLook(r.payload, root.shownPlayful, root.shownTiming))) {
       root.shown = r.next
+      const line = Logic.closingLogLine(id, r.payload, now)
+      if (line !== "") root.log(line)
       return
     }
     if (r.action !== "forget" && root.shell && typeof root.shell.hide === "function") root.shell.hide(root.pluginId)
