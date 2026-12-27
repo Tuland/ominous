@@ -76,7 +76,7 @@ Item {
   // only a mode switch while relaxed moves it, and only earlier (Logic.latchedTenseThresholdMs).
   property real tenseThresholdMs: 15000
   // "professional" | "playful", and the normalized theme of each (Service.qml).
-  property string mode: "professional"
+  property string mode: Logic.MODE.professional
   property var themes: ({})
   // What changed in the calendar since the card first opened (Logic.normalizeNotice), or null,
   // and when its countdown closes the card (0 for never).
@@ -92,6 +92,8 @@ Item {
   property real openedAtMs: 0
   // The last key swallowed by the guard: typing keeps the card guarded (Logic.isGuarded).
   property real guardKeyMs: 0
+  // Whether the guard's line was logged since it last started: one line per start, not per key.
+  property bool guardLogged: false
   readonly property int inputGuardMs: 1000
   readonly property bool guarded: Logic.isGuarded(root.openedAtMs, root.guardKeyMs, root.nowMs, root.inputGuardMs)
   // 0 = Join, 1 = Dismiss. Arrows and Tab move it, Enter/Space activate it.
@@ -101,7 +103,7 @@ Item {
   readonly property var theme: root.themes[root.mode] || Logic.normalizeTheme({})
   readonly property string phase: Logic.phase(root.startMs, root.nowMs, root.tenseThresholdMs / 1000)
   readonly property var phaseSpec: root.theme.phases[root.phase]
-  readonly property bool started: root.phase === "angry"
+  readonly property bool started: root.phase === Logic.PHASE.angry
   readonly property var target: Logic.joinTarget(root.url, root.joinHosts)
   readonly property real progressFraction: Logic.progress(root.startMs, root.endMs, root.nowMs, root.leadSeconds)
 
@@ -129,8 +131,8 @@ Item {
    * @param name "relaxed", "tense" or "angry".
    */
   function phaseColor(name: string): color {
-    var fallback = name === "relaxed" ? Commons.Color.accent
-                 : name === "tense" ? Qt.tint(Commons.Color.accent, Util.alpha(Commons.Color.urgent, 0.5))
+    var fallback = name === Logic.PHASE.relaxed ? Commons.Color.accent
+                 : name === Logic.PHASE.tense ? Qt.tint(Commons.Color.accent, Util.alpha(Commons.Color.urgent, 0.5))
                  : Commons.Color.urgent
     var token = root.theme.phases[name].color
     return token !== "" ? Commons.Color.flatColor(token, fallback) : fallback
@@ -162,6 +164,8 @@ Item {
     root.still = p.still
     root.returnWhenStarted = p.returnWhenStarted
     root.openedAtMs = now
+    root.guardKeyMs = 0
+    root.guardLogged = false
     root.closesAtMs = Logic.closingUntil(p, drawMs)
     root.title = p.title
     root.startMs = p.startMs
@@ -183,7 +187,6 @@ Item {
     var arriving = Logic.isNewCard(root.opened, p.notice)
     if (arriving) root.place(root.focusedScreen(), false)
     root.nowMs = drawMs
-    root.guardKeyMs = 0
     // A notice on an open card only updates its details: no new threshold, intro or jolt.
     // The threshold is latched on arrival, from the theme on screen; updates keep it.
     if (arriving) {
@@ -291,7 +294,13 @@ Item {
    * with `guarded`, which follows the 250 ms tick and could swallow a key just after a pause.
    */
   function guardedNow(): bool {
-    return Logic.isGuarded(root.openedAtMs, root.guardKeyMs, Date.now(), root.inputGuardMs)
+    const g = Logic.isGuarded(root.openedAtMs, root.guardKeyMs, Date.now(), root.inputGuardMs)
+    // Called only on input: an ignored input logs one line per start of the guard.
+    if (g && !root.guardLogged) {
+      root.guardLogged = true
+      console.log("ominous: " + Logic.guardLine().line)
+    }
+    return g
   }
 
   /** Opens the join link in the browser, then dismisses. Does nothing without a link. */
@@ -311,7 +320,7 @@ Item {
   function toggleMode(): void {
     // One instant for the phase, the time left and the sprite's restart: the drawing one.
     var now = root.still ? root.still.nowMs : Date.now()
-    var next = root.mode === "playful" ? "professional" : "playful"
+    var next = Logic.otherMode(root.mode)
     var introMs = Logic.tenseIntroMs((root.themes[next] || Logic.normalizeTheme({})).phases.tense)
     var leftMs = root.startMs - now
     root.tenseThresholdMs = Logic.latchedTenseThresholdMs(
@@ -334,7 +343,7 @@ Item {
     // A destroyed instance (a plugin reload) can still get its callbacks: they do nothing then.
     onExited: {
       if (!root) return
-      stateFile.setText(JSON.stringify({ mode: root.mode }) + "\n")
+      stateFile.setText(Logic.modeStateText(root.mode))
     }
   }
 
@@ -345,7 +354,7 @@ Item {
     printErrors: false
     onSaveFailed: {
       if (!root) return
-      console.log("ominous: could not save the mode")
+      console.warn("ominous: " + Logic.saveFailedLine("state.json", "").line)
     }
   }
 
@@ -387,6 +396,7 @@ Item {
     // The guard starts at once, so no key already queued gets through before the focus is taken.
     onVisibleChanged: if (visible) {
       root.guardKeyMs = Date.now()
+      root.guardLogged = false
       Qt.callLater(function() { if (panel.visible && !root.aside) keyCatcher.forceActiveFocus() })
     }
 
@@ -431,7 +441,7 @@ Item {
         focus: true
         // The keyboard coming back (an unlock, after a card opened under the lock) starts the guard
         // again: the key that ended the password may follow at once.
-        onActiveFocusChanged: if (activeFocus) root.guardKeyMs = Date.now()
+        onActiveFocusChanged: if (activeFocus) { root.guardKeyMs = Date.now(); root.guardLogged = false }
         Keys.priority: Keys.BeforeItem
         Keys.onPressed: function(event) {
           event.accepted = true
@@ -517,7 +527,7 @@ Item {
             id: modeControl
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            checked: root.mode === "playful"
+            checked: root.mode === Logic.MODE.playful
             textColor: root.textColor
             mutedColor: root.mutedColor
             accent: root.signalColor

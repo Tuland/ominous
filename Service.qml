@@ -83,6 +83,8 @@ Item {
   property string stateText: ""
   // The mode's saves still on their way, as servicePending. The overlay writes the same file.
   property var statePending: []
+  // The mode the switch saved, or "": parsed once per change of the file.
+  readonly property string savedMode: Logic.savedMode(root.stateText)
   readonly property string mode: Logic.resolveMode(root.stateText, root.config)
 
   // overrides.json (written only here): the settings saved from the bar panel or `set`, each over
@@ -97,6 +99,8 @@ Item {
   property string themesStateText: ""
   // Its saves still on their way, as servicePending.
   property var themesPending: []
+  // The `theme` command's choice per mode: parsed once per change of the file.
+  readonly property var savedThemes: Logic.parseThemeOverrides(root.themesStateText)
   readonly property var themeNames: Logic.resolveThemes(root.themesStateText, root.config)
   readonly property string themeError: [professionalTheme.picked.error, playfulTheme.picked.error, root.rotationError]
                                          .filter(function(e) { return e !== "" }).join("; ")
@@ -133,6 +137,8 @@ Item {
   // The timing and veil the agenda card on screen opened with (Logic.cardTiming), which its
   // updates keep; null without one.
   property var shownTiming: null
+  // The last calendar-list read's error, "" when it worked: its line is logged on change.
+  property string calendarsError: ""
   // OmaCal's calendars for the panel (Logic.parseCalendars): cleaned names, never read by an alert.
   property var calendarList: []
   // When the countdown of the card on screen ends (epoch ms), 0 without one; set by summon().
@@ -150,8 +156,24 @@ Item {
   property string lastError: ""
   property real lastFetchMs: 0
 
-  /** Writes a line to the shell's log, prefixed with "ominous:". */
-  function log(msg: string): void { console.log("ominous: " + msg) }
+  // The last line written to the shell's log, and when (ISO time, "" before the first): `status`
+  // shows them, as Omarchy's own services do.
+  property string lastEvent: ""
+  property string lastEventAt: ""
+
+  /**
+   * Writes a line from a Logic builder to the shell's log, prefixed with "ominous:", at its
+   * level; an empty line, or the same line as the last one, writes nothing.
+   *
+   * @param e A Logic.LogEvent.
+   */
+  function event(e: var): void {
+    if (!e || e.line === "" || e.line === root.lastEvent) return
+    root.lastEvent = e.line
+    root.lastEventAt = new Date().toISOString()
+    if (e.warn) console.warn("ominous: " + e.line)
+    else console.log("ominous: " + e.line)
+  }
 
   /**
    * Applies ominous.json's text; broken JSON keeps the defaults. Logs one line when the file has
@@ -162,9 +184,9 @@ Item {
   function loadConfig(text: string): void {
     root.configText = text
     var r = Logic.parseConfig(text, root.epoch)
-    if (r.error) root.log(r.error)
-    if (r.unknownKeys.length > 0) root.log("unknown key" + (r.unknownKeys.length > 1 ? "s" : "") + " in ominous.json (ignored): " + r.unknownKeys.map(function(k) { return Logic.quoted(k) }).join(", "))
-    if (r.ignored.length > 0) root.log("ominous.json values ignored, the default is used: " + r.ignored.join("; "))
+    root.event(Logic.configErrorLine(r.error))
+    root.event(Logic.unknownKeysLine(r.unknownKeys))
+    root.event(Logic.ignoredValuesLine("ominous.json", r.ignoredKeys))
     root.config = r.config
     root.configSetKeys = r.setKeys
     root.unknownKeys = r.unknownKeys
@@ -175,7 +197,7 @@ Item {
   // The epoch decides the defaults of the keys ominous.json leaves out: read it again.
   onEpochChanged: if (root.configLoaded) root.loadConfig(root.configText)
 
-  onOverridesChanged: if (root.overrides.ignored.length > 0) root.log("overrides.json values ignored: " + root.overrides.ignored.join("; "))
+  onOverridesChanged: root.event(Logic.ignoredValuesLine("overrides.json", root.overrides.ignoredKeys))
 
   /**
    * Saves overrides.json: memory first (it takes effect now), then the file.
@@ -195,7 +217,7 @@ Item {
    *
    * @param mode "professional" or "playful".
    */
-  function saveMode(mode: string): void { root.saveStateText(JSON.stringify({ mode: mode }) + "\n") }
+  function saveMode(mode: string): void { root.saveStateText(Logic.modeStateText(mode)) }
 
   /**
    * Saves state.json's text: memory first, then the file, guarded against a late read.
@@ -229,8 +251,8 @@ Item {
     root.clearFailures = []
     root.clearing = true
     root.saveOverrides({})
-    if (Logic.savedMode(root.stateText) !== "") root.saveStateText("{}\n")
-    if (Object.keys(Logic.parseThemeOverrides(root.themesStateText)).length > 0) root.saveThemesText("{}\n")
+    if (root.savedMode !== "") root.saveStateText("{}\n")
+    if (Object.keys(root.savedThemes).length > 0) root.saveThemesText("{}\n")
     root.clearing = false
     return root.clearFailures
   }
@@ -290,39 +312,77 @@ Item {
    */
   function cmdSave(): string {
     const no = root.guard("save"); if (no !== "") return no
-    const now = root.readNow(root.configPath)
-    if (!now.ok) return "nothing saved: ominous.json cannot be read"
-    if (now.text !== root.configText) return "nothing saved: ominous.json changed since Ominous read it; try again"
-    // Too big to parse on the shell's thread: refused before parsing.
-    const big = Logic.saveRefusal({ error: "", ignored: [] }, now.text.length)
-    if (big !== "") return big
-    const parsed = Logic.parseConfig(now.text, root.epoch)
-    const refusal = Logic.saveRefusal(parsed, now.text.length)
-    if (refusal !== "") return refusal
-    const inUse = Logic.inUseConfig(parsed.config, root.overrides.values, root.stateText, root.themesStateText)
-    const doc = Logic.saveDocument(now.text, parsed.config, inUse)
-    if (doc.changed.length === 0) {
+    const plan = root.savePlan()
+    if (plan.refusal !== "") return plan.refusal
+    if (plan.doc.changed.length === 0) {
       const none = root.clearSaved()
       return "nothing to save: ominous.json already gives the settings in use" + (none.length > 0 ? "; could not clear " + none.join(", ") : "")
     }
+    const written = root.saveWrite(plan.now, plan.doc)
+    if (written !== "") return written
+    const back = root.saveReadBack(plan.now, plan.inUse)
+    if (back !== "") return back
+    const failed = root.clearSaved()
+    return "saved to ominous.json: " + plan.doc.changed.join(", ") + (plan.now.exists ? "; the file as it was is in ominous.json.bak" : "")
+      + (failed.length > 0 ? "; could not clear " + failed.join(", ") : "")
+  }
+
+  /**
+   * The first step of `save`: ominous.json read now, unchanged since Ominous read it, small and
+   * valid enough to save into, and the document to write.
+   *
+   * @returns The refusal ("" when none), the file read now, the settings in use and the document.
+   */
+  function savePlan(): var {
+    const now = root.readNow(root.configPath)
+    const refused = (text) => ({ refusal: text, now: now, inUse: null, doc: null })
+    if (!now.ok) return refused("nothing saved: ominous.json cannot be read")
+    if (now.text !== root.configText) return refused("nothing saved: ominous.json changed since Ominous read it; try again")
+    // Too big to parse on the shell's thread: refused before parsing.
+    const big = Logic.sizeRefusal(now.text.length)
+    if (big !== "") return refused(big)
+    const parsed = Logic.parseConfig(now.text, root.epoch)
+    const refusal = Logic.saveRefusal(parsed, now.text.length)
+    if (refusal !== "") return refused(refusal)
+    const inUse = Logic.inUseConfig(parsed.config, root.overrides.values, root.stateText, root.themesStateText)
+    return { refusal: "", now: now, inUse: inUse, doc: Logic.saveDocument(now.text, parsed.config, inUse) }
+  }
+
+  /**
+   * The second step of `save`: the old file to ominous.json.bak, then the new one in its place.
+   *
+   * @param now The file as read by savePlan.
+   * @param doc The document to write (Logic.saveDocument).
+   * @returns Why nothing was saved, or "".
+   */
+  function saveWrite(now: var, doc: var): string {
     if (now.exists && !root.writeNow(root.configPath + ".bak", now.text)) return "nothing saved: could not write ominous.json.bak"
     // An atomic write that fails leaves the old file in place (task 1.1).
-    const saved = Logic.savedConfigText(doc.object)
-    if (!root.putConfig(saved)) return "nothing saved: could not write ominous.json"
+    if (!root.putConfig(Logic.savedConfigText(doc.object))) return "nothing saved: could not write ominous.json"
+    return ""
+  }
+
+  /**
+   * The last step of `save`: the file read back must give the settings in use; otherwise the old
+   * file is put back.
+   *
+   * @param now The file as read by savePlan.
+   * @param inUse The settings in use (Logic.inUseConfig).
+   * @returns Why nothing was saved, or "" when the file read back is loaded.
+   */
+  function saveReadBack(now: var, inUse: var): string {
     const back = root.readNow(root.configPath)
     const backParsed = Logic.parseConfig(back.text, root.epoch)
     // A file gone, broken or with ignored values does not count as read back.
     const diff = back.exists && Logic.saveRefusal(backParsed, back.text.length) === ""
       ? Logic.settingsDiff(Logic.inUseConfig(backParsed.config, {}, "", ""), inUse) : ["the file"]
-    if (diff.length > 0) {
-      const restored = root.putConfig(now.exists ? now.text : "{}\n")
-      return "nothing saved: ominous.json read back different (" + diff.join(", ") + "); "
-        + (restored ? "the old file is back" : "could not put the old file back: it is in ominous.json.bak")
+    if (diff.length === 0) {
+      root.loadConfig(back.text)
+      return ""
     }
-    root.loadConfig(back.text)
-    const failed = root.clearSaved()
-    return "saved to ominous.json: " + doc.changed.join(", ") + (now.exists ? "; the file as it was is in ominous.json.bak" : "")
-      + (failed.length > 0 ? "; could not clear " + failed.join(", ") : "")
+    const restored = root.putConfig(now.exists ? now.text : "{}\n")
+    return "nothing saved: ominous.json read back different (" + diff.join(", ") + "); "
+      + (restored ? "the old file is back" : "could not put the old file back: it is in ominous.json.bak")
   }
 
   /**
@@ -408,8 +468,8 @@ Item {
    * @returns The context.
    */
   function defaultsContext(): var {
-    return { state: root.serviceState, setKeys: root.configSetKeys, savedMode: Logic.savedMode(root.stateText) !== "",
-             savedThemes: Logic.parseThemeOverrides(root.themesStateText), panelKeys: Object.keys(root.overrides.values) }
+    return { state: root.serviceState, setKeys: root.configSetKeys, savedMode: root.savedMode !== "",
+             savedThemes: root.savedThemes, panelKeys: Object.keys(root.overrides.values) }
   }
 
   /** The playful character a card summoned now carries: the next one, or the fixed theme. */
@@ -425,19 +485,18 @@ Item {
   function shownName(): string { return Logic.shownCharacter(playfulTheme.picked.source, root.playfulName()) }
 
   /**
-   * Adds what every alert carries besides the meeting: timing, dimming and the look. Both
+   * The meeting with what every alert carries besides it: timing, dimming and the look. Both
    * themes travel with it so the card's switch can flip modes without a round trip to this
    * service.
    *
-   * @param p The meeting part of a payload; changed in place.
+   * @param p The meeting part of a payload; left as it is.
    * @param playful The playful theme to send instead of the slot's (the card on screen's), or null.
    * @param timing The timing and veil to keep (the card on screen's, Logic.cardTiming), or null.
-   * @returns The same object.
+   * @returns A new object.
    */
   function withLook(p: var, playful: var, timing: var): var {
     var look = Logic.followLook(Logic.look(root.effectiveConfig, root.mode, { professional: professionalTheme.theme, playful: playful || playfulTheme.theme }), timing)
-    for (const k in look) p[k] = look[k]
-    return p
+    return Object.assign({}, p, look)
   }
 
   /**
@@ -455,7 +514,7 @@ Item {
    */
   function summon(payload: var): bool {
     if (!root.shell || typeof root.shell.summon !== "function") {
-      root.log("shell cannot summon overlays")
+      root.event(Logic.summonUnavailableLine())
       return false
     }
     const ok = root.shell.summon(root.pluginId, JSON.stringify(payload)) === true
@@ -469,19 +528,55 @@ Item {
    */
   function tick(): void {
     // First: a demo ends on time, even while a hold returns early below.
-    if (root.demoScene !== "" && Logic.holdLeft(root.demoUntilMs, Date.now()) === 0) root.endDemo()
+    root.endDemoIfDue()
     if (!root.ready) return
+    root.logNewRefusals()
+    if (!root.alertsHeld()) root.alertDue()
+  }
+
+  /**
+   * Whether a hold or a closing card holds new alerts now: a closing card's note stays readable,
+   * so new alerts wait for its countdown.
+   *
+   * @returns true while alerts wait.
+   */
+  function alertsHeld(): bool {
+    return !root.holdOver() || Logic.holdsAlerts(root.closingUntilMs, root.overlayOpen(), Date.now())
+  }
+
+  /** Ends a demo whose time is up. */
+  function endDemoIfDue(): void {
+    if (root.demoScene !== "" && Logic.holdLeft(root.demoUntilMs, Date.now()) === 0) root.endDemo()
+  }
+
+  /** Logs, once each, the events the agenda refuses to alert for. */
+  function logNewRefusals(): void {
     for (const r of Logic.newRefusals(root.events, Date.now(), root.effectiveConfig, root.refusalsLogged))
-      root.log("no alert for event " + Logic.quoted(r.eventId) + ": " + r.reason)
-    if (Logic.holdsAlerts(root.holdUntilMs, null, Date.now())) return
+      root.event(Logic.refusalLine(r.eventId, r.reason))
+  }
+
+  /**
+   * Whether no hold holds alerts now; a hold that has just ended is logged, cleared, and the
+   * agenda card follows first.
+   *
+   * @returns true when alerts may go on.
+   */
+  function holdOver(): bool {
+    if (Logic.holdsAlerts(root.holdUntilMs, null, Date.now())) return false
     if (root.holdUntilMs !== 0) {
+      root.event(Logic.holdLine(root.holdUntilMs, 0, Date.now()))
       root.holdUntilMs = 0
       root.follow()
     }
-    // A closing card's note stays readable: new alerts wait for its countdown.
-    if (Logic.holdsAlerts(root.closingUntilMs, root.overlayOpen(), Date.now())) return
-    // The next character is picked for the event about to alert; while its file loads the event
-    // is not claimed, so the next tick opens it with the right character.
+    return true
+  }
+
+  /**
+   * Alerts for the next due event, if any. The next character is picked for the event about to
+   * alert; while its file loads the event is not claimed, so the next tick opens it with the
+   * right character.
+   */
+  function alertDue(): void {
     root.refreshNext()
     if (playfulTheme.picked.pending) return
     var ev = Logic.claimDue(root.events, Date.now(), root.effectiveConfig, root.fired)
@@ -500,7 +595,7 @@ Item {
       if (root.strategy !== "")
         root.pickNextFrom(Logic.consumeCharacter(root.serviceState, root.pool, root.strategy, character, root.nextAtMs, Math.random))
     }
-    root.log("alert for event " + Logic.quoted(ev.eventId) + (ok ? "" : " (summon failed)"))
+    root.event(Logic.alertLine(ev.eventId, ok))
   }
 
   /**
@@ -516,20 +611,20 @@ Item {
    * After a refresh, makes the agenda card on screen follow its meeting: Logic.followShown
    * decides, this applies. A failed summon hides the card, so the old meeting never stays.
    * During a hold the card is only forgotten when closed; tick() follows again when it ends.
-   * A closing card that was summoned gets one journal line (Logic.closingLogLine).
+   * Every outcome but keep gets one journal line (Logic.followLogLine).
    */
   function follow(): void {
     const now = Date.now()
     const r = Logic.followShown(root.shown, root.overlayOpen(), root.events, now, Logic.holdsAlerts(root.holdUntilMs, null, now))
-    if (r.action === "keep") return
+    if (r.action === Logic.FOLLOW_ACTION.keep) return
     const id = root.shown ? root.shown.eventId : null
-    if (r.action === "update" && root.summon(root.withLook(r.payload, root.shownPlayful, root.shownTiming))) {
+    const ok = r.action === Logic.FOLLOW_ACTION.update && root.summon(root.withLook(r.payload, root.shownPlayful, root.shownTiming))
+    root.event(Logic.followLogLine(id, r.action, ok, r.action === Logic.FOLLOW_ACTION.update ? r.payload : null, now))
+    if (ok) {
       root.shown = r.next
-      const line = Logic.closingLogLine(id, r.payload, now)
-      if (line !== "") root.log(line)
       return
     }
-    if (r.action !== "forget" && root.shell && typeof root.shell.hide === "function") root.shell.hide(root.pluginId)
+    if (r.action !== Logic.FOLLOW_ACTION.forget && root.shell && typeof root.shell.hide === "function") root.shell.hide(root.pluginId)
     root.shown = null
   }
 
@@ -600,8 +695,8 @@ Item {
       root.loadConfig("")
       root.configLoaded = true
       if (error !== FileViewError.FileNotFound) {
-        root.configError = "config cannot be read, using defaults"
-        root.log(root.configError)
+        root.configError = Logic.CONFIG_UNREADABLE
+        root.event(Logic.configErrorLine(root.configError))
       }
     }
   }
@@ -634,7 +729,7 @@ Item {
     running: true
     onStarted: didStart = true
     onRunningChanged: if (root && !running && !didStart) {
-      root.log("could not check whether " + root.stateDir + " existed: the old defaults (epoch 1)")
+      root.event(Logic.dirCheckFailedLine(root.stateDir))
       makeDirs.running = true
     }
     onExited: function(exitCode) {
@@ -652,7 +747,7 @@ Item {
     command: ["mkdir", "-p", root.stateDir, root.userThemesDir]
     onStarted: didStart = true
     onRunningChanged: if (root && !running && !didStart && !root.dirsReady) {
-      root.log("could not start mkdir for " + root.stateDir)
+      root.event(Logic.mkdirNotStartedLine(root.stateDir))
       root.dirsReady = true
     }
     // Set on failure too: the files then report themselves missing, and the service still runs.
@@ -660,7 +755,7 @@ Item {
     // shell rebuilds plugins on a reload, and an instance destroyed mid-read still gets its callback.
     onExited: function(exitCode) {
       if (!root) return
-      if (exitCode !== 0) root.log("could not create " + root.stateDir + " or " + root.userThemesDir)
+      if (exitCode !== 0) root.event(Logic.mkdirFailedLine(root.stateDir, root.userThemesDir))
       root.mkdirOk = exitCode === 0
       root.dirsReady = true
     }
@@ -684,6 +779,7 @@ Item {
       if (!stateGate.done()) return
       const t = text()
       root.stateLoaded = true
+      root.event(Logic.stateFileLine("state.json", t, root.stateText, root.statePending))
       if (Logic.isOwnEcho(t, root.stateText, root.statePending)) return
       root.stateText = t
     }
@@ -709,7 +805,7 @@ Item {
     onSaveFailed: {
       if (!root) return
       root.statePending = root.statePending.slice(1)
-      root.log("could not save the mode")
+      root.event(Logic.saveFailedLine("state.json", root.stateDir))
       if (root.clearing) root.clearFailures = root.clearFailures.concat(["state.json"])
     }
   }
@@ -728,6 +824,7 @@ Item {
       if (!overridesGate.done()) return
       const t = text()
       root.overridesLoaded = true
+      root.event(Logic.stateFileLine("overrides.json", t, root.overridesText, root.overridesPending))
       if (Logic.isOwnEcho(t, root.overridesText, root.overridesPending)) return
       root.overridesText = t
     }
@@ -754,7 +851,7 @@ Item {
     onSaveFailed: {
       if (!root) return
       root.overridesPending = root.overridesPending.slice(1)
-      root.log("could not save " + root.stateDir + "/overrides.json")
+      root.event(Logic.saveFailedLine("overrides.json", root.stateDir))
       if (root.clearing) root.clearFailures = root.clearFailures.concat(["overrides.json"])
     }
   }
@@ -772,6 +869,7 @@ Item {
       if (!themesGate.done()) return
       const t = text()
       root.themesLoaded = true
+      root.event(Logic.stateFileLine("themes.json", t, root.themesStateText, root.themesPending))
       if (Logic.isOwnEcho(t, root.themesStateText, root.themesPending)) return
       root.themesStateText = t
     }
@@ -797,7 +895,7 @@ Item {
     onSaveFailed: {
       if (!root) return
       root.themesPending = root.themesPending.slice(1)
-      root.log("could not save the theme choice")
+      root.event(Logic.saveFailedLine("themes.json", root.stateDir))
       if (root.clearing) root.clearFailures = root.clearFailures.concat(["themes.json"])
     }
   }
@@ -815,6 +913,7 @@ Item {
       if (!serviceGate.done()) return
       const t = text()
       root.serviceLoaded = true
+      root.event(Logic.stateFileLine("service.json", t, root.serviceText, root.servicePending))
       if (Logic.isOwnEcho(t, root.serviceText, root.servicePending)) return
       root.applyServiceText(t)
     }
@@ -841,7 +940,7 @@ Item {
     onSaveFailed: {
       if (!root) return
       root.servicePending = root.servicePending.slice(1)
-      root.log("could not save " + root.stateDir + "/service.json")
+      root.event(Logic.saveFailedLine("service.json", root.stateDir))
       if (!root.epochKnown) {
         root.serviceText = ""
         root.epochKnown = true
@@ -936,7 +1035,7 @@ Item {
 
   ThemeSlot {
     id: professionalTheme
-    mode: "professional"
+    mode: Logic.MODE.professional
     name: root.themeNames.professional
     userDir: root.dirsReady ? root.userThemesDir : ""
     shippedDir: root.shippedThemesDir
@@ -944,14 +1043,14 @@ Item {
 
   ThemeSlot {
     id: playfulTheme
-    mode: "playful"
+    mode: Logic.MODE.playful
     // Empty until ready, so a strategy name is never looked up as a file.
     name: root.ready ? root.playfulName() : ""
     userDir: root.dirsReady ? root.userThemesDir : ""
     shippedDir: root.shippedThemesDir
   }
 
-  onThemeErrorChanged: if (root.themeError !== "") root.log(root.themeError)
+  onThemeErrorChanged: root.event(Logic.themeErrorLine(root.themeError))
 
   Process {
     id: agenda
@@ -961,12 +1060,10 @@ Item {
     onExited: function(exitCode) {
       if (!root) return
       const r = Logic.readAgenda(root.events, agendaOut.text, exitCode)
+      root.event(Logic.errorChangeLine("agenda", root.lastError, r.error))
       root.events = r.events
       root.lastError = r.error
-      if (r.error !== "") {
-        root.log(r.error)
-        return
-      }
+      if (r.error !== "") return
       root.lastFetchMs = Date.now()
       root.follow()
       root.tick()
@@ -981,11 +1078,11 @@ Item {
     stdout: StdioCollector { id: calendarsOut; waitForEnd: true }
     onExited: function(exitCode) {
       if (!root) return
-      if (exitCode !== 0) {
-        root.log("omacal calendars exited with " + exitCode)
-        return
-      }
-      root.calendarList = Logic.parseCalendars(calendarsOut.text)
+      const r = Logic.parseCalendars(calendarsOut.text, exitCode)
+      root.event(Logic.errorChangeLine("calendars", root.calendarsError, r.error))
+      root.calendarsError = r.error
+      // A command that failed keeps the list the panel had.
+      if (r.list !== null) root.calendarList = r.list
     }
   }
 
@@ -1015,7 +1112,17 @@ Item {
   /** `test`: a synthetic meeting 60 s out, no calendar needed; shows the next character without using it up. */
   function cmdTest(): string {
     const no = root.guard("test"); if (no !== "") return no
-    const ok = root.summon(root.withLook(Logic.testPayload(Date.now()), null, null))
+    return root.summonSynthetic(root.withLook(Logic.testPayload(Date.now()), null, null))
+  }
+
+  /**
+   * Opens a card for a synthetic meeting (`test`, `preview`): no agenda card to follow, and the
+   * next character shown without using it up.
+   *
+   * @param p The full payload.
+   */
+  function summonSynthetic(p: var): string {
+    const ok = root.summon(p)
     if (ok) {
       root.shown = null
       root.cardCharacter = root.shownName()
@@ -1032,14 +1139,7 @@ Item {
     const no = root.guard("preview"); if (no !== "") return no
     var r = Logic.previewPayload(spec, Date.now())
     if (r.error) return r.error
-    var p = root.withLook(r.payload, null, null)
-    for (const k in r.overrides) p[k] = r.overrides[k]
-    const ok = root.summon(p)
-    if (ok) {
-      root.shown = null
-      root.cardCharacter = root.shownName()
-    }
-    return ok ? "ok" : "failed"
+    return root.summonSynthetic(Object.assign(root.withLook(r.payload, null, null), r.overrides))
   }
 
   /** `themes`: every theme on disk, where it comes from, which mode uses it, and the pool. */
@@ -1108,7 +1208,7 @@ Item {
     // does not exist ends Ready too, so this never waits forever.
     const no = root.guard("theme"); if (no !== "") return no
     var names = root.themeCatalog().map(function(t) { return t.name })
-    var r = Logic.themeCommand(spec, Logic.parseThemeOverrides(root.themesStateText), names, root.mode)
+    var r = Logic.themeCommand(spec, root.savedThemes, names, root.mode)
     if (r.error) return r.error
     root.saveThemesText(JSON.stringify(r.overrides) + "\n")
     return r.message
@@ -1152,7 +1252,7 @@ Item {
     const no = root.guard("mode"); if (no !== "") return no
     const r = Logic.modeCommand(spec)
     if (r.error) return r.error
-    if (r.mode !== root.mode || Logic.savedMode(root.stateText) !== r.mode) root.saveMode(r.mode)
+    if (r.mode !== root.mode || root.savedMode !== r.mode) root.saveMode(r.mode)
     return "mode: " + r.mode + "; applies from the next alert"
   }
 
@@ -1163,8 +1263,10 @@ Item {
    */
   function cmdHold(spec: string): string {
     const no = root.guard("hold"); if (no !== "") return no
-    const r = Logic.holdCommand(spec, Date.now())
+    const now = Date.now()
+    const r = Logic.holdCommand(spec, now)
     if (r.error) return r.error
+    root.event(Logic.holdLine(root.holdUntilMs, r.untilMs, now))
     root.holdUntilMs = r.untilMs
     if (r.untilMs === 0) root.follow()
     return r.message
@@ -1186,6 +1288,7 @@ Item {
       return "demo ended"
     }
     const now = Date.now()
+    root.event(Logic.demoLine(root.demoScene, r.scene))
     root.demoStartMs = now
     root.demoUntilMs = now + r.seconds * 1000
     root.demoScene = r.scene
@@ -1194,6 +1297,7 @@ Item {
 
   /** Ends the demo, if one runs: the bar widget that holds it closes its panel. */
   function endDemo(): void {
+    root.event(Logic.demoLine(root.demoScene, ""))
     root.demoScene = ""
     root.demoStartMs = 0
     root.demoUntilMs = 0
@@ -1255,38 +1359,20 @@ Item {
     if (root.demoScene !== "")
       return Logic.demoStatus(root.demoScene, { ready: root.ready, holdSeconds: hold, demoStartMs: root.demoStartMs,
                                                 demoSeconds: Logic.holdLeft(root.demoUntilMs, now), demoPanel: root.demoPanel })
-    var s = Logic.statusSnapshot(root.events, root.effectiveConfig, now)
-    return {
-      ready: root.ready,
-      config: root.effectiveConfig,
-      sources: Logic.configSources(root.configSetKeys, root.overrides.values, Logic.savedMode(root.stateText) !== "",
-                                   Logic.parseThemeOverrides(root.themesStateText)),
-      overrides: root.overrides.values,
-      fileValues: Logic.fileValues(root.config),
-      ignoredOverrides: root.overrides.ignored,
-      unknownKeys: root.unknownKeys,
-      ignoredValues: root.ignoredValues,
-      configError: root.configError,
-      mode: root.mode,
-      themes: root.themeNames,
-      themeError: root.themeError,
-      defaults: { epoch: root.epoch, latest: Logic.LATEST_EPOCH, known: root.epochKnown },
-      strategy: root.strategy,
-      next: root.nextName,
-      excluded: root.serviceState.exclude,
-      characters: root.characters,
-      calendarList: root.calendarList,
-      cardCharacter: root.cardCharacter,
-      events: s.events,
-      upcomingAlertable: s.upcomingAlertable,
-      nextStart: s.nextStart,
-      lastFetch: root.lastFetchMs ? new Date(root.lastFetchMs).toISOString() : null,
-      lastError: root.lastError,
-      holdSeconds: hold,
-      demoScene: "",
-      demoSeconds: 0,
-      demoPanel: null
-    }
+    return Logic.statusJoin([
+      Logic.statusRun({ ready: root.ready, lastEvent: root.lastEvent, lastEventAt: root.lastEventAt, holdSeconds: hold,
+                        demoScene: "", demoSeconds: 0, demoPanel: null }),
+      Logic.statusConfig({ config: root.effectiveConfig, file: root.config, overrides: root.overrides.values,
+                           ignoredOverrides: root.overrides.ignored, setKeys: root.configSetKeys,
+                           savedMode: root.savedMode !== "", savedThemes: root.savedThemes, unknownKeys: root.unknownKeys,
+                           ignoredValues: root.ignoredValues, configError: root.configError }),
+      Logic.statusCharacters({ mode: root.mode, themes: root.themeNames, themeError: root.themeError, epoch: root.epoch,
+                               known: root.epochKnown, strategy: root.strategy, next: root.nextName,
+                               excluded: root.serviceState.exclude, characters: root.characters,
+                               cardCharacter: root.cardCharacter }),
+      Logic.statusAgenda({ calendarList: root.calendarList, snapshot: Logic.statusSnapshot(root.events, root.effectiveConfig, now),
+                           lastFetchMs: root.lastFetchMs, lastError: root.lastError })
+    ])
   }
 
   /**

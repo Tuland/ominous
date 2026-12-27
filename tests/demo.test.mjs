@@ -34,6 +34,32 @@ describe("demo command", () => {
 })
 
 describe("demo status", () => {
+  // Lists that must agree: STATUS_KEYS is the status reply's shape, built by statusJoin for both
+  // Service.statusObject (tests/style.test.mjs) and a demo; a demo's status adds `demo`.
+  test("the four parts give every key of STATUS_KEYS once, and only those", () => {
+    const st = L.demoStatus("basic", run())
+    const parts = [
+      L.statusRun({ ready: true, lastEvent: "", lastEventAt: "", holdSeconds: 0, demoScene: "", demoSeconds: 0, demoPanel: null }),
+      L.statusConfig({ config: st.config, file: st.config, overrides: {}, ignoredOverrides: [], setKeys: [], savedMode: false,
+                       savedThemes: {}, unknownKeys: [], ignoredValues: [], configError: "" }),
+      L.statusCharacters({ mode: "playful", themes: st.themes, themeError: "", epoch: 1, known: true, strategy: "",
+                           next: "", excluded: [], characters: [], cardCharacter: "" }),
+      L.statusAgenda({ calendarList: [], snapshot: { events: 0, upcomingAlertable: 0, nextStart: null }, lastFetchMs: 0, lastError: "" }),
+    ]
+    const keys = parts.flatMap((p) => Object.keys(p))
+    assert.deepEqual([...keys].sort(), [...L.STATUS_KEYS].sort())
+    assert.deepEqual(Object.keys(L.statusJoin(parts)), [...L.STATUS_KEYS])
+  })
+
+  test("its keys are STATUS_KEYS, then demo; nothing of the user's last line", () => {
+    for (const s of Object.keys(L.DEMO_SCENES)) {
+      const st = L.demoStatus(s, run())
+      assert.deepEqual(Object.keys(st), [...L.STATUS_KEYS, "demo"], s)
+      assert.equal(st.lastEvent, "")
+      assert.equal(st.lastEventAt, null)
+    }
+  })
+
   test("each scene's look in the panel", () => {
     const basic = L.demoStatus("basic", run())
     const m = L.panelModel(basic, start)

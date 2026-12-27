@@ -248,9 +248,52 @@ function unclippedCalendarText(text) {
     .map((b) => b.line)
 }
 
+// Every way QML writes to the shell's log: the service's writer, and the console.
+const LOG_CALL = /\b(root\.event|root\.log|console\.(?:log|warn|info|debug|error))\s*\(/g
+
 /**
- * The 1-based lines of the log calls (`root.log(`, `console.log(`) that name `eventId` anywhere
- * outside a `Logic.quoted(...)`. A call may span lines.
+ * Each log call of a source, with its argument (strings and comments kept in `arg`, the call
+ * found on the masked text so a call named in a string or a comment does not count).
+ *
+ * @param {string} text The QML or JavaScript source.
+ * @returns {{line: number, callee: string, arg: string}[]}
+ */
+function logCalls(text) {
+  const code = blank(text, false)
+  const masked = blank(text, true)
+  const out = []
+  for (const m of masked.matchAll(LOG_CALL)) {
+    let depth = 0, k = m.index + m[0].length - 1
+    for (; k < masked.length; k++) {
+      if (masked[k] === "(") depth++
+      else if (masked[k] === ")" && --depth === 0) break
+    }
+    out.push({ line: code.slice(0, m.index).split("\n").length, callee: m[1], arg: code.slice(m.index + m[0].length, k).trim() })
+  }
+  return out
+}
+
+/**
+ * The 1-based lines of the log calls whose line is not built in logic/ (logic/log.mjs): a
+ * `root.event` call passes a `Logic.` builder's result; the console is written only as
+ * `"ominous: " + e.line` (the service's writer) or `"ominous: " + Logic.<builder>(...).line`;
+ * `root.log` is gone.
+ *
+ * @param {string} text The QML source.
+ * @returns {number[]}
+ */
+function looseLogCalls(text) {
+  return logCalls(text).filter((c) => {
+    if (c.callee === "root.event") return !/^Logic\.\w+\(/.test(c.arg)
+    if (c.callee === "root.log") return true
+    return !/^"ominous: " \+ (e\.line|Logic\.\w+\([^()]*\)\.line)$/.test(c.arg)
+  }).map((c) => c.line)
+}
+
+/**
+ * The 1-based lines of the log calls (`root.log(`, `console.*(`) that name `eventId` anywhere
+ * outside a `Logic.quoted(...)`. A call may span lines. A `root.event` call passes the id to a
+ * builder of logic/log.mjs, which quotes it (tests/log.test.mjs).
  *
  * @param {string} text The QML or JavaScript source.
  * @returns {number[]}
@@ -259,7 +302,8 @@ function bareEventIdLogs(text) {
   const code = blank(text, false)
   const masked = blank(text, true)
   const found = []
-  for (const m of masked.matchAll(/\b(root\.log|console\.log)\s*\(/g)) {
+  for (const m of masked.matchAll(LOG_CALL)) {
+    if (m[1] === "root.event") continue
     let depth = 0, k = m.index + m[0].length - 1
     for (; k < masked.length; k++) {
       if (masked[k] === "(") depth++
@@ -315,7 +359,7 @@ describe("the journal", () => {
   for (const file of ["Service.qml", "Alert.qml", "BarWidget.qml", ...list("components", ".qml")])
     test(file + " logs no title, place or calendar name", () => {
       read(file).split("\n").forEach((l, i) => {
-        if (/\b(root\.log|console\.log)\(/.test(l))
+        if (/\b(root\.event|root\.log|console\.\w+)\(/.test(l))
           assert.doesNotMatch(l, /\.(title|location|calendar)\b/, file + ":" + (i + 1) + " logs calendar text")
       })
     })
@@ -325,12 +369,104 @@ describe("the journal", () => {
       assert.deepEqual(bareEventIdLogs(read(file)), [], file + " logs an event id without Logic.quoted")
     })
 
+  // Design, the log rule: every line is built in logic/ and unit tested there.
+  for (const file of ["Service.qml", "Alert.qml", "BarWidget.qml", ...list("components", ".qml")])
+    test(file + " writes only lines built in logic/", () => {
+      assert.deepEqual(looseLogCalls(read(file)), [], file + " puts a log line together itself")
+    })
+
+  // The spec "The changes logged": the card's guard line comes once each time the guard starts.
+  /**
+   * The 1-based lines that start the card's input guard (set `root.openedAtMs` or
+   * `root.guardKeyMs`) without resetting `root.guardLogged` on that line or the next two; the
+   * extension by a key the guard ignored (right after `if (root.guardedNow()) {`) is no start.
+   *
+   * @param {string} text Alert.qml's source.
+   * @returns {number[]}
+   */
+  function guardStartsWithoutReset(text) {
+    const lines = blank(text, false).split("\n")
+    const found = []
+    lines.forEach((l, i) => {
+      if (!/\broot\.(openedAtMs|guardKeyMs)\s*=[^=]/.test(l)) return
+      if (i > 0 && /if \(root\.guardedNow\(\)\) \{\s*$/.test(lines[i - 1])) return
+      if (!lines.slice(i, i + 3).some((x) => /\broot\.guardLogged\s*=\s*false\b/.test(x))) found.push(i + 1)
+    })
+    return found
+  }
+
+  test("Alert.qml resets the guard's line wherever the guard starts", () => {
+    assert.deepEqual(guardStartsWithoutReset(read("Alert.qml")), [])
+    assert.deepEqual(guardStartsWithoutReset("root.openedAtMs = now\nx\nroot.guardLogged = false"), [])
+    assert.deepEqual(guardStartsWithoutReset("root.guardKeyMs = Date.now()\nx\ny\nroot.guardLogged = false"), [1])
+    assert.deepEqual(guardStartsWithoutReset("if (root.guardedNow()) {\n  root.guardKeyMs = Date.now()"), [])
+  })
+
+  test("the check finds a log line put together in QML", () => {
+    assert.deepEqual(looseLogCalls('root.event(Logic.alertLine(ev.eventId, ok))'), [])
+    assert.deepEqual(looseLogCalls('console.warn("ominous: " + e.line)'), [])
+    assert.deepEqual(looseLogCalls('console.warn("ominous: " + Logic.saveFailedLine("state.json", "").line)'), [])
+    assert.deepEqual(looseLogCalls('root.event({ line: "x", warn: true })'), [1])
+    assert.deepEqual(looseLogCalls('root.log("could not save")'), [1])
+    assert.deepEqual(looseLogCalls('console.warn("ominous: could not save " + root.stateDir)'), [1])
+    assert.deepEqual(looseLogCalls('console.log("ominous: " + root.title)'), [1])
+    assert.deepEqual(looseLogCalls('x\n  console.info(\n "y")'), [2])
+    assert.deepEqual(looseLogCalls('// console.log("x")\nconst s = "console.log(1)"'), [])
+  })
+
   test("the check finds an event id logged bare", () => {
+    assert.deepEqual(bareEventIdLogs('root.event(Logic.refusalLine(ev.eventId, r.reason))'), [])
+    assert.deepEqual(bareEventIdLogs('console.warn("x " + eventId)'), [1])
     assert.deepEqual(bareEventIdLogs('root.log("alert for event " + ev.eventId)'), [1])
     assert.deepEqual(bareEventIdLogs('root.log("alert for event "\n  + ev.eventId)'), [1])
     assert.deepEqual(bareEventIdLogs('root.log(Logic.quoted(ev.eventId) + ev.eventId)'), [1])
     assert.deepEqual(bareEventIdLogs('console.log("x " + eventId)'), [1])
     assert.deepEqual(bareEventIdLogs('root.log("alert for event " + Logic.quoted(ev.eventId))'), [])
+  })
+})
+
+describe("the panel's set commands", () => {
+  // Every `set` argument the panel sends is built in logic/ (setSpec, joinHostsSpecs or
+  // calendarsCommand, whose result the panel names `spec`), so parseSetValue reads them all.
+  /**
+   * The arguments of `panel.command("set", ...)` not built by Logic.setSpec or named `spec`.
+   *
+   * @param {string} text A QML source.
+   * @returns {string[]}
+   */
+  const looseSets = (text) => [...text.matchAll(/panel\.command\("set",\s*([^\n]*)\)/g)]
+    .map((m) => m[1]).filter((a) => !/^Logic\.setSpec\(/.test(a) && a !== "spec")
+
+  test("components/SettingsPanel.qml builds no set argument by hand", () => {
+    const src = read("components/SettingsPanel.qml")
+    assert.ok((src.match(/panel\.command\("set"/g) || []).length >= 9)
+    assert.deepEqual(looseSets(src), [])
+  })
+
+  test("the check finds a set argument built by hand", () => {
+    assert.deepEqual(looseSets('panel.command("set", "dim " + v)'), ['"dim " + v'])
+  })
+})
+
+describe("the status reply", () => {
+  /** What each `return` of statusObject in a QML text returns, up to its first parenthesis. */
+  function statusReturns(text) {
+    const fn = text.slice(text.indexOf("function statusObject("))
+    const body = fn.slice(0, fn.indexOf("\n  }\n"))
+    return [...body.matchAll(/\breturn\s+([^(\n]*)/g)].map((m) => m[1].trim())
+  }
+
+  // The status shape lives in logic/ (statusJoin); QML only passes its properties to the parts.
+  test("Service.statusObject returns the join of the four parts, or a demo's status, and holds no key", () => {
+    const text = read("Service.qml")
+    assert.deepEqual(statusReturns(text), ["Logic.demoStatus", "Logic.statusJoin"])
+    const fn = text.slice(text.indexOf("function statusObject("), text.indexOf("function command("))
+    for (const part of ["statusRun", "statusConfig", "statusCharacters", "statusAgenda"]) assert.ok(fn.includes("Logic." + part + "("), part)
+  })
+
+  test("the check finds a return of a literal", () => {
+    const src = "  function statusObject(): var {\n    if (a) return Logic.demoStatus(x)\n    return {\n      ready: a\n    }\n  }\n"
+    assert.deepEqual(statusReturns(src), ["Logic.demoStatus", "{"])
   })
 })
 
@@ -424,10 +560,10 @@ describe("the agenda in the card's link and the status reply", () => {
     const src = read("Service.qml")
     assert.notEqual(statusObjectBody(src), "")
     assert.doesNotMatch(statusObjectBody(src), /^\s*\*/m, "the body leaves out the JSDoc")
-    const fields = src.replace("      ready: root.ready,\n", "      ready: root.ready,\n      events: root.events,\n")
+    const fields = src.replace("lastError: root.lastError })", "lastError: root.lastError, events: root.events })")
     assert.notEqual(fields, src)
     assert.deepEqual(statusObjectProblems(fields), ["root.events read outside Logic.statusSnapshot"])
-    const title = src.replace("      ready: root.ready,\n", "      ready: root.ready,\n      first: s.events.length ? s.events[0].title : \"\",\n")
+    const title = src.replace("lastError: root.lastError })", "lastError: root.lastError, first: snapshot.title })")
     assert.notEqual(title, src)
     assert.deepEqual(statusObjectProblems(title), ["a title in the status reply"])
   })
@@ -450,7 +586,7 @@ describe("the card's input guard", () => {
   // A card opened under the lock is shown all along; only the keyboard coming back marks the
   // unlock, so the key item's focus handler is what restarts the guard then.
   test("the keyboard coming back restarts the guard", () => {
-    assert.match(read("Alert.qml"), /onActiveFocusChanged:\s*if \(activeFocus\) root\.guardKeyMs = Date\.now\(\)/)
+    assert.match(read("Alert.qml"), /onActiveFocusChanged:\s*if \(activeFocus\) \{ root\.guardKeyMs = Date\.now\(\); root\.guardLogged = false \}/)
   })
 })
 
@@ -656,13 +792,72 @@ describe("lists written by hand that must not fall behind", () => {
   })
 
   // docs/contributing/development.md, "Design": a closed set of strings is one list with a
-  // literal-union type, tied to the list by this test.
-  for (const [type, file, values] of [["Mode", "logic/config.mjs", L.MODES], ["Phase", "logic/themes.mjs", L.PHASES]])
-    test("the " + type + " type in " + file + " lists the same strings, in order", () => {
-      const m = read(file).match(new RegExp("@typedef \\{([^}]*)\\} " + type + "$", "m"))
-      assert.ok(m, file + " declares " + type)
-      assert.deepEqual(m[1].split("|").map((s) => JSON.parse(s.trim())), [...values])
+  // literal-union type. The type is derived from the list (one place), or, for NoticeKind,
+  // whose list is the keys of NOTICES, tied to it by this test.
+  for (const [type, file, list] of [["Mode", "logic/config.mjs", "MODES"], ["Phase", "logic/themes.mjs", "PHASES"],
+                                    ["ThemeStatus", "logic/themes.mjs", "THEME_STATUSES"], ["ClosingKind", "logic/card.mjs", "CLOSING_KINDS"],
+                                    ["FollowAction", "logic/card.mjs", "FOLLOW_ACTIONS"], ["PanelControl", "logic/panel.mjs", "PANEL_CONTROLS"],
+                                    ["ConfigSource", "logic/overrides.mjs", "CONFIG_SOURCES"], ["RefuseReason", "logic/characters.mjs", "REFUSE_REASONS"],
+                                    ["CommandAction", "logic/characters.mjs", "COMMAND_ACTIONS"]])
+    test("the " + type + " type in " + file + " is derived from " + list, () => {
+      const src = read(file)
+      assert.match(src, new RegExp("@typedef \\{typeof " + list + "\\[number\\]\\} " + type + "$", "m"))
+      assert.match(src, new RegExp("^export var " + list + " = /\\*\\* @type \\{const\\} \\*/ \\(\\[", "m"))
     })
+
+  // QML reads no type: where it reads a value of these sets it uses Logic.MODE.playful and the
+  // like (valuesByName), never a value written by hand, and every name it reads is in the list.
+  const qmlSets = { MODE: L.MODES, PHASE: L.PHASES, THEME_STATUS: L.THEME_STATUSES, FOLLOW_ACTION: L.FOLLOW_ACTIONS, PANEL_CONTROL: L.PANEL_CONTROLS }
+  /** The code lines of the tracked QML files, comments left out, as [file:line, text]. */
+  const qmlLines = () => [...list(".", ".qml"), ...list("components", ".qml")].map((f) => f.replace(/^\.\//, "")).flatMap((f) => read(f).split("\n").map((l, i) => [f + ":" + (i + 1), l]))
+    .filter(([, l]) => !/^\s*(\/\/|\*|\/\*)/.test(l))
+
+  const setMembers = new Set(Object.values(qmlSets).flat())
+  /**
+   * Whether a QML line writes a value of these sets by hand where it is read as one: compared
+   * (on .control, .phase, .mode, .action, .status or .readStatus with any string, or with a
+   * member anywhere), assigned to or defaulting one of those properties, or joined into a text
+   * with `+` (" playful"). Command verbs and keys that share a name (`case "mode":`,
+   * `setSpec("calendars", ...)`) are no such position.
+   */
+  const writesSetValue = (l) =>
+    /\.(control|phase|mode|action|status|readStatus)\s*[!=]==\s*"/.test(l) ||
+    [...l.matchAll(/[!=]==\s*"([^"]*)"|"([^"]*)"\s*[!=]==/g)].some((m) => setMembers.has(m[1] ?? m[2])) ||
+    /^\s*(?:readonly\s+)?(?:property\s+\w+\s+)?(phase|mode|readStatus|status|control):\s*"[^"]+"/.test(l) ||
+    /\.(control|phase|mode|action|status|readStatus)\s*=\s*"/.test(l) ||
+    [...l.matchAll(/\+\s*"([^"]*)"|"([^"]*)"\s*\+/g)].some((m) => setMembers.has((m[1] ?? m[2]).trim()))
+
+  test("the check finds a closed set's value written by hand", () => {
+    for (const l of ['visible: row.control === "veil"', 'visible: row.control === "viel"', 'if (x !== "tense") return',
+                     'property string phase: "relaxed"', 'tf.readStatus = "missing"', 'panel.command("theme", v + " playful")'])
+      assert.ok(writesSetValue(l), l)
+    for (const l of ['case "mode": return root.cmdMode(spec)', 'panel.command("set", Logic.setSpec("calendars", []))',
+                     'return "mode: " + r.mode', 'property string mode: ""', 'visible: row.control === Logic.PANEL_CONTROL.veil'])
+      assert.ok(!writesSetValue(l), l)
+  })
+
+  test("QML compares a closed set's values through Logic, never with a value written by hand", () => {
+    const bad = qmlLines().filter(([, l]) => writesSetValue(l))
+    assert.deepEqual(bad.map(([at, l]) => at + " " + l.trim()), [])
+  })
+
+  /** The names of these sets a QML line reads (`Logic.PANEL_CONTROL.viel`) that are not in the list. */
+  const unknownSetNames = (l) => [...l.matchAll(/\bLogic\.(MODE|PHASE|THEME_STATUS|FOLLOW_ACTION|PANEL_CONTROL)\.(\w+)/g)]
+    .filter((m) => !qmlSets[m[1]].includes(m[2])).map((m) => "Logic." + m[1] + "." + m[2])
+
+  test("the check finds a name not in its list", () => {
+    assert.deepEqual(unknownSetNames("row.control === Logic.PANEL_CONTROL.viel || p === Logic.PHASE.angry"), ["Logic.PANEL_CONTROL.viel"])
+  })
+
+  test("every Logic name QML reads of a closed set is in its list", () => {
+    assert.deepEqual(qmlLines().flatMap(([at, l]) => unknownSetNames(l).map((n) => at + " " + n)), [])
+  })
+
+  test("the NoticeKind type in logic/card.mjs lists the keys of NOTICES, in order", () => {
+    const m = read("logic/card.mjs").match(/@typedef \{([^}]*)\} NoticeKind$/m)
+    assert.ok(m, "logic/card.mjs declares NoticeKind")
+    assert.deepEqual(m[1].split("|").map((s) => JSON.parse(s.trim())), [...L.NOTICE_KINDS])
+  })
 })
 
 describe("the bar panel", () => {
@@ -709,7 +904,7 @@ describe("the bar panel", () => {
   test("SettingsPanel.qml bounds the seconds field by Logic's longest timing", () => {
     const src = read("components/SettingsPanel.qml")
     const field = src.slice(src.indexOf("NumberField {"), src.indexOf("}", src.indexOf("NumberField {")))
-    assert.match(field, /visible: row\.control === "seconds"/)
+    assert.match(field, /visible: row\.control === Logic\.PANEL_CONTROL\.seconds/)
     assert.match(field, /\n\s*to: Logic\.TIMING_MAX_SECONDS\n/)
   })
 

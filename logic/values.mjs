@@ -27,6 +27,12 @@ export var DEFAULT_JOIN_HOSTS = JOIN_SERVICES.map(function(e) { return e[0] })
 export var JOIN_SERVICE_NAMES = JOIN_SERVICES.map(function(e) { return e[1] })
   .filter(function(n, i, all) { return all.indexOf(n) === i })
 
+/**
+ * The three keys that change the Join hosts from the base list `joinHosts`: services removed,
+ * hosts added, hosts removed (resolveJoinHosts). The panel saves and resets them together.
+ */
+export var JOIN_DIFF_KEYS = ["joinServicesRemove", "joinHostsAdd", "joinHostsRemove"]
+
 /** Other meeting hosts, shown commented out in the printed config for the user to enable. */
 export var OPTIONAL_JOIN_HOSTS = [
   "meetings.ringcentral.com", "vc.larksuite.com", "vc.feishu.cn", "voovmeeting.com", "cliq.zoho.eu",
@@ -63,6 +69,14 @@ export function numberOrNaN(v) {
 }
 
 /**
+ * One UTF-16 unit as a `\uXXXX` escape, lowercase hex (quoted, displayHost).
+ *
+ * @param {string} c One character.
+ * @returns {string}
+ */
+export function unicodeEscape(c) { return "\\u" + ("0000" + c.charCodeAt(0).toString(16)).slice(-4) }
+
+/**
  * A value as one short line of text for a log line or a comment: JSON text with every character
  * outside printable ASCII escaped (JSON.stringify leaves line separators and bidi controls
  * raw), cut at 40 characters with "…". It cannot end a `//` comment or forge a log line.
@@ -73,7 +87,7 @@ export function numberOrNaN(v) {
 export function quoted(value) {
   var text = JSON.stringify(value)
   if (text === undefined) text = String(value)
-  text = text.replace(/[^\x20-\x7e]/g, function(c) { return "\\u" + ("0000" + c.charCodeAt(0).toString(16)).slice(-4) })
+  text = text.replace(/[^\x20-\x7e]/g, unicodeEscape)
   // Cut at 39 characters, but not in the middle of a \uXXXX escape.
   if (text.length <= 40) return text
   var cut = text.slice(0, 39).replace(/\\u[0-9a-f]{0,3}$/, "")
@@ -83,6 +97,58 @@ export function quoted(value) {
 }
 
 /**
+ * A closed set's values by name, for QML, which reads no type: `Logic.MODE.playful` is
+ * "playful". QML compares with these, never with a string written by hand; a style test checks
+ * every name QML reads is in the list.
+ *
+ * @template {string} T
+ * @param {readonly T[]} list A closed set.
+ * @returns {Readonly<Record<T, T>>}
+ */
+export function valuesByName(list) {
+  return Object.freeze(list.reduce(function(o, v) { o[v] = v; return o }, /** @type {Record<T, T>} */ ({})))
+}
+
+/**
+ * Whether an object has a key of its own (not one of its prototype's, such as `constructor`).
+ *
+ * @param {*} obj The object.
+ * @param {string} key The key.
+ * @returns {boolean}
+ */
+export function hasOwn(obj, key) { return Object.prototype.hasOwnProperty.call(obj, key) }
+
+/**
+ * Whether two values write the same JSON: lists and objects compared by content, key order
+ * included.
+ *
+ * @param {*} a A value.
+ * @param {*} b A value.
+ * @returns {boolean}
+ */
+export function sameJson(a, b) { return JSON.stringify(a) === JSON.stringify(b) }
+
+/**
+ * A deep copy of a JSON value: lists and objects copied, so the copy can change alone.
+ *
+ * @param {*} value A JSON value.
+ * @returns {*}
+ */
+export function clone(value) { return JSON.parse(JSON.stringify(value)) }
+
+/**
+ * A number below 100 as two digits: 7 is "07".
+ *
+ * @param {number} n A whole number from 0 to 99.
+ * @returns {string}
+ */
+export function pad2(n) { return (n < 10 ? "0" : "") + n }
+
+/** A theme name: a plain slug, as the schema of ominous.json writes it (isThemeName). */
+export var THEME_NAME_PATTERN = "^[a-z0-9_-]{1,40}$"
+export var THEME_NAME_RE = new RegExp(THEME_NAME_PATTERN)
+
+/**
  * Whether a string is a valid theme name. Theme names end up in a file path, so only a plain
  * slug is accepted.
  *
@@ -90,8 +156,28 @@ export function quoted(value) {
  * @returns {boolean}
  */
 export function isThemeName(name) {
-  return typeof name === "string" && /^[a-z0-9_-]{1,40}$/.test(name)
+  return typeof name === "string" && THEME_NAME_RE.test(name)
 }
+
+/**
+ * A state file's text parsed, or the value itself when it is already parsed: a text over `max`
+ * characters is not parsed (a huge file never blocks the shell's thread), and a text that is
+ * not JSON gives null.
+ *
+ * @param {*} raw The file's text, or an already parsed value; untrusted.
+ * @param {number} max The longest text parsed.
+ * @returns {*}
+ */
+export function parseCappedJson(raw, max) {
+  if (typeof raw !== "string") return raw
+  try { return raw.length <= max ? JSON.parse(raw) : null } catch (e) { return null }
+}
+
+/** The longest calendar name or id kept (cleanText): the card, the menu and the `calendars` key. */
+export var CALENDAR_TEXT_MAX = 80
+
+/** The longest meeting title or place kept (cleanText). */
+export var MEETING_TEXT_MAX = 200
 
 /**
  * Calendar text for the card: line breaks, other control characters, line and paragraph
@@ -177,7 +263,7 @@ export function linkHost(url) {
  * @returns {string} The host, with the escapes; the same text when it is plain ASCII.
  */
 export function displayHost(host) {
-  return host.replace(/[^\x21-\x7e]/g, function(c) { return "\\u" + ("0000" + c.charCodeAt(0).toString(16)).slice(-4) })
+  return host.replace(/[^\x21-\x7e]/g, unicodeEscape)
 }
 
 /**
@@ -206,16 +292,44 @@ export function shortHost(text, max) {
  * @returns {string[]} Lowercase hosts, each once.
  */
 export function resolveJoinHosts(cfg) {
-  var removedServices = cfg.joinServicesRemove || []
-  var removed = (cfg.joinHostsRemove || []).concat(JOIN_SERVICES.filter(function(e) {
-    return removedServices.indexOf(e[1]) >= 0
-  }).map(function(e) { return e[0] }))
+  var removed = (cfg.joinHostsRemove || []).concat(hostsOfServices(cfg.joinServicesRemove || []))
   /** @type {string[]} */
   var out = []
   ;(cfg.joinHosts || []).concat(cfg.joinHostsAdd || []).forEach(function(h) {
     if (out.indexOf(h) < 0 && (removed.indexOf(h) < 0 || (cfg.joinHostsAdd || []).indexOf(h) >= 0)) out.push(h)
   })
   return out
+}
+
+/**
+ * The hosts of some services, in JOIN_SERVICES order.
+ *
+ * @param {string[]} names Service names.
+ * @returns {string[]}
+ */
+export function hostsOfServices(names) {
+  return JOIN_SERVICES.filter(function(e) { return names.indexOf(e[1]) >= 0 }).map(function(e) { return e[0] })
+}
+
+/**
+ * Whether a host belongs to a service of JOIN_SERVICES.
+ *
+ * @param {string} host A host.
+ * @returns {boolean}
+ */
+export function isServiceHost(host) {
+  return JOIN_SERVICES.some(function(e) { return e[0] === host })
+}
+
+/**
+ * A service's hosts that a list holds, in JOIN_SERVICES order.
+ *
+ * @param {string} name A service name.
+ * @param {string[]} hosts The list, such as the base list of joinHosts.
+ * @returns {string[]}
+ */
+export function serviceHostsIn(name, hosts) {
+  return JOIN_SERVICES.filter(function(e) { return e[1] === name && hosts.indexOf(e[0]) >= 0 }).map(function(e) { return e[0] })
 }
 
 /**
@@ -307,7 +421,7 @@ export function unknownLinkTip(host) {
  * @returns {string}
  */
 export function calendarKey(name) {
-  return cleanText(name, 80).trim().toLowerCase()
+  return cleanText(name, CALENDAR_TEXT_MAX).trim().toLowerCase()
 }
 
 /** The most calendars the panel offers. */

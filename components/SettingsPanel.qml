@@ -133,19 +133,6 @@ Item {
     }).filter(function(s) { return s.rows.length > 0 })
   }
 
-  /**
-   * Saves the Join hosts menu's ticks as the three difference keys, each only when it changed.
-   *
-   * @param ticked The menu's ticked values.
-   * @param base The row's `base` (Logic.panelModel).
-   */
-  function saveJoinHosts(ticked: var, base: var): void {
-    const next = Logic.joinDifferences(ticked, base)
-    for (const key in next) {
-      if (JSON.stringify(next[key]) !== JSON.stringify(base[key])) panel.command("set", key + " " + JSON.stringify(next[key]))
-    }
-  }
-
   onModelChanged: {
     const text = JSON.stringify(panel.model.sections)
     if (text === panel.sectionsText) return
@@ -459,8 +446,8 @@ Item {
               text: Logic.PANEL_TEXT.reset
               tip: Logic.PANEL_TEXT.resetTip
               onClicked: {
-                if (row.control === "veil") panel.veilCustom = false
-                if (row.control === "calendars") panel.calendarsChoose = false
+                if (row.control === Logic.PANEL_CONTROL.veil) panel.veilCustom = false
+                if (row.control === Logic.PANEL_CONTROL.calendars) panel.calendarsChoose = false
                 const keys = row.modelData.resetKeys || [row.modelData.key]
                 keys.forEach(function(k) { panel.command("reset", k) })
               }
@@ -473,24 +460,24 @@ Item {
               spacing: Style.spacing.sm
 
               ToggleSwitch {
-                visible: row.control === "toggle"
+                visible: row.control === Logic.PANEL_CONTROL.toggle
                 anchors.verticalCenter: parent.verticalCenter
                 checked: row.modelData.value === true
-                onToggled: panel.command("set", row.modelData.key + " " + (row.modelData.value === true ? "false" : "true"))
+                onToggled: panel.command("set", Logic.setSpec(row.modelData.key, row.modelData.value !== true))
               }
 
               NumberField {
-                visible: row.control === "seconds"
+                visible: row.control === Logic.PANEL_CONTROL.seconds
                 anchors.verticalCenter: parent.verticalCenter
-                value: row.control === "seconds" ? row.modelData.value : 0
+                value: row.control === Logic.PANEL_CONTROL.seconds ? row.modelData.value : 0
                 from: 0
                 to: Logic.TIMING_MAX_SECONDS
                 stepSize: 15
-                onModified: function(v) { panel.command("set", row.modelData.key + " " + v) }
+                onModified: function(v) { panel.command("set", Logic.setSpec(row.modelData.key, v)) }
               }
 
               Text {
-                visible: row.control === "seconds"
+                visible: row.control === Logic.PANEL_CONTROL.seconds
                 anchors.verticalCenter: parent.verticalCenter
                 text: row.modelData.unit || ""
                 textFormat: Text.PlainText
@@ -507,21 +494,21 @@ Item {
           // Calendars: all of them, or the ones ticked in a menu of OmaCal's (and the config's).
           Choices {
             id: calendarsChoice
-            readonly property string choice: row.control !== "calendars" ? ""
+            readonly property string choice: row.control !== Logic.PANEL_CONTROL.calendars ? ""
               : panel.calendarsChoose || !row.modelData.all ? "choose" : "all"
-            visible: row.control === "calendars"
+            visible: row.control === Logic.PANEL_CONTROL.calendars
             width: row.width
-            options: row.control === "calendars" ? row.modelData.options : []
+            options: row.control === Logic.PANEL_CONTROL.calendars ? row.modelData.options : []
             value: calendarsChoice.choice
             onPicked: function(v) {
               if (v === calendarsChoice.choice) return
               if (v === "all") {
                 panel.calendarsChoose = false
-                panel.command("set", "calendars []")
+                panel.command("set", Logic.setSpec("calendars", []))
               } else if (row.modelData.chooseStart.length > 0) {
                 // Saved at once, so what the menu shows is what alerts.
                 panel.calendarsChoose = true
-                panel.command("set", "calendars " + JSON.stringify(row.modelData.chooseStart))
+                panel.command("set", Logic.setSpec("calendars", row.modelData.chooseStart))
               }
             }
           }
@@ -534,8 +521,8 @@ Item {
             visible: calendarsChoice.choice === "choose"
             width: row.width
             showLabel: false
-            options: row.control === "calendars" ? row.modelData.menu : []
-            values: row.control === "calendars" ? row.modelData.value : []
+            options: row.control === Logic.PANEL_CONTROL.calendars ? row.modelData.menu : []
+            values: row.control === Logic.PANEL_CONTROL.calendars ? row.modelData.value : []
             noSelectionText: Logic.PANEL_TEXT.allCalendars
             onChanged: function(v) { calendarsMenu.picked = v }
             onPopupOpenChanged: {
@@ -544,7 +531,7 @@ Item {
               calendarsMenu.picked = null
               // Nothing to save (Logic.calendarsCommand): the ticks in use come back.
               if (spec === "") {
-                calendarsMenu.values = Qt.binding(function() { return row.control === "calendars" ? row.modelData.value : [] })
+                calendarsMenu.values = Qt.binding(function() { return row.control === Logic.PANEL_CONTROL.calendars ? row.modelData.value : [] })
                 return
               }
               panel.command("set", spec)
@@ -554,15 +541,15 @@ Item {
           MultiSelect {
             id: hostsMenu
             property var picked: null
-            visible: row.control === "joinHosts"
+            visible: row.control === Logic.PANEL_CONTROL.joinHosts
             width: row.width
             showLabel: false
-            options: row.control === "joinHosts" ? row.modelData.menu : []
-            values: row.control === "joinHosts" ? row.modelData.value : []
+            options: row.control === Logic.PANEL_CONTROL.joinHosts ? row.modelData.menu : []
+            values: row.control === Logic.PANEL_CONTROL.joinHosts ? row.modelData.value : []
             onChanged: function(v) { hostsMenu.picked = v }
             onPopupOpenChanged: {
               if (hostsMenu.popupOpen || hostsMenu.picked === null) return
-              panel.saveJoinHosts(hostsMenu.picked, row.modelData.base)
+              for (const spec of Logic.joinHostsSpecs(hostsMenu.picked, row.modelData.base)) panel.command("set", spec)
               hostsMenu.picked = null
             }
           }
@@ -572,7 +559,7 @@ Item {
           TextField {
             id: hostField
             property bool refused: false
-            visible: row.control === "joinHosts"
+            visible: row.control === Logic.PANEL_CONTROL.joinHosts
             width: row.width
             placeholderText: Logic.PANEL_TEXT.addHost
             onTextChanged: hostField.refused = false
@@ -583,7 +570,7 @@ Item {
                 hostField.refused = true
                 return
               }
-              panel.command("set", "joinHostsAdd " + JSON.stringify(row.modelData.base.joinHostsAdd.concat(checked.hosts)))
+              panel.command("set", Logic.setSpec("joinHostsAdd", row.modelData.base.joinHostsAdd.concat(checked.hosts)))
               hostField.text = ""
             }
           }
@@ -602,21 +589,21 @@ Item {
           }
 
           Choices {
-            visible: row.control === "mode"
+            visible: row.control === Logic.PANEL_CONTROL.mode
             width: row.width
-            options: row.control === "mode" ? row.modelData.options : []
-            value: row.control === "mode" ? row.modelData.value : ""
+            options: row.control === Logic.PANEL_CONTROL.mode ? row.modelData.options : []
+            value: row.control === Logic.PANEL_CONTROL.mode ? row.modelData.value : ""
             onPicked: function(v) { panel.command("mode", v) }
           }
 
           // The playful choice: which group (characters or strategies), then one of that group.
           // The menu scrolls, so the panel keeps its shape however many there are.
           Choices {
-            visible: row.control === "playful"
+            visible: row.control === Logic.PANEL_CONTROL.playful
             width: row.width
-            options: row.control === "playful"
+            options: row.control === Logic.PANEL_CONTROL.playful
               ? row.modelData.groups.map(function(g) { return { value: g.kind, label: g.title } }) : []
-            value: row.control === "playful" ? (panel.playfulKind || row.modelData.kind) : ""
+            value: row.control === Logic.PANEL_CONTROL.playful ? (panel.playfulKind || row.modelData.kind) : ""
             onPicked: function(v) { if (!panel.demo) panel.playfulKind = v }
           }
 
@@ -635,10 +622,10 @@ Item {
 
           Dropdown {
             id: playfulMenu
-            readonly property string kind: row.control === "playful" ? (panel.playfulKind || row.modelData.kind) : ""
-            readonly property var group: row.control === "playful"
+            readonly property string kind: row.control === Logic.PANEL_CONTROL.playful ? (panel.playfulKind || row.modelData.kind) : ""
+            readonly property var group: row.control === Logic.PANEL_CONTROL.playful
               ? row.modelData.groups.filter(function(g) { return g.kind === kind })[0] : null
-            visible: row.control === "playful"
+            visible: row.control === Logic.PANEL_CONTROL.playful
             width: row.width
             showLabel: false
             options: group ? group.options.map(function(o) { return { value: o.value, label: o.emoji + " " + o.value } }) : []
@@ -646,18 +633,18 @@ Item {
             value: group && kind === row.modelData.kind ? row.modelData.value : ""
             onChanged: function(v) {
               panel.playfulKind = ""
-              panel.command("theme", v + " playful")
+              panel.command("theme", v + " " + Logic.MODE.playful)
             }
           }
 
           Dropdown {
             id: nextMenu
-            visible: row.control === "next"
+            visible: row.control === Logic.PANEL_CONTROL.next
             width: row.width
             showLabel: false
-            options: row.control === "next"
+            options: row.control === Logic.PANEL_CONTROL.next
               ? row.modelData.options.map(function(o) { return { value: o.value, label: o.emoji + " " + o.value } }) : []
-            value: row.control === "next" ? row.modelData.value : ""
+            value: row.control === Logic.PANEL_CONTROL.next ? row.modelData.value : ""
             onChanged: function(v) { panel.command("pin", v) }
           }
 
@@ -666,18 +653,18 @@ Item {
           MultiSelect {
             id: poolMenu
             property var picked: null
-            visible: row.control === "pool"
+            visible: row.control === Logic.PANEL_CONTROL.pool
             width: row.width
             showLabel: false
-            options: row.control === "pool" ? row.modelData.menu : []
-            values: row.control === "pool" ? row.modelData.value : []
+            options: row.control === Logic.PANEL_CONTROL.pool ? row.modelData.menu : []
+            values: row.control === Logic.PANEL_CONTROL.pool ? row.modelData.value : []
             onChanged: function(v) { poolMenu.picked = v }
             onPopupOpenChanged: {
               if (poolMenu.popupOpen || poolMenu.picked === null) return
               const commands = Logic.poolCommands(poolMenu.picked, row.modelData.items)
               poolMenu.picked = null
               if (commands.length === 0) {
-                poolMenu.values = Qt.binding(function() { return row.control === "pool" ? row.modelData.value : [] })
+                poolMenu.values = Qt.binding(function() { return row.control === Logic.PANEL_CONTROL.pool ? row.modelData.value : [] })
                 return
               }
               commands.forEach(function(c) { panel.command(c[0], c[1]) })
@@ -701,16 +688,16 @@ Item {
           // The veil: the theme's own, or an opacity of the user's (the slider, only then).
           Choices {
             id: veilChoice
-            readonly property string choice: row.control !== "veil" ? ""
-              : panel.veilCustom || row.modelData.value !== null ? "custom" : "theme"
-            visible: row.control === "veil"
+            readonly property string choice: row.control !== Logic.PANEL_CONTROL.veil ? ""
+              : panel.veilCustom || row.modelData.value !== null ? "custom" : Logic.VEIL_THEME_WORD
+            visible: row.control === Logic.PANEL_CONTROL.veil
             width: row.width
-            options: row.control === "veil" ? row.modelData.options : []
+            options: row.control === Logic.PANEL_CONTROL.veil ? row.modelData.options : []
             value: veilChoice.choice
             onPicked: function(v) {
-              if (v === "theme") {
+              if (v === Logic.VEIL_THEME_WORD) {
                 panel.veilCustom = false
-                panel.command("set", "dim theme")
+                panel.command("set", Logic.setSpec("dim", null))
               } else if (!panel.demo) {
                 panel.veilCustom = true
               }
@@ -721,11 +708,11 @@ Item {
             visible: veilChoice.choice === "custom"
             width: row.width
             bar: panel.bar
-            value: row.control === "veil" && row.modelData.value !== null ? row.modelData.value : 0.5
+            value: row.control === Logic.PANEL_CONTROL.veil && row.modelData.value !== null ? row.modelData.value : 0.5
             minimum: 0
             maximum: 1
             step: 0.05
-            onReleased: function(v) { panel.command("set", "dim " + Math.round(v * 100) / 100) }
+            onReleased: function(v) { panel.command("set", Logic.setSpec("dim", v)) }
           }
         }
       }

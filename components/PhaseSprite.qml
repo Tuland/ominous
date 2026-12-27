@@ -22,7 +22,7 @@ Item {
   id: sprite
 
   property var theme: Logic.normalizeTheme({})
-  property string phase: "relaxed"
+  property string phase: Logic.PHASE.relaxed
   property real startMs: 0
   property real tenseThresholdMs: 0
   // When the frames last restarted for a reason other than the phase: arrival, mode switch, new art.
@@ -65,7 +65,7 @@ Item {
    */
   function firstFrame(): int {
     if (sprite.pinned) return Logic.stillFrame(sprite.pinnedFrame, sprite.spec.frames.length)
-    if (sprite.phase !== "tense") return 0
+    if (sprite.phase !== Logic.PHASE.tense) return 0
     return Logic.tenseStartFrame(sprite.spec, Logic.tenseWindowMs(sprite.startMs, sprite.tenseThresholdMs, sprite.restartMs))
   }
 

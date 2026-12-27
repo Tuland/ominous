@@ -3,10 +3,10 @@
 
 import { alertRefusal, eventKey, isDateMs } from "./agenda.mjs"
 import { eventPayload } from "./payloads.mjs"
-import { quoted } from "./values.mjs"
+import { hasOwn, pad2, valuesByName } from "./values.mjs"
 /** @import { AgendaEvent } from "./agenda.mjs" */
 /** @import { Config } from "./config.mjs" */
-/** @import { PhaseLook } from "./themes.mjs" */
+/** @import { Phase, PhaseLook } from "./themes.mjs" */
 
 // ---------------------------------------------------------------- The open card
 // After each refresh, the agenda card on screen follows its meeting: see followShown.
@@ -40,6 +40,14 @@ export var NOTICES = {
   quiet: function() { return "Quiet in OmaCal" }
 }
 export var NOTICE_KINDS = Object.keys(NOTICES)
+/**
+ * The notice kinds of a card that counts down to close (closingFollow): every kind of NOTICES
+ * but "changed". A test ties the two lists.
+ */
+export var CLOSING_KINDS = /** @type {const} */ (["moved", "removed", "declined", "quiet"])
+/** What the card on screen does after a refresh: Follow.action. */
+export var FOLLOW_ACTIONS = /** @type {const} */ (["keep", "forget", "close", "update"])
+export var FOLLOW_ACTION = valuesByName(FOLLOW_ACTIONS)
 export var WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
 /**
@@ -52,8 +60,20 @@ export var WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
  */
 
 /**
+ * @typedef {"changed"|"moved"|"removed"|"declined"|"quiet"} NoticeKind
+ */
+
+/**
+ * @typedef {typeof CLOSING_KINDS[number]} ClosingKind
+ */
+
+/**
+ * @typedef {typeof FOLLOW_ACTIONS[number]} FollowAction
+ */
+
+/**
  * @typedef {Object} Notice  A note on the card about a change in the calendar (normalizeNotice).
- * @property {string} kind  "changed", "moved", "removed", "declined" or "quiet".
+ * @property {NoticeKind} kind
  * @property {string[]} fields  For "changed": the names of the changed card fields, in order.
  * @property {number} closeInSeconds  Seconds until the card closes by itself, or 0 for never.
  * @property {number} movedToMs  For "moved": the new start, epoch milliseconds; else 0.
@@ -70,7 +90,7 @@ export var WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
 /**
  * @typedef {Object} Follow  What to do with the open card after a refresh (followShown).
- * @property {string} action  "keep", "forget", "close" or "update".
+ * @property {FollowAction} action
  * @property {Object<string, *>} [payload]  For "update": the meeting part of the payload, with its notice.
  * @property {?Shown} [next]  For "update": what to remember once the summon succeeds.
  */
@@ -116,7 +136,7 @@ export function changedFields(a, b) {
  *
  * @param {AgendaEvent} ev The meeting as the new agenda holds it.
  * @param {Config} cfg The config the card opened with.
- * @returns {string} "declined", "quiet", "removed", or "".
+ * @returns {ClosingKind | ""} "declined", "quiet", "removed", or "".
  */
 export function closingKind(ev, cfg) {
   var refusal = alertRefusal(ev, cfg)
@@ -128,14 +148,13 @@ export function closingKind(ev, cfg) {
  * reading, no link, and a note that closes the card after CLOSING_SECONDS.
  *
  * @param {Shown} shown The card on screen.
- * @param {string} kind "removed", "declined", "quiet" or "moved".
+ * @param {ClosingKind} kind The closing kind.
  * @param {number} movedToMs For "moved", the new start; else 0.
  * @returns {Follow}
  */
 export function closingFollow(shown, kind, movedToMs) {
   /** @type {Object<string, *>} */
-  var payload = {}
-  for (var k in shown.fields) payload[k] = shown.fields[k]
+  var payload = Object.assign({}, shown.fields)
   payload.url = ""
   /** @type {Object<string, *>} */
   var notice = { kind: kind, closeInSeconds: CLOSING_SECONDS }
@@ -228,25 +247,6 @@ export function closingUntil(payload, nowMs) {
 }
 
 /**
- * The journal line for a card that starts counting down to close: the quoted event id (`none`
- * without one) and the note's fixed kind (removed, declined, quiet or moved), never the title or
- * other calendar text. Empty when the payload has no countdown (closingUntil), as for "changed",
- * or when its kind is not one of those four.
- *
- * @param {*} eventId The event id of the card being replaced; anything validEventId rejects reads as none.
- * @param {Object<string, *>} payload The payload the shell accepted.
- * @param {number} nowMs Now, epoch milliseconds.
- * @returns {string} The line, or "".
- */
-export function closingLogLine(eventId, payload, nowMs) {
-  if (!(closingUntil(payload, nowMs) > 0)) return ""
-  var kind = payload.notice.kind
-  if (["removed", "declined", "quiet", "moved"].indexOf(kind) < 0) return ""
-  var id = validEventId(eventId)
-  return "card for event " + (id !== null ? quoted(id) : "none") + " closing: " + kind
-}
-
-/**
  * Whether new alerts wait: until a closing card's countdown ends or the card is gone (so its
  * note can be read), or until a hold (the `hold` command, with `isOpen` null) ends. Nothing is
  * claimed while they wait, so a due meeting alerts right after. With `isOpen` null only the
@@ -299,7 +299,7 @@ export function holdLeft(untilMs, nowMs) {
  * @param {number} startMs Meeting start, epoch milliseconds.
  * @param {number} nowMs The moment to classify, epoch milliseconds.
  * @param {number} tenseSeconds How long before the start the card turns tense.
- * @returns {string} "relaxed", "tense" or "angry".
+ * @returns {Phase}
  */
 export function phase(startMs, nowMs, tenseSeconds) {
   var start = Number(startMs)
@@ -374,7 +374,7 @@ export function tenseStartFrame(spec, windowMs) {
  * The threshold after a mode switch: the new theme's only while the card is relaxed, only
  * earlier than the current one, and only when the new intro fits the time left; never later.
  *
- * @param {string} phase The card's phase at the switch.
+ * @param {Phase} phase The card's phase at the switch.
  * @param {number} currentMs The threshold in use.
  * @param {number} candidateMs tenseThresholdMs with the new theme and the time left.
  * @param {number} introMs The new theme's tense intro.
@@ -428,7 +428,7 @@ export function countdown(startMs, nowMs) {
   var diff = Math.round((Number(startMs) - nowMs) / 1000)
   if (diff === 0) return "now"
   var abs = Math.abs(diff)
-  var text = Math.floor(abs / 60) + ":" + ("0" + (abs % 60)).slice(-2)
+  var text = Math.floor(abs / 60) + ":" + pad2(abs % 60)
   return diff > 0 ? "in " + text : "started " + text + " ago"
 }
 
@@ -492,7 +492,7 @@ export function shouldClose(endMs, closesAtMs, nowMs) {
  */
 export function clockLabel(ms, nowMs) {
   var d = new Date(ms), today = new Date(nowMs)
-  var hhmm = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2)
+  var hhmm = pad2(d.getHours()) + ":" + pad2(d.getMinutes())
   return d.toDateString() === today.toDateString() ? hhmm : WEEKDAYS[d.getDay()] + " " + hhmm
 }
 
@@ -506,7 +506,7 @@ export function clockLabel(ms, nowMs) {
  * @returns {string} "" without a notice, or for a kind NOTICES lacks.
  */
 export function noticeText(notice, nowMs, closesAtMs) {
-  if (!notice || typeof notice.kind !== "string" || !Object.prototype.hasOwnProperty.call(NOTICES, notice.kind)) return ""
+  if (!notice || typeof notice.kind !== "string" || !hasOwn(NOTICES, notice.kind)) return ""
   var text = NOTICES[notice.kind](notice, nowMs)
   if (closesAtMs > 0) text += " - closing in " + Math.max(0, Math.ceil((closesAtMs - nowMs) / 1000)) + " s"
   return text

@@ -35,16 +35,13 @@ file that holds nothing but comments and white space SHALL read as an empty file
 - **THEN** every key has its default and `configError` is empty
 
 ### Requirement: Unknown and unreadable config reported
-Keys in `ominous.json` that Ominous does not use SHALL be ignored and reported, except
-`$schema`, which editors use and Ominous ignores silently: the `status`
-command SHALL list them in `unknownKeys`, and the shell log SHALL name them each time the file
-is read. A value of a known key that Ominous ignores (wrong type, out of range, an invalid list
-entry) SHALL be reported the same way in `ignoredValues`, naming the key and the value. A file
-that cannot be read SHALL give the defaults for every key, and `status` SHALL report why in
-`configError`. None of these SHALL show anything on the alert card. Names and values SHALL be
-printed escaped, each on one line, a key nested under `themes` included. A file that is absent
-SHALL give the defaults without a `configError`; a file that exists but cannot be read SHALL set
-it.
+Keys in `ominous.json` that Ominous does not use, except `$schema` (for editors), SHALL be
+ignored: `status` SHALL list them in `unknownKeys`, and the shell log SHALL name them when the
+file is read, unless that line equals the last one logged. A value of a known key that Ominous
+ignores SHALL be listed in `ignoredValues` with its value, and in the shell log by key only. A
+file that exists but cannot be read SHALL give the defaults and set `configError`; an absent
+file SHALL not set it. Nothing of this SHALL show on the card. Names and values, a key under
+`themes` included, SHALL be printed escaped, one line each.
 
 #### Scenario: A misspelt key
 - **WHEN** `ominous.json` holds `{ "leadsecond": 30 }`
@@ -52,7 +49,11 @@ it.
 
 #### Scenario: A value out of range
 - **WHEN** `ominous.json` holds `{ "leadSeconds": 9999 }`
-- **THEN** the lead time keeps its default, and `ignoredValues` in `status` and the shell log name `leadSeconds` and `9999`
+- **THEN** the lead time keeps its default, `ignoredValues` in `status` names `leadSeconds` and `9999`, and the shell log names `leadSeconds` without `9999`
+
+#### Scenario: A refused calendar name stays out of the log
+- **WHEN** `ominous.json` holds `{ "calendars": "Family" }`
+- **THEN** `ignoredValues` names `calendars` and `"Family"`, and no shell log line holds `Family`
 
 #### Scenario: A value that is normalized, not ignored
 - **WHEN** `ominous.json` holds `{ "leadSeconds": 90.4, "calendars": ["Work@Example.com"] }`
@@ -310,12 +311,13 @@ SHALL be a value: the theme's own veil.
 ### Requirement: A broken settings file is reported, not obeyed
 `overrides.json` SHALL be read as untrusted input with the same checks as `ominous.json`. A value
 that fails them, an unknown key, or a key that is not one of them SHALL be ignored for that
-key and listed in `status` under `ignoredOverrides`. A file that is not a JSON object SHALL be
-ignored whole. Nothing of this SHALL show on the card.
+key and listed in `status` under `ignoredOverrides`, with its value; the shell log SHALL name the
+key only. A file that is not a JSON object SHALL be ignored whole. Nothing of this SHALL show on
+the card.
 
 #### Scenario: A value out of range
 - **WHEN** `overrides.json` holds `{ "leadSeconds": 9999, "tenseSeconds": 20 }`
-- **THEN** `leadSeconds` comes from `ominous.json` or the default, `tenseSeconds` is 20, and `ignoredOverrides` names `leadSeconds` and `9999`
+- **THEN** `leadSeconds` comes from `ominous.json` or the default, `tenseSeconds` is 20, `ignoredOverrides` names `leadSeconds` and `9999`, and the shell log names `leadSeconds` without `9999`
 
 #### Scenario: A key the panel does not set
 - **WHEN** `overrides.json` holds `{ "joinHosts": ["x.example"] }`
@@ -471,12 +473,17 @@ included, replacing an older backup.
 
 ### Requirement: The save refuses a file it cannot carry over
 The save SHALL write nothing and say why when `ominous.json` cannot be read as JSON, holds a
-value that was ignored as invalid, or changed since Ominous last read it. A write that fails SHALL
-stop the save, put the old file back, clear nothing, and say why.
+value that was ignored as invalid, or changed since Ominous last read it. The reply SHALL name
+each key whose value was ignored whole, as `status` names it. A write that fails SHALL stop the
+save, put the old file back, clear nothing, and say why.
 
 #### Scenario: A value out of range
 - **WHEN** `ominous.json` sets `leadSeconds` to 9999 and the user runs `save`
 - **THEN** nothing is written, and the reply asks to fix `leadSeconds` in `ominous.json` first
+
+#### Scenario: A themes key with a colon
+- **WHEN** `ominous.json` holds `{ "themes": { "a:b": "x" } }` and the user runs `save`
+- **THEN** nothing is written, and the reply names the key `themes."a:b"` whole
 
 #### Scenario: Broken JSON
 - **WHEN** `ominous.json` is not valid JSON and the user runs `save`

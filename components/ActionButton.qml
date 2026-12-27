@@ -3,7 +3,7 @@ import qs.Commons
 import qs.Commons as Commons
 
 /**
- * One of the card's two buttons.
+ * One of the card's buttons.
  *
  * In: `label`; `current`, the keyboard selection; the colors.
  * Out: `activated()` on a click; the card decides whether its input guard lets it through.

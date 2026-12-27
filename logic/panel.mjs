@@ -3,11 +3,12 @@
 
 import { HOLD_MAX_SECONDS, clockLabel } from "./card.mjs"
 import { isCharacterName, rotationPool } from "./characters.mjs"
-import { LATEST_EPOCH, STRATEGY_NAMES, defaultsFor, isStrategy } from "./config.mjs"
-import { configSources, fileValues, withOverrides } from "./overrides.mjs"
+import { LATEST_EPOCH, MODES, STRATEGY_NAMES, defaultsFor, isStrategy, isVeil } from "./config.mjs"
+import { VEIL_THEME_WORD, configSources, fileValues, setSpec, withOverrides } from "./overrides.mjs"
 import { FALLBACK_EMOJI, STRATEGY_GROUPS, themeEmoji } from "./themes.mjs"
-import { DEFAULT_JOIN_HOSTS, JOIN_SERVICES, JOIN_SERVICE_NAMES, OPTIONAL_JOIN_HOSTS, cleanText } from "./values.mjs"
+import { CALENDAR_TEXT_MAX, DEFAULT_JOIN_HOSTS, JOIN_DIFF_KEYS, JOIN_SERVICE_NAMES, OPTIONAL_JOIN_HOSTS, cleanText, clone, hasOwn, hostsOfServices, isServiceHost, sameJson, serviceHostsIn, valuesByName } from "./values.mjs"
 /** @import { Config, ThemeChoice } from "./config.mjs" */
+/** @import { ConfigSource } from "./overrides.mjs" */
 
 // ---------------------------------------------------------------- Bar panel
 // What the bar panel shows, built from the `status` object (Service.statusObject, or the JSON of
@@ -15,10 +16,34 @@ import { DEFAULT_JOIN_HOSTS, JOIN_SERVICES, JOIN_SERVICE_NAMES, OPTIONAL_JOIN_HO
 // here; terms follow docs/glossary.md.
 
 /**
- * The panel's sections in order, and their rows. `control` says how a row is drawn: toggle,
- * seconds, veil, list (read only), mode, playful, next or pool.
+ * How a row of the panel is drawn; ROW_BUILDERS has one builder for each.
  *
- * @type {{title: string, rows: {key: string, label: string, control: string, tooltip?: string}[]}[]}
+ * @typedef {typeof PANEL_CONTROLS[number]} PanelControl
+ */
+
+/** Every PanelControl (a test ties this list, PANEL_ROWS and ROW_BUILDERS). */
+export var PANEL_CONTROLS = /** @type {const} */ (["toggle", "seconds", "veil", "calendars", "joinHosts", "mode", "playful", "next", "pool"])
+export var PANEL_CONTROL = valuesByName(PANEL_CONTROLS)
+
+/**
+ * @typedef {Object} PanelRowSpec  One row of PANEL_ROWS.
+ * @property {string} key
+ * @property {string} label
+ * @property {PanelControl} control  How the row is drawn.
+ * @property {string} [tooltip]
+ */
+
+/**
+ * @typedef {Object} BuiltRow  What a builder of ROW_BUILDERS gives.
+ * @property {Object<string, *>} row  The row's own fields.
+ * @property {boolean} beside  Whether its `display` shows beside the label, as its control does
+ *   not show the value.
+ */
+
+/**
+ * The panel's sections in order, and their rows.
+ *
+ * @type {{title: string, rows: PanelRowSpec[]}[]}
  */
 export var PANEL_ROWS = [
   { title: "Meetings", rows: [
@@ -129,7 +154,7 @@ export function choiceEmoji(name, emoji) {
     return group ? group.emoji : FALLBACK_EMOJI
   }
   // Own keys only: a name such as `constructor` must not read Object.prototype's.
-  return (Object.prototype.hasOwnProperty.call(emoji, name) && emoji[name]) || FALLBACK_EMOJI
+  return (hasOwn(emoji, name) && emoji[name]) || FALLBACK_EMOJI
 }
 
 /**
@@ -158,7 +183,305 @@ export function poolCommands(ticked, items) {
  * @returns {string}
  */
 export function calendarsCommand(picked) {
-  return picked.length === 0 ? "" : "calendars " + JSON.stringify(picked)
+  return picked.length === 0 ? "" : setSpec("calendars", picked)
+}
+
+/**
+ * @typedef {Object} PanelContext  What the row builders read of a status, checked once.
+ * @property {*} status The status.
+ * @property {Config} cfg The effective config.
+ * @property {Object<string, *>} file The values without the panel's: what Reset gives back.
+ * @property {Object<string, ConfigSource>} sources Where each key's value comes from.
+ * @property {Object<string, string>} emoji Emoji by character name.
+ * @property {string[]} characters The character names, checked.
+ * @property {string[]} excluded The excluded names, checked.
+ * @property {string} playful The playful mode's character or strategy, or "".
+ * @property {string} professional The professional mode's character, or "".
+ * @property {boolean} strategy Whether the playful mode uses a strategy.
+ * @property {string[]} inPool The rotation's pool (rotationPool).
+ */
+
+/**
+ * The characters a status lists, by checked name, and the emoji of each.
+ *
+ * @param {*} status A ready status; its `characters` is untrusted.
+ * @returns {{characters: string[], emoji: Object<string, string>}}
+ */
+export function panelCharacters(status) {
+  /** @type {Object<string, string>} */
+  var emoji = {}
+  var list = (Array.isArray(status.characters) ? status.characters : []).filter(function(/** @type {*} */ c) {
+    return c && isCharacterName(c.name)
+  })
+  list.forEach(function(/** @type {*} */ c) { emoji[c.name] = themeEmoji({ emoji: c.emoji }) })
+  return { characters: list.map(function(/** @type {*} */ c) { return c.name }), emoji: emoji }
+}
+
+/**
+ * The context of panelModel's rows, from a ready status. A parsed `status` reply is untrusted:
+ * names pass the rotation's check (isCharacterName).
+ *
+ * @param {*} status A ready status.
+ * @returns {PanelContext}
+ */
+export function panelContext(status) {
+  var cfg = status.config
+  var known = panelCharacters(status)
+  var characters = known.characters
+  var excluded = (Array.isArray(status.excluded) ? status.excluded : []).filter(isCharacterName)
+  /** @param {*} n @returns {boolean} A name the panel may show for a mode: a character or a strategy. */
+  var modeName = function(n) { return isCharacterName(n) || isStrategy(n) }
+  var playful = status.themes && modeName(status.themes.playful) ? status.themes.playful : ""
+  var professional = status.themes && isCharacterName(status.themes.professional) ? status.themes.professional : ""
+  return { status: status, cfg: cfg,
+           // Without the panel's values: what Reset gives back. An older status has none: the effective.
+           file: status.fileValues && typeof status.fileValues === "object" ? status.fileValues : cfg,
+           sources: status.sources && typeof status.sources === "object" ? status.sources : {},
+           emoji: known.emoji, characters: characters, excluded: excluded, playful: playful, professional: professional,
+           strategy: isStrategy(playful),
+           // The rotation's own rule (rotationPool), as the service's pool.
+           inPool: rotationPool(characters, professional, excluded) }
+}
+
+/**
+ * A setting's row: its key, value, where the value comes from, and whether Reset applies.
+ *
+ * @param {PanelContext} ctx The context.
+ * @param {string} key The key.
+ * @param {*} value The value shown.
+ * @returns {Object<string, *>}
+ */
+export function settingRow(ctx, key, value) {
+  return { key: key, value: value, source: ctx.sources[key] || "default", resettable: ctx.sources[key] === "panel" }
+}
+
+/**
+ * Calendar names or ids from a config list, cleaned, without the empty ones.
+ *
+ * @param {*} list A config's `calendars`; untrusted.
+ * @returns {string[]}
+ */
+export function cleanCalendars(list) {
+  return (Array.isArray(list) ? list : []).map(function(/** @type {*} */ v) { return cleanText(v, CALENDAR_TEXT_MAX) })
+                                         .filter(function(/** @type {string} */ v) { return v !== "" })
+}
+
+/**
+ * The Calendars row: all, or the ticked ones in a menu of OmaCal's calendars, then any the
+ * config or the file names that OmaCal no longer lists; its count shows beside the label.
+ *
+ * @param {PanelContext} ctx The context.
+ * @returns {BuiltRow}
+ */
+export function calendarsRow(ctx) {
+  var chosen = cleanCalendars(ctx.cfg.calendars)
+  var fileCals = cleanCalendars(ctx.file.calendars)
+  /** @type {{value: string, label: string}[]} */
+  var known = (Array.isArray(ctx.status.calendarList) ? ctx.status.calendarList : []).filter(function(/** @type {*} */ c) {
+    return c && typeof c.value === "string" && typeof c.name === "string"
+  }).map(function(/** @type {*} */ c) { return { value: cleanText(c.value, CALENDAR_TEXT_MAX), label: cleanText(c.name, CALENDAR_TEXT_MAX) } })
+  chosen.concat(fileCals).forEach(function(v) {
+    if (!known.some(function(k) { return k.value === v })) known.push({ value: v, label: v })
+  })
+  /** @param {string[]} list */
+  var calText = function(list) { return list.length === 0 ? PANEL_TEXT.allCalendars : list.length + " / " + known.length }
+  var r = settingRow(ctx, "calendars", chosen)
+  r.all = chosen.length === 0
+  r.display = calText(chosen)
+  // Choose starts from the file's calendars, else all of them ticked: unticking is a choice.
+  r.chooseStart = fileCals.length > 0 ? fileCals : known.map(function(k) { return k.value })
+  if (r.resettable) r.note = PANEL_TEXT.resetGives + " " + calText(fileCals)
+  r.options = [{ value: "all", label: PANEL_TEXT.all }, { value: "choose", label: PANEL_TEXT.choose }]
+  r.menu = known
+  return { row: r, beside: true }
+}
+
+/**
+ * The Join hosts row: the menu (joinChoices), what joinDifferences reads, and a summary of the
+ * changes from the base list, beside the label.
+ *
+ * @param {PanelContext} ctx The context.
+ * @returns {BuiltRow}
+ */
+export function joinHostsRow(ctx) {
+  var cfg = ctx.cfg, file = ctx.file
+  var menu = joinChoices(cfg)
+  /** @type {Object<string, *>} */
+  var joinBase = { joinHosts: cfg.joinHosts }
+  JOIN_DIFF_KEYS.forEach(function(k) { joinBase[k] = /** @type {*} */ (cfg)[k] || [] })
+  var fromFile = !sameJson(cfg.joinHosts, DEFAULT_JOIN_HOSTS)
+  /** @param {number} changes */
+  var summary = function(changes) { return changes > 0 ? changes + " " + PANEL_TEXT.changes : fromFile ? PANEL_TEXT.fileList : PANEL_TEXT.builtIn }
+  /** @type {Object<string, *>} */
+  var r = { key: "joinHosts", value: menu.ticked, menu: menu.options,
+            // What joinDifferences reads, and the keys Reset clears.
+            base: joinBase,
+            resetKeys: JOIN_DIFF_KEYS.slice(),
+            resettable: JOIN_DIFF_KEYS.some(function(k) { return ctx.sources[k] === "panel" }),
+            display: summary(JOIN_DIFF_KEYS.reduce(function(n, k) { return n + joinBase[k].length }, 0)) }
+  if (r.resettable)
+    r.note = PANEL_TEXT.resetGives + " " + summary(JOIN_DIFF_KEYS.reduce(function(n, k) { return n + (Array.isArray(file[k]) ? file[k].length : 0) }, 0))
+  return { row: r, beside: true }
+}
+
+/**
+ * The characters a playful pick may name: every character but the professional one.
+ *
+ * @param {PanelContext} ctx The context.
+ * @returns {string[]}
+ */
+export function playfulCharacters(ctx) {
+  return ctx.characters.filter(function(n) { return n !== ctx.professional })
+}
+
+/**
+ * The Playful character row: two groups, characters then strategies; the panel shows one at a
+ * time, in a menu.
+ *
+ * @param {PanelContext} ctx The context.
+ * @returns {BuiltRow}
+ */
+export function playfulRow(ctx) {
+  /** @param {string} n */
+  var choice = function(n) { return { value: n, emoji: choiceEmoji(n, ctx.emoji), strategy: isStrategy(n) } }
+  var groups = [{ kind: "character", title: PANEL_TEXT.characters, options: playfulCharacters(ctx).map(choice) },
+                { kind: "strategy", title: PANEL_TEXT.strategies, options: STRATEGY_NAMES.map(choice) }]
+  return { row: { key: "themes.playful", value: ctx.playful, kind: ctx.strategy ? "strategy" : "character",
+                  emoji: ctx.playful ? choiceEmoji(ctx.playful, ctx.emoji) : FALLBACK_EMOJI,
+                  groups: groups, options: groups[0].options.concat(groups[1].options) },
+           beside: false }
+}
+
+/**
+ * The pool row: a menu of ticks, as for Calendars and Join hosts, that stays one line however
+ * many there are, and how many are in play of how many, beside the label. Shown only with a
+ * strategy.
+ *
+ * @param {PanelContext} ctx The context.
+ * @returns {?BuiltRow}
+ */
+export function poolRow(ctx) {
+  if (!ctx.strategy) return null
+  var items = playfulCharacters(ctx).map(function(n) {
+    // At least two stay in the pool: poolCommands, and excludeCommand refuses the rest.
+    return { name: n, emoji: choiceEmoji(n, ctx.emoji), excluded: ctx.excluded.indexOf(n) >= 0 }
+  })
+  return { row: { key: "pool", items: items, caption: PANEL_TEXT.poolCaption,
+                  menu: items.map(function(i) { return { value: i.name, label: i.emoji + " " + i.name } }),
+                  value: items.filter(function(i) { return !i.excluded }).map(function(i) { return i.name }),
+                  display: ctx.inPool.length + " / " + items.length },
+           beside: true }
+}
+
+/**
+ * A toggle row: the setting's value, true or false.
+ *
+ * @param {PanelContext} ctx The context.
+ * @param {PanelRowSpec} row The row.
+ * @returns {BuiltRow}
+ */
+export function toggleRow(ctx, row) {
+  return { row: settingRow(ctx, row.key, /** @type {*} */ (ctx.cfg)[row.key] === true), beside: false }
+}
+
+/**
+ * A seconds row: the number, and its unit beside the number field; 0 for `tenseSeconds` reads
+ * "never".
+ *
+ * @param {PanelContext} ctx The context.
+ * @param {PanelRowSpec} row The row.
+ * @returns {BuiltRow}
+ */
+export function secondsRow(ctx, row) {
+  var seconds = Number(/** @type {*} */ (ctx.cfg)[row.key]) || 0
+  var never = row.key === "tenseSeconds" && seconds === 0
+  var r = settingRow(ctx, row.key, seconds)
+  r.display = never ? PANEL_TEXT.never : seconds + " " + PANEL_TEXT.secondsBefore
+  // Beside the number field, which shows the number itself.
+  r.unit = never ? PANEL_TEXT.never : PANEL_TEXT.secondsBefore
+  return { row: r, beside: false }
+}
+
+/**
+ * The veil row: the theme's veil, or a custom percent shown beside the label.
+ *
+ * @param {PanelContext} ctx The context.
+ * @returns {BuiltRow}
+ */
+export function veilRow(ctx) {
+  var dim = isVeil(ctx.cfg.dim) ? ctx.cfg.dim : null
+  var r = settingRow(ctx, "dim", dim)
+  r.percent = dim === null ? null : Math.round(/** @type {number} */ (dim) * 100)
+  r.display = dim === null ? PANEL_TEXT.theme : r.percent + " %"
+  r.options = [{ value: VEIL_THEME_WORD, label: PANEL_TEXT.theme }, { value: "custom", label: PANEL_TEXT.custom }]
+  return { row: r, beside: dim !== null }
+}
+
+/**
+ * The mode row: one option per mode of MODES; a mode the status does not name reads playful.
+ *
+ * @param {PanelContext} ctx The context.
+ * @returns {BuiltRow}
+ */
+export function modeRow(ctx) {
+  var mode = MODES.indexOf(ctx.status.mode) >= 0 ? ctx.status.mode : "playful"
+  return { row: { key: "mode", value: mode,
+                  options: MODES.map(function(m) { return { value: m, label: PANEL_TEXT[m] } }) },
+           beside: false }
+}
+
+/**
+ * The next character row: the character of the next playful card, picked from the pool. Shown
+ * only with a strategy.
+ *
+ * @param {PanelContext} ctx The context.
+ * @returns {?BuiltRow}
+ */
+export function nextRow(ctx) {
+  if (!ctx.strategy) return null
+  var next = isCharacterName(ctx.status.next) ? ctx.status.next : ""
+  return { row: { key: "next", value: next, emoji: next ? choiceEmoji(next, ctx.emoji) : "",
+                  options: ctx.inPool.map(function(n) { return { value: n, emoji: choiceEmoji(n, ctx.emoji) } }) },
+           beside: false }
+}
+
+/**
+ * The builder of each PanelControl's row, or null when the row is not shown.
+ *
+ * @type {Record<PanelControl, (ctx: PanelContext, row: PanelRowSpec) => ?BuiltRow>}
+ */
+export var ROW_BUILDERS = {
+  toggle: toggleRow,
+  seconds: secondsRow,
+  veil: veilRow,
+  calendars: calendarsRow,
+  joinHosts: joinHostsRow,
+  mode: modeRow,
+  playful: playfulRow,
+  next: nextRow,
+  pool: poolRow,
+}
+
+/**
+ * One row of PANEL_ROWS for a status: its builder's fields, then the fields every row has.
+ * null when the row is not shown (the next character and the pool without a strategy) or its
+ * control is unknown. `labelValue` is the display shown beside the label, for the rows whose
+ * control does not show their value.
+ *
+ * @param {PanelContext} ctx The context.
+ * @param {PanelRowSpec} row The row.
+ * @returns {?Object<string, *>}
+ */
+export function panelRow(ctx, row) {
+  var built = hasOwn(ROW_BUILDERS, row.control) ? ROW_BUILDERS[row.control](ctx, row) : null
+  if (built === null) return null
+  var r = built.row
+  r.label = row.label
+  r.control = row.control
+  r.labelValue = built.beside ? PANEL_TEXT.separator + r.display : ""
+  r.always = PANEL_ALWAYS.indexOf(row.key) >= 0
+  if (row.tooltip) r.tooltip = row.tooltip
+  return r
 }
 
 /**
@@ -181,167 +504,87 @@ export function calendarsCommand(picked) {
  *     moreButtons: {id: string, label: string, tooltip: string}[], moreHint: string, fileLine: string}}
  */
 export function panelModel(status, nowMs) {
-  var startMs = status && typeof status.nextStart === "string" ? Date.parse(status.nextStart) : NaN
-  var line = isFinite(startMs) ? PANEL_TEXT.nextMeeting + " " + clockLabel(startMs, nowMs) : PANEL_TEXT.noMeeting
-  if (!status || status.ready !== true || !status.config || typeof status.config !== "object")
-    return { ready: false, header: { title: PANEL_TEXT.title, line: PANEL_TEXT.starting, tip: "" }, tooltip: PANEL_TEXT.title,
-             sections: [], buttons: [], moreButtons: [], moreHint: "", fileLine: "" }
-  var tip = ""
-  if (!isFinite(startMs) && status.lastError === "omacal exited with 127") {
-    line = PANEL_TEXT.omacalMissing
-    tip = PANEL_TEXT.omacalMissingTip
-  }
-  var cfg = status.config
-  var sources = status.sources && typeof status.sources === "object" ? status.sources : {}
-  // Without the panel's values: what Reset gives back. An older status has none: the effective.
-  var file = status.fileValues && typeof status.fileValues === "object" ? status.fileValues : cfg
-  /** @type {Object<string, string>} */
-  var emoji = {}
-  /** @type {string[]} */
-  var characters = []
-  ;(Array.isArray(status.characters) ? status.characters : []).forEach(function(/** @type {*} */ c) {
-    // The rotation's name check (isCharacterName): a parsed `status` reply is untrusted.
-    if (!c || !isCharacterName(c.name)) return
-    characters.push(c.name)
-    emoji[c.name] = themeEmoji({ emoji: c.emoji })
-  })
-  var excluded = (Array.isArray(status.excluded) ? status.excluded : []).filter(isCharacterName)
-  /** @param {*} n @returns {boolean} A name the panel may show for a mode: a character or a strategy. */
-  var modeName = function(n) { return isCharacterName(n) || isStrategy(n) }
-  var playful = status.themes && modeName(status.themes.playful) ? status.themes.playful : ""
-  var professional = status.themes && isCharacterName(status.themes.professional) ? status.themes.professional : ""
-  var strategy = isStrategy(playful)
-  // The rotation's own rule (rotationPool), as the service's pool.
-  var inPool = rotationPool(characters, professional, excluded)
-  /** @param {string} key @param {*} value */
-  var base = function(key, value) {
-    return { key: key, value: value, source: sources[key] || "default", resettable: sources[key] === "panel" }
-  }
+  var header = panelHeader(status, nowMs)
+  if (!statusReady(status))
+    return { ready: false, header: header, tooltip: PANEL_TEXT.title, sections: [], buttons: [], moreButtons: [],
+             moreHint: "", fileLine: "" }
+  var ctx = panelContext(status)
   var sections = PANEL_ROWS.map(function(sec) {
-    /** @type {Object<string, *>[]} */
-    var rows = []
-    sec.rows.forEach(function(row) {
-      /** @type {Object<string, *>} */
-      var r
-      switch (row.control) {
-      case "toggle":
-        r = base(row.key, cfg[row.key] === true)
-        break
-      case "seconds":
-        var sec2 = Number(cfg[row.key]) || 0
-        r = base(row.key, sec2)
-        r.display = row.key === "tenseSeconds" && sec2 === 0 ? PANEL_TEXT.never : sec2 + " " + PANEL_TEXT.secondsBefore
-        // Beside the number field, which shows the number itself.
-        r.unit = row.key === "tenseSeconds" && sec2 === 0 ? PANEL_TEXT.never : PANEL_TEXT.secondsBefore
-        break
-      case "veil":
-        var dim = typeof cfg.dim === "number" && cfg.dim >= 0 && cfg.dim <= 1 ? cfg.dim : null
-        r = base("dim", dim)
-        r.percent = dim === null ? null : Math.round(dim * 100)
-        r.display = dim === null ? PANEL_TEXT.theme : r.percent + " %"
-        r.options = [{ value: "theme", label: PANEL_TEXT.theme }, { value: "custom", label: PANEL_TEXT.custom }]
-        break
-      case "calendars":
-        var chosen = (Array.isArray(cfg.calendars) ? cfg.calendars : []).map(function(/** @type {*} */ v) { return cleanText(v, 80) })
-                                                                       .filter(function(/** @type {string} */ v) { return v !== "" })
-        // OmaCal's calendars, then any the config names that OmaCal no longer lists.
-        var known = (Array.isArray(status.calendarList) ? status.calendarList : []).filter(function(/** @type {*} */ c) {
-          return c && typeof c.value === "string" && typeof c.name === "string"
-        }).map(function(/** @type {*} */ c) { return { value: cleanText(c.value, 80), label: cleanText(c.name, 80) } })
-        chosen.forEach(function(/** @type {string} */ v) { if (!known.some(function(/** @type {{value: string}} */ k) { return k.value === v })) known.push({ value: v, label: v }) })
-        var fileCals = (Array.isArray(file.calendars) ? file.calendars : []).map(function(/** @type {*} */ v) { return cleanText(v, 80) })
-                                                                          .filter(function(/** @type {string} */ v) { return v !== "" })
-        fileCals.forEach(function(/** @type {string} */ v) { if (!known.some(function(/** @type {{value: string}} */ k) { return k.value === v })) known.push({ value: v, label: v }) })
-        /** @param {string[]} list */
-        var calText = function(list) { return list.length === 0 ? PANEL_TEXT.allCalendars : list.length + " / " + known.length }
-        r = base("calendars", chosen)
-        r.all = chosen.length === 0
-        r.display = calText(chosen)
-        // Choose starts from the file's calendars, else all of them ticked: unticking is a choice.
-        r.chooseStart = fileCals.length > 0 ? fileCals : known.map(function(/** @type {{value: string}} */ k) { return k.value })
-        if (r.resettable) r.note = PANEL_TEXT.resetGives + " " + calText(fileCals)
-        r.options = [{ value: "all", label: PANEL_TEXT.all }, { value: "choose", label: PANEL_TEXT.choose }]
-        r.menu = known
-        break
-      case "joinHosts":
-        var j = joinChoices(cfg)
-        var diff = (cfg.joinServicesRemove || []).length + (cfg.joinHostsAdd || []).length + (cfg.joinHostsRemove || []).length
-        var fromFile = JSON.stringify(cfg.joinHosts) !== JSON.stringify(DEFAULT_JOIN_HOSTS)
-        var fileDiff = ["joinServicesRemove", "joinHostsAdd", "joinHostsRemove"].reduce(function(n, k) {
-          return n + (Array.isArray(file[k]) ? file[k].length : 0)
-        }, 0)
-        r = { key: "joinHosts", value: j.ticked, menu: j.options,
-              // What joinDifferences reads, and the keys Reset clears.
-              base: { joinHosts: cfg.joinHosts, joinServicesRemove: cfg.joinServicesRemove || [],
-                      joinHostsAdd: cfg.joinHostsAdd || [], joinHostsRemove: cfg.joinHostsRemove || [] },
-              resetKeys: ["joinServicesRemove", "joinHostsAdd", "joinHostsRemove"],
-              resettable: ["joinServicesRemove", "joinHostsAdd", "joinHostsRemove"].some(function(k) { return sources[k] === "panel" }),
-              display: diff > 0 ? diff + " " + PANEL_TEXT.changes : fromFile ? PANEL_TEXT.fileList : PANEL_TEXT.builtIn }
-        if (r.resettable) {
-          r.note = PANEL_TEXT.resetGives + " " + (fileDiff > 0 ? fileDiff + " " + PANEL_TEXT.changes : fromFile ? PANEL_TEXT.fileList : PANEL_TEXT.builtIn)
-        }
-        break
-      case "mode":
-        r = { key: "mode", value: status.mode === "professional" ? "professional" : "playful",
-              options: [{ value: "professional", label: PANEL_TEXT.professional }, { value: "playful", label: PANEL_TEXT.playful }] }
-        break
-      case "playful":
-        /** @param {string} n */
-        var choice = function(n) { return { value: n, emoji: choiceEmoji(n, emoji), strategy: isStrategy(n) } }
-        // Two groups, characters then strategies: the panel shows one at a time, in a menu.
-        var groups = [{ kind: "character", title: PANEL_TEXT.characters,
-                        options: characters.filter(function(n) { return n !== professional }).map(choice) },
-                      { kind: "strategy", title: PANEL_TEXT.strategies, options: STRATEGY_NAMES.map(choice) }]
-        r = { key: "themes.playful", value: playful, kind: strategy ? "strategy" : "character",
-              emoji: playful ? choiceEmoji(playful, emoji) : FALLBACK_EMOJI,
-              groups: groups, options: groups[0].options.concat(groups[1].options) }
-        break
-      case "next":
-        if (!strategy) return
-        var next = isCharacterName(status.next) ? status.next : ""
-        r = { key: "next", value: next, emoji: next ? choiceEmoji(next, emoji) : "",
-              options: inPool.map(function(n) { return { value: n, emoji: choiceEmoji(n, emoji) } }) }
-        break
-      case "pool":
-        if (!strategy) return
-        r = { key: "pool", items: characters.filter(function(n) { return n !== professional }).map(function(n) {
-          // At least two stay in the pool: poolCommands, and excludeCommand refuses the rest.
-          return { name: n, emoji: choiceEmoji(n, emoji), excluded: excluded.indexOf(n) >= 0 }
-        }), caption: PANEL_TEXT.poolCaption }
-        // A menu of ticks, as for Calendars and Join hosts: it stays one line however many there are.
-        r.menu = r.items.map(function(/** @type {{name: string, emoji: string}} */ i) { return { value: i.name, label: i.emoji + " " + i.name } })
-        r.value = r.items.filter(function(/** @type {{excluded: boolean}} */ i) { return !i.excluded })
-                         .map(function(/** @type {{name: string}} */ i) { return i.name })
-        // How many are in play, of how many, beside the name, as for Calendars.
-        r.display = inPool.length + " / " + r.items.length
-        break
-      default:
-        return
-      }
-      r.label = row.label
-      r.control = row.control
-      // The value beside the label, for the rows whose control does not show it: a veil with a
-      // percent, the calendars, the join hosts and the pool.
-      var beside = (row.control === "veil" && r.percent !== null) || ["calendars", "joinHosts", "pool"].indexOf(row.control) >= 0
-      r.labelValue = beside ? PANEL_TEXT.separator + r.display : ""
-      r.always = PANEL_ALWAYS.indexOf(row.key) >= 0
-      if (row.tooltip) r.tooltip = row.tooltip
-      rows.push(r)
-    })
-    return { title: sec.title, rows: rows }
+    var rows = sec.rows.map(function(row) { return panelRow(ctx, row) }).filter(function(r) { return r !== null })
+    return { title: sec.title, rows: /** @type {Object<string, *>[]} */ (rows) }
   })
-  var changedBehind = excluded.length > 0 || sections.some(function(sec) {
+  var changedBehind = ctx.excluded.length > 0 || sections.some(function(sec) {
     return sec.rows.some(function(r) { return !r.always && r.resettable === true })
   })
-  return { ready: true, header: { title: PANEL_TEXT.title, line: line, tip: tip }, tooltip: PANEL_TEXT.title + PANEL_TEXT.separator + line,
-           sections: sections, buttons: [{ id: "test", label: PANEL_TEXT.testCard, tooltip: PANEL_TEXT.testCardTip },
-                     { id: "openConfig", label: PANEL_TEXT.openConfig, tooltip: PANEL_TEXT.openConfigTip }],
-           moreButtons: [{ id: "save", label: PANEL_TEXT.saveConfig, tooltip: PANEL_TEXT.saveConfigTip },
-                         { id: "reset", label: PANEL_TEXT.resetSettings, tooltip: PANEL_TEXT.resetSettingsTip },
-                         { id: "terminal", label: PANEL_TEXT.terminalCommands, tooltip: PANEL_TEXT.terminalCommandsTip }],
-           moreHint: changedBehind ? PANEL_TEXT.moreHint : "",
-           fileLine: Object.keys(sources).some(function(k) { return sources[k] === "panel" || sources[k] === "saved" })
-             ? PANEL_TEXT.fileLine : "" }
+  var outsideFile = Object.keys(ctx.sources).some(function(k) { return ctx.sources[k] === "panel" || ctx.sources[k] === "saved" })
+  return { ready: true, header: header, tooltip: PANEL_TEXT.title + PANEL_TEXT.separator + header.line,
+           sections: sections, buttons: PANEL_BUTTONS, moreButtons: PANEL_MORE_BUTTONS,
+           moreHint: changedBehind ? PANEL_TEXT.moreHint : "", fileLine: outsideFile ? PANEL_TEXT.fileLine : "" }
+}
+
+/**
+ * The panel's header: its title, and the next meeting, "starting" before the service is ready,
+ * or OmaCal missing with a tip.
+ *
+ * @param {*} status Service.statusObject(), or the parsed `status` reply; null before any.
+ * @param {number} nowMs Now, epoch milliseconds.
+ * @returns {{title: string, line: string, tip: string}}
+ */
+export function panelHeader(status, nowMs) {
+  if (!statusReady(status))
+    return { title: PANEL_TEXT.title, line: PANEL_TEXT.starting, tip: "" }
+  var startMs = typeof status.nextStart === "string" ? Date.parse(status.nextStart) : NaN
+  if (isFinite(startMs)) return { title: PANEL_TEXT.title, line: PANEL_TEXT.nextMeeting + " " + clockLabel(startMs, nowMs), tip: "" }
+  if (status.lastError === "omacal exited with 127")
+    return { title: PANEL_TEXT.title, line: PANEL_TEXT.omacalMissing, tip: PANEL_TEXT.omacalMissingTip }
+  return { title: PANEL_TEXT.title, line: PANEL_TEXT.noMeeting, tip: "" }
+}
+
+/**
+ * Whether a status is a ready one the panel can read: ready, with a config object.
+ *
+ * @param {*} status Service.statusObject(), or the parsed `status` reply; null before any.
+ * @returns {boolean}
+ */
+export function statusReady(status) {
+  return Boolean(status) && status.ready === true && Boolean(status.config) && typeof status.config === "object"
+}
+
+/** The panel's buttons, under the rows. */
+export var PANEL_BUTTONS = [{ id: "test", label: PANEL_TEXT.testCard, tooltip: PANEL_TEXT.testCardTip },
+                            { id: "openConfig", label: PANEL_TEXT.openConfig, tooltip: PANEL_TEXT.openConfigTip }]
+
+/** The buttons behind "More settings". */
+export var PANEL_MORE_BUTTONS = [{ id: "save", label: PANEL_TEXT.saveConfig, tooltip: PANEL_TEXT.saveConfigTip },
+                                 { id: "reset", label: PANEL_TEXT.resetSettings, tooltip: PANEL_TEXT.resetSettingsTip },
+                                 { id: "terminal", label: PANEL_TEXT.terminalCommands, tooltip: PANEL_TEXT.terminalCommandsTip }]
+
+/**
+ * The kinds of entry of the Join hosts menu: a value is `<kind>:<name>` (menuValue), read back
+ * by parseMenuValue.
+ */
+export var MENU_PREFIXES = ["service", "host"]
+
+/**
+ * One entry's value in the Join hosts menu.
+ *
+ * @param {"service"|"host"} kind A kind of MENU_PREFIXES.
+ * @param {string} name The service's name or the host.
+ * @returns {string}
+ */
+export function menuValue(kind, name) { return kind + ":" + name }
+
+/**
+ * The kind and the name of a menu value; `kind` "" for a value no menu gives.
+ *
+ * @param {string} value A menu value.
+ * @returns {{kind: string, name: string}}
+ */
+export function parseMenuValue(value) {
+  var v = String(value)
+  var colon = v.indexOf(":")
+  var kind = colon > 0 ? v.slice(0, colon) : ""
+  return MENU_PREFIXES.indexOf(kind) >= 0 ? { kind: kind, name: v.slice(colon + 1) } : { kind: "", name: "" }
 }
 
 /**
@@ -353,34 +596,40 @@ export function panelModel(status, nowMs) {
  * @returns {{options: {value: string, label: string, description: string}[], ticked: string[]}}
  */
 export function joinChoices(cfg) {
-  var baseHosts = cfg.joinHosts || []
-  var removedServices = cfg.joinServicesRemove || []
-  var added = cfg.joinHostsAdd || []
-  var removed = cfg.joinHostsRemove || []
   /** @type {{value: string, label: string, description: string}[]} */
   var options = []
   /** @type {string[]} */
   var ticked = []
-  /** @param {string} value @param {string} label @param {string} description @param {boolean} on */
-  var add = function(value, label, description, on) {
-    if (options.some(function(o) { return o.value === value })) {
-      if (on && ticked.indexOf(value) < 0) ticked.push(value)
-      return
-    }
-    options.push({ value: value, label: label, description: description })
-    if (on) ticked.push(value)
-  }
-  JOIN_SERVICE_NAMES.forEach(function(name) {
-    var hosts = JOIN_SERVICES.filter(function(e) { return e[1] === name }).map(function(e) { return e[0] })
-    var inBase = hosts.filter(function(h) { return baseHosts.indexOf(h) >= 0 })
-    if (inBase.length > 0) add("service:" + name, name, inBase.join(", "), removedServices.indexOf(name) < 0)
+  joinEntries(cfg).forEach(function(e) {
+    // The first entry of a value names it; any later one only ticks it.
+    if (!options.some(function(o) { return o.value === e.value })) options.push({ value: e.value, label: e.label, description: e.description })
+    if (e.on && ticked.indexOf(e.value) < 0) ticked.push(e.value)
   })
-  baseHosts.forEach(function(h) {
-    if (!JOIN_SERVICES.some(function(e) { return e[0] === h })) add("host:" + h, h, "", removed.indexOf(h) < 0)
-  })
-  added.forEach(function(h) { add("host:" + h, h, PANEL_TEXT.added, true) })
-  OPTIONAL_JOIN_HOSTS.forEach(function(h) { add("host:" + h, h, PANEL_TEXT.optional, false) })
   return { options: options, ticked: ticked }
+}
+
+/**
+ * The Join hosts menu's entries in order, a value possibly more than once: the services of the
+ * base list, the base's other hosts, the hosts added, then the optional ones.
+ *
+ * @param {Config} cfg The effective config.
+ * @returns {{value: string, label: string, description: string, on: boolean}[]}
+ */
+export function joinEntries(cfg) {
+  var baseHosts = cfg.joinHosts || []
+  var removedServices = cfg.joinServicesRemove || []
+  var removed = cfg.joinHostsRemove || []
+  /** @param {string} h @param {string} description @param {boolean} on */
+  var host = function(h, description, on) { return { value: menuValue("host", h), label: h, description: description, on: on } }
+  var services = JOIN_SERVICE_NAMES.filter(function(name) { return serviceHostsIn(name, baseHosts).length > 0 }).map(function(name) {
+    return { value: menuValue("service", name), label: name, description: serviceHostsIn(name, baseHosts).join(", "),
+             on: removedServices.indexOf(name) < 0 }
+  })
+  var others = baseHosts.filter(function(h) { return !isServiceHost(h) })
+    .map(function(h) { return host(h, "", removed.indexOf(h) < 0) })
+  var added = (cfg.joinHostsAdd || []).map(function(h) { return host(h, PANEL_TEXT.added, true) })
+  var optional = OPTIONAL_JOIN_HOSTS.map(function(h) { return host(h, PANEL_TEXT.optional, false) })
+  return services.concat(others, added, optional)
 }
 
 /**
@@ -392,35 +641,77 @@ export function joinChoices(cfg) {
  */
 export function joinDifferences(ticked, cfg) {
   var on = (Array.isArray(ticked) ? ticked : []).map(String)
+  var servicesRemove = joinServicesRemoved(on, cfg)
+  return { joinServicesRemove: servicesRemove, joinHostsAdd: joinHostsAdded(on, cfg, servicesRemove),
+           joinHostsRemove: joinHostsRemoved(on, cfg) }
+}
+
+/**
+ * The services to remove: those of the menu left unticked, and those removed before that the
+ * base list lacks, so a later default does not bring them back.
+ *
+ * @param {string[]} on The ticked menu values.
+ * @param {Config} cfg The effective config.
+ * @returns {string[]}
+ */
+export function joinServicesRemoved(on, cfg) {
   var baseHosts = cfg.joinHosts || []
-  var serviceHosts = JOIN_SERVICES.map(function(e) { return e[0] })
-  /** @type {string[]} */
-  var servicesRemove = []
-  joinChoices(cfg).options.forEach(function(o) {
-    if (o.value.indexOf("service:") === 0 && on.indexOf(o.value) < 0) servicesRemove.push(o.value.slice(8))
+  var unticked = joinChoices(cfg).options.map(function(o) { return parseMenuValue(o.value) }).filter(function(entry) {
+    return entry.kind === "service" && on.indexOf(menuValue("service", entry.name)) < 0
+  }).map(function(entry) { return entry.name })
+  var kept = (cfg.joinServicesRemove || []).filter(function(n) {
+    return on.indexOf(menuValue("service", n)) < 0 && serviceHostsIn(n, baseHosts).length === 0
   })
-  // Services the base lacks stay removed if they were, so a later default does not bring them back.
-  ;(cfg.joinServicesRemove || []).forEach(function(n) {
-    if (servicesRemove.indexOf(n) < 0 && on.indexOf("service:" + n) < 0 &&
-        !JOIN_SERVICES.some(function(e) { return e[1] === n && baseHosts.indexOf(e[0]) >= 0 })) servicesRemove.push(n)
+  return unticked.concat(kept.filter(function(n, i) { return unticked.indexOf(n) < 0 && kept.indexOf(n) === i }))
+}
+
+/**
+ * The hosts to remove: service hosts removed before, and the base's other hosts left unticked;
+ * a ticked host is never among them.
+ *
+ * @param {string[]} on The ticked menu values.
+ * @param {Config} cfg The effective config.
+ * @returns {string[]}
+ */
+export function joinHostsRemoved(on, cfg) {
+  var before = (cfg.joinHostsRemove || []).filter(isServiceHost)
+  var unticked = (cfg.joinHosts || []).filter(function(h) {
+    return !isServiceHost(h) && on.indexOf(menuValue("host", h)) < 0
   })
-  /** @type {string[]} */
-  var hostsRemove = (cfg.joinHostsRemove || []).filter(function(h) { return serviceHosts.indexOf(h) >= 0 })
-  baseHosts.forEach(function(h) {
-    if (serviceHosts.indexOf(h) < 0 && on.indexOf("host:" + h) < 0 && hostsRemove.indexOf(h) < 0) hostsRemove.push(h)
-  })
-  /** @type {string[]} */
-  var hostsAdd = []
-  var removedByService = JOIN_SERVICES.filter(function(e) { return servicesRemove.indexOf(e[1]) >= 0 }).map(function(e) { return e[0] })
-  on.forEach(function(v) {
-    var h = v.indexOf("host:") === 0 ? v.slice(5) : ""
-    if (h === "") return
-    // A ticked host is in use: out of the removed ones, and added unless the base alone keeps it.
-    hostsRemove = hostsRemove.filter(function(x) { return x !== h })
-    var kept = baseHosts.indexOf(h) >= 0 && removedByService.indexOf(h) < 0
-    if (!kept && hostsAdd.indexOf(h) < 0) hostsAdd.push(h)
-  })
-  return { joinServicesRemove: servicesRemove, joinHostsAdd: hostsAdd, joinHostsRemove: hostsRemove }
+  var all = before.concat(unticked.filter(function(h, i) { return before.indexOf(h) < 0 && unticked.indexOf(h) === i }))
+  return all.filter(function(h) { return on.indexOf(menuValue("host", h)) < 0 })
+}
+
+/**
+ * The hosts to add: each ticked host that the base list alone does not keep (a host of a
+ * removed service is not kept).
+ *
+ * @param {string[]} on The ticked menu values.
+ * @param {Config} cfg The effective config.
+ * @param {string[]} servicesRemove The services removed (joinServicesRemoved).
+ * @returns {string[]}
+ */
+export function joinHostsAdded(on, cfg, servicesRemove) {
+  var baseHosts = cfg.joinHosts || []
+  var removedByService = hostsOfServices(servicesRemove)
+  var hosts = on.map(parseMenuValue).filter(function(entry) { return entry.kind === "host" && entry.name !== "" }).map(function(entry) { return entry.name })
+  var added = hosts.filter(function(h) { return !(baseHosts.indexOf(h) >= 0 && removedByService.indexOf(h) < 0) })
+  return added.filter(function(h, i) { return added.indexOf(h) === i })
+}
+
+/**
+ * The `set` arguments the Join hosts menu sends for its ticks: one per difference key whose
+ * list changed (joinDifferences), none for the others.
+ *
+ * @param {string[]} ticked The ticked values.
+ * @param {*} base The row's `base` (panelModel): the effective `joinHosts` and the three keys.
+ * @returns {string[]}
+ */
+export function joinHostsSpecs(ticked, base) {
+  /** @type {Object<string, string[]>} */
+  var next = joinDifferences(ticked, base)
+  return JOIN_DIFF_KEYS.filter(function(k) { return !sameJson(next[k], base[k]) })
+                       .map(function(k) { return setSpec(k, next[k]) })
 }
 
 // ---------------------------------------------------------------- Commands
@@ -472,7 +763,7 @@ export var COMMANDS = {
  * @returns {?Command} Its rules, or null.
  */
 export function commandOf(verb) {
-  return typeof verb === "string" && Object.prototype.hasOwnProperty.call(COMMANDS, verb) ? COMMANDS[verb] : null
+  return typeof verb === "string" && hasOwn(COMMANDS, verb) ? COMMANDS[verb] : null
 }
 
 /** What a refused command answers during a demo. */
@@ -528,7 +819,7 @@ export var DEMO_SCENES = {
 export var DEMO_CHARACTERS = [{ name: "boss", emoji: "👔" }, { name: "marine", emoji: "🪖" },
                        { name: "shiba", emoji: "🐕" }]
 
-/** OmaCal's calendars as a demo lists them (parseCalendars's shape). */
+/** OmaCal's calendars as a demo lists them (the shape of parseCalendars's list). */
 export var DEMO_CALENDARS = [{ name: "Personal", value: "personal" }, { name: "work@example.com", value: "work@example.com" }]
 
 /** The commands refused while a demo runs (COMMANDS, `demo: "refuse"`). */
@@ -547,17 +838,94 @@ export function demoCommand(spec) {
   if (t === "0") return { scene: "", seconds: 0 }
   var m = /^([a-z]+)\s+([0-9]{1,2})$/.exec(t)
   var s = m ? Number(m[2]) : NaN
-  if (!m || !Object.prototype.hasOwnProperty.call(DEMO_SCENES, m[1]) || !(s >= 1 && s <= DEMO_MAX_SECONDS))
+  if (!m || !hasOwn(DEMO_SCENES, m[1]) || !(s >= 1 && s <= DEMO_MAX_SECONDS))
     return { error: 'demo takes "<scene> <seconds>": a scene (' + Object.keys(DEMO_SCENES).join(", ")
                     + ") and whole seconds from 1 to " + DEMO_MAX_SECONDS + "; demo 0 ends it" }
   return { scene: m[1], seconds: s }
 }
 
 /**
- * The whole status of a demo, in the shape of Service.statusObject, from fixed values and the
- * scene: nothing from ominous.json, the state files, OmaCal or the user's themes. Only `run`
- * describes the run itself. The next start is 30 minutes after the demo began, at most 23:59
- * that day, so the header reads a plain time for the whole demo.
+ * The keys of the `status` reply outside a demo, in order (Service.statusObject); a demo's
+ * status adds `demo`. statusJoin builds the reply in this order for both.
+ */
+export var STATUS_KEYS = ["ready", "config", "sources", "overrides", "fileValues", "ignoredOverrides", "unknownKeys",
+                          "ignoredValues", "configError", "mode", "themes", "themeError", "defaults", "strategy", "next",
+                          "excluded", "characters", "calendarList", "cardCharacter", "events", "upcomingAlertable",
+                          "nextStart", "lastFetch", "lastError", "lastEvent", "lastEventAt", "holdSeconds", "demoScene",
+                          "demoSeconds", "demoPanel"]
+
+/**
+ * The run's part of the status: readiness, the last log event, the hold and the demo.
+ *
+ * @param {{ready: boolean, lastEvent: string, lastEventAt: string, holdSeconds: number, demoScene: string, demoSeconds: number, demoPanel: *}} r The run's fields; lastEventAt
+ *     "" when nothing was logged, demoPanel null outside a demo's panel.
+ * @returns {Object<string, *>}
+ */
+export function statusRun(r) {
+  return { ready: r.ready === true, lastEvent: r.lastEvent, lastEventAt: r.lastEventAt !== "" ? r.lastEventAt : null,
+           holdSeconds: r.holdSeconds, demoScene: r.demoScene, demoSeconds: r.demoSeconds, demoPanel: r.demoPanel || null }
+}
+
+/**
+ * The config's part of the status: the effective values, where each comes from, the file's own
+ * values and what was ignored.
+ *
+ * @param {{config: Config, file: Config, overrides: Object<string, *>, ignoredOverrides: string[], setKeys: string[], savedMode: boolean, savedThemes: ThemeChoice, unknownKeys: string[], ignoredValues: string[], configError: string}} c The config read: the effective config,
+ *     ominous.json's, the panel's overrides, the keys ominous.json sets, and what state.json
+ *     and themes.json hold.
+ * @returns {Object<string, *>}
+ */
+export function statusConfig(c) {
+  return { config: c.config, sources: configSources(c.setKeys, c.overrides, c.savedMode, c.savedThemes),
+           overrides: c.overrides, fileValues: fileValues(c.file), ignoredOverrides: c.ignoredOverrides,
+           unknownKeys: c.unknownKeys, ignoredValues: c.ignoredValues, configError: c.configError }
+}
+
+/**
+ * The characters' part of the status: the mode, the themes, the defaults' epoch and the
+ * rotation.
+ *
+ * @param {{mode: string, themes: ThemeChoice, themeError: string, epoch: number, known: boolean, strategy: string, next: string, excluded: string[], characters: *[], cardCharacter: string}} c
+ *     The service's choices; `known` whether the epoch was read.
+ * @returns {Object<string, *>}
+ */
+export function statusCharacters(c) {
+  return { mode: c.mode, themes: c.themes, themeError: c.themeError,
+           defaults: { epoch: c.epoch, latest: LATEST_EPOCH, known: c.known }, strategy: c.strategy,
+           next: c.next, excluded: c.excluded.slice(), characters: c.characters, cardCharacter: c.cardCharacter }
+}
+
+/**
+ * The agenda's part of the status: the calendars, the counts and the last fetch.
+ *
+ * @param {{calendarList: *[], snapshot: {events: number, upcomingAlertable: number, nextStart: (string|null)}, lastFetchMs: number, lastError: string}} a The agenda read; lastFetchMs 0 before the first fetch.
+ * @returns {Object<string, *>}
+ */
+export function statusAgenda(a) {
+  return { calendarList: a.calendarList, events: a.snapshot.events, upcomingAlertable: a.snapshot.upcomingAlertable,
+           nextStart: a.snapshot.nextStart, lastFetch: a.lastFetchMs ? new Date(a.lastFetchMs).toISOString() : null,
+           lastError: a.lastError }
+}
+
+/**
+ * The status reply: the parts' keys in STATUS_KEYS order, and only those.
+ *
+ * @param {Object<string, *>[]} parts From statusRun, statusConfig, statusCharacters and statusAgenda.
+ * @returns {Object<string, *>}
+ */
+export function statusJoin(parts) {
+  var all = Object.assign.apply(null, /** @type {*} */ ([{}].concat(parts)))
+  /** @type {Object<string, *>} */
+  var out = {}
+  STATUS_KEYS.forEach(function(k) { out[k] = all[k] })
+  return out
+}
+
+/**
+ * The whole status of a demo, in the shape of Service.statusObject (statusJoin, then `demo`),
+ * from fixed values and the scene: nothing from ominous.json, the state files, OmaCal or the
+ * user's themes. Only `run` describes the run itself. The next start is 30 minutes after the
+ * demo began, at most 23:59 that day, so the header reads a plain time for the whole demo.
  *
  * @param {string} scene A scene of DEMO_SCENES.
  * @param {{ready: boolean, holdSeconds: number, demoStartMs: number, demoSeconds: number, demoPanel: *}} run The
@@ -568,39 +936,27 @@ export function demoCommand(spec) {
 export function demoStatus(scene, run) {
   var sc = DEMO_SCENES[scene]
   var file = defaultsFor(LATEST_EPOCH)
-  /** @type {ThemeChoice} */
-  var saved = sc.playful === file.themes.playful ? {} : { playful: sc.playful }
-  var themes = { professional: file.themes.professional, playful: sc.playful }
   var start = new Date(run.demoStartMs)
   var lastMinute = new Date(start.getFullYear(), start.getMonth(), start.getDate(), 23, 59).getTime()
-  return {
-    ready: run.ready === true,
-    config: withOverrides(file, sc.overrides),
-    sources: configSources([], sc.overrides, false, saved),
-    overrides: JSON.parse(JSON.stringify(sc.overrides)),
-    fileValues: fileValues(file),
-    ignoredOverrides: [], unknownKeys: [], ignoredValues: [], configError: "",
-    mode: "playful",
-    themes: themes,
-    themeError: "",
-    defaults: { epoch: LATEST_EPOCH, latest: LATEST_EPOCH, known: true },
-    strategy: isStrategy(sc.playful) ? sc.playful : "",
-    next: sc.next,
-    excluded: sc.exclude.slice(),
-    characters: DEMO_CHARACTERS.map(function(c) { return { name: c.name, emoji: c.emoji, source: "shipped" } }),
-    calendarList: DEMO_CALENDARS.map(function(c) { return { name: c.name, value: c.value } }),
-    cardCharacter: "",
-    events: 1,
-    upcomingAlertable: 1,
-    nextStart: new Date(Math.min(run.demoStartMs + 30 * 60000, lastMinute)).toISOString(),
-    lastFetch: new Date(run.demoStartMs).toISOString(),
-    lastError: "",
-    holdSeconds: run.holdSeconds,
-    demoScene: scene,
-    demoSeconds: run.demoSeconds,
-    demoPanel: run.demoPanel || null,
-    demo: { scene: scene, look: { moreOpen: sc.look.moreOpen, top: sc.look.top } }
-  }
+  var status = statusJoin([
+    statusRun({ ready: run.ready, lastEvent: "", lastEventAt: "", holdSeconds: run.holdSeconds, demoScene: scene,
+                demoSeconds: run.demoSeconds, demoPanel: run.demoPanel }),
+    statusConfig({ config: withOverrides(file, sc.overrides), file: file, overrides: clone(sc.overrides),
+                   ignoredOverrides: [], setKeys: [], savedMode: false,
+                   savedThemes: sc.playful === file.themes.playful ? {} : { playful: sc.playful },
+                   unknownKeys: [], ignoredValues: [], configError: "" }),
+    statusCharacters({ mode: "playful", themes: { professional: file.themes.professional, playful: sc.playful },
+                       themeError: "", epoch: LATEST_EPOCH, known: true,
+                       strategy: isStrategy(sc.playful) ? sc.playful : "", next: sc.next, excluded: sc.exclude,
+                       characters: DEMO_CHARACTERS.map(function(c) { return { name: c.name, emoji: c.emoji, source: "shipped" } }),
+                       cardCharacter: "" }),
+    statusAgenda({ calendarList: DEMO_CALENDARS.map(function(c) { return { name: c.name, value: c.value } }),
+                   snapshot: { events: 1, upcomingAlertable: 1,
+                               nextStart: new Date(Math.min(run.demoStartMs + 30 * 60000, lastMinute)).toISOString() },
+                   lastFetchMs: run.demoStartMs, lastError: "" }),
+  ])
+  status.demo = { scene: scene, look: { moreOpen: sc.look.moreOpen, top: sc.look.top } }
+  return status
 }
 
 /**

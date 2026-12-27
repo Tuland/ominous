@@ -34,6 +34,34 @@ describe("function sizes", () => {
   })
 })
 
+describe("function complexity", () => {
+  /** The three counts of the first function in a text. */
+  const counts = (text) => { const f = scanText(text).functions[0]; return [f.branches, f.nesting, f.returns] }
+
+  test("if, else if, case, for, while and catch count once each; &&, || and ? do not", () => {
+    assert.deepEqual(counts("function f(a) {\n  if (a) x()\n  else if (b) y()\n  switch (a) { case 1: break; case 3: break }\n" +
+      "  for (;;) {}\n  while (a) {}\n  try {} catch (e) {}\n  return a && b || c ? d : e\n}\n"), [7, 2, 1])
+  })
+
+  test("object and array literals do not nest; blocks do", () => {
+    assert.deepEqual(counts("function f() {\n  var o = { a: { b: [{ c: 1 }] } }\n  return { k: o }\n}\n"), [0, 1, 1])
+    assert.deepEqual(counts("function f() {\n  if (a) {\n    for (;;) {\n      if (b) { return 1 }\n    }\n  }\n  return 2\n}\n"), [3, 4, 2])
+  })
+
+  test("a nested function is measured alone and left out of its parent", () => {
+    const s = scanText("function outer() {\n  function inner() {\n    if (a) { if (b) return 1 }\n    return 2\n  }\n  return inner()\n}\n")
+    assert.deepEqual(s.functions.map((f) => [f.name, f.branches, f.nesting, f.returns]), [["outer", 0, 1, 1], ["inner", 2, 2, 2]])
+  })
+
+  test("listed when one count reaches its threshold, not under", () => {
+    const ifs = (n) => "function f" + n + "() {\n" + "  if (a) x()\n".repeat(n) + "}\n"
+    const out = report([{ name: "a.mjs", text: ifs(6) + ifs(5) + "function r() {\n" + "  return 1; return 2; return 3; return 4; return 5; return 6; return 7\n}\n" }])
+    assert.match(out, /a\.mjs:1 f6: 6 branches/)
+    assert.match(out, /a\.mjs:\d+ r: 0 branches, nesting 1, 7 returns/)
+    assert.doesNotMatch(out, / f5:/)
+  })
+})
+
 describe("literal comparisons", () => {
   test("each operator, a reversed comparison and a case label count", () => {
     const s = scanText('if (a === "x" || b !== "y" || c == \'z\' || d != "w" || "v" === e) {}\nswitch (k) { case "u": break }\n')
@@ -84,11 +112,11 @@ describe("main", () => {
   /** Collects what main prints. */
   const sink = () => { const lines = []; return { lines, out: (s) => lines.push(s) } }
 
-  test("prints three sections over the repository and returns 0", () => {
+  test("prints four sections over the repository and returns 0", () => {
     const o = sink()
     assert.equal(main([], o.out, o.out), 0)
     const text = o.lines.join("\n")
-    for (const title of ["Function sizes", "Literal comparisons", "Repeated numbers"]) assert.ok(text.includes(title), title)
+    for (const title of ["Function complexity", "Function sizes", "Literal comparisons", "Repeated numbers"]) assert.ok(text.includes(title), title)
   })
 
   test("returns 2 for an unknown option and 1 for a file that does not exist", () => {

@@ -99,6 +99,15 @@ describe("preview", () => {
       assert.match(L.previewPayload(bad, 0).error, /^usage: preview/, JSON.stringify(bad))
   })
 
+  // Lists that must agree: each phase has its preview, and nothing else does.
+
+  test("PREVIEW_PHASES has the names of PHASES, in order", () => {
+
+    assert.deepEqual(Object.keys(L.PREVIEW_PHASES), [...L.PHASES])
+
+  })
+
+
   test("phase, optional mode, optional title", () => {
     const r = L.previewPayload("tense playful Weekly   sync  with the team", 1000)
     assert.equal(r.payload.title, "Weekly sync with the team")

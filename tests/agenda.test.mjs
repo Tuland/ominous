@@ -384,10 +384,13 @@ describe("agenda command", () => {
     assert.ok(at >= 0, "no calendarsProc in Service.qml")
     const proc = service.slice(at)
     const from = proc.indexOf("onExited:")
-    const to = proc.indexOf("calendarList = Logic.parseCalendars(")
+    const to = proc.indexOf("root.calendarList = r.list")
     assert.ok(from >= 0 && to > from, "no onExited before the list is set")
-    const exited = proc.slice(from, to)
-    assert.match(exited, /if \(exitCode !== 0\) \{\s*root\.log\("omacal calendars exited with " \+ exitCode\)\s*return\s*\}/)
+    const exited = proc.slice(from, to + 30)
+    assert.match(exited, /const r = Logic\.parseCalendars\(calendarsOut\.text, exitCode\)/)
+    assert.match(exited, /root\.event\(Logic\.errorChangeLine\("calendars", root\.calendarsError, r\.error\)\)/)
+    assert.match(exited, /if \(r\.list !== null\) root\.calendarList = r\.list/)
+    assert.deepEqual(plain(L.parseCalendars("", 9)), { list: null, error: "omacal calendars exited with 9" })
   })
 })
 
@@ -600,29 +603,6 @@ describe("a closing card holds new alerts", () => {
     assert.equal(L.closingUntil(null, now), 0)
   })
 
-  test("closingLogLine: the quoted id and the closing kind, never calendar text", () => {
-    const s = L.shownFor(ev({ title: "Budget review", location: "Room 7", calendar: "work@example.com", eventId: "ev-1" }), cfg)
-    for (const kind of ["removed", "declined", "quiet"])
-      assert.equal(L.closingLogLine("ev-1", L.closingFollow(s, kind, 0).payload, now), 'card for event "ev-1" closing: ' + kind)
-    const moved = L.closingLogLine("ev-1", L.closingFollow(s, "moved", now + 600_000).payload, now)
-    assert.equal(moved, 'card for event "ev-1" closing: moved')
-    assert.equal(L.closingLogLine(null, L.closingFollow(s, "removed", 0).payload, now), "card for event none closing: removed")
-    assert.equal(L.closingLogLine("ev-1", { title: "Budget review", notice: { kind: "changed", fields: ["title"] } }, now), "")
-    assert.equal(L.closingLogLine("ev-1", { title: "Budget review" }, now), "")
-    for (const kind of ["removed", "declined", "quiet", "moved"]) {
-      const line = L.closingLogLine("ev-1", L.closingFollow(s, kind, now + 600_000).payload, now)
-      for (const text of ["Budget review", "Room 7", "work@example.com"]) assert.ok(!line.includes(text), kind + " " + text)
-    }
-    // Only the four closing kinds reach the line; anything else gives no line.
-    for (const kind of ["Budget review", "removed\nBudget review", "changed", 3, undefined])
-      assert.equal(L.closingLogLine("ev-1", { notice: { kind, closeInSeconds: 15 } }, now), "", String(kind))
-    // The id is quoted: a hostile one cannot forge a line; an invalid one reads as none.
-    const removed = L.closingFollow(s, "removed", 0).payload
-    assert.equal(L.closingLogLine('ev"1\nx', removed, now), "card for event " + L.quoted('ev"1\nx') + " closing: removed")
-    assert.ok(!L.closingLogLine('ev"1\nx', removed, now).includes("\n"))
-    for (const bad of ["", NaN, {}]) assert.equal(L.closingLogLine(bad, removed, now), "card for event none closing: removed")
-  })
-
   test("holdsAlerts: until the countdown ends or the card is gone; a shell that cannot tell waits for the end", () => {
     assert.equal(L.holdsAlerts(now + 15_000, true, now), true)
     assert.equal(L.holdsAlerts(now + 15_000, null, now), true)
@@ -712,7 +692,8 @@ describe("test and preview cards are not followed", () => {
   // With nothing remembered, a refresh keeps the card on screen (Logic.followShown).
   test("test and preview forget the agenda card after a successful summon", () => {
     // The IPC handlers and the panel call cmdTest and cmdPreview.
-    for (const name of ["cmdTest", "cmdPreview"]) assert.match(body(service, name), /^\s*if \(ok\) \{\n\s*root\.shown = null$/m, name)
+    for (const name of ["cmdTest", "cmdPreview"]) assert.match(body(service, name), /return root\.summonSynthetic\(/, name)
+    assert.match(body(service, "summonSynthetic"), /^\s*if \(ok\) \{\n\s*root\.shown = null$/m)
   })
 })
 
@@ -722,20 +703,22 @@ describe("calendars for the bar panel", () => {
   test("names from OmaCal, as calendars holds them, sorted, each once", () => {
     const out = L.parseCalendars(list([{ id: 7, summary: "Work@Example.com" }, { id: 3, summary: "Family" },
                                        { id: 8, summary: "work@example.com" }, { id: 9 }]))
-    assert.deepEqual(plain(out), [{ name: "Family", value: "family" }, { name: "Work@Example.com", value: "work@example.com" }])
+    assert.deepEqual(plain(out), { list: [{ name: "Family", value: "family" }, { name: "Work@Example.com", value: "work@example.com" }], error: "" })
   })
 
   test("a hostile name is one cleaned line", () => {
-    const [c] = L.parseCalendars(list([{ id: 1, summary: "a‮b\nc" + "x".repeat(200) }]))
+    const [c] = L.parseCalendars(list([{ id: 1, summary: "a‮b\nc" + "x".repeat(200) }])).list
     assert.ok(!/[‮\n]/.test(c.name))
     assert.ok(c.name.length <= 80)
   })
 
-  test("unreadable or oversized output gives no list; the list is capped", () => {
-    for (const t of ["", "{", "[]", '{"data": 5}', "x".repeat(L.CALENDARS_MAX_BYTES + 1)])
-      assert.deepEqual(plain(L.parseCalendars(t)), [], t.slice(0, 10))
+  test("unreadable or oversized output gives no list, with its reason; the list is capped", () => {
+    for (const t of ["", "{", "[]", '{"data": 5}'])
+      assert.deepEqual(plain(L.parseCalendars(t, 0)), { list: [], error: "calendar list not readable" }, t.slice(0, 10))
+    assert.deepEqual(plain(L.parseCalendars("x".repeat(L.CALENDARS_MAX_BYTES + 1))), { list: [], error: "calendar list too large" })
+    assert.deepEqual(plain(L.parseCalendars(list([]))), { list: [], error: "" })
     const many = Array.from({ length: 100 }, (_, i) => ({ id: i, summary: "cal" + i }))
-    assert.equal(L.parseCalendars(list(many)).length, L.MAX_CALENDARS)
+    assert.equal(L.parseCalendars(list(many)).list.length, L.MAX_CALENDARS)
   })
 
   // The delta "The calendar list's cap counts bytes" (untrusted-input).
@@ -749,16 +732,16 @@ describe("calendars for the bar panel", () => {
       return t + " ".repeat(n - bytes)
     }
     const max = L.CALENDARS_MAX_BYTES
-    assert.deepEqual(plain(L.parseCalendars(sized(["Work"], max + 1))), [])
+    assert.deepEqual(plain(L.parseCalendars(sized(["Work"], max + 1)).list), [])
     // Multibyte names: over the cap in bytes, under it in characters.
     // As many multibyte names as fit in the cap, so the bytes are mostly theirs.
     const wide = []
     while (Buffer.byteLength(calendars(wide)) < max - 300) wide.push("日本語のカレンダー".repeat(10).slice(0, 70) + wide.length)
     const over = sized(wide, max + 1)
     assert.ok(over.length < max / 2)
-    assert.deepEqual(plain(L.parseCalendars(over)), [])
+    assert.deepEqual(plain(L.parseCalendars(over)), { list: [], error: "calendar list too large" })
     const under = sized(wide.slice(0, 20), max)
-    assert.equal(L.parseCalendars(under).length, 20)
+    assert.equal(L.parseCalendars(under).list.length, 20)
   })
 
   test("the command is a fixed list, bounded in time and size", () => {

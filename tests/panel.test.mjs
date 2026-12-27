@@ -298,6 +298,32 @@ describe("join hosts menu: added hosts the base would not keep", () => {
 
 // The keys the panel saves (OVERRIDE_KEYS), the ones it changes elsewhere (mode, themes), the
 // file-only keys, the Panel column of docs/configuration.md and the panel's rows must agree.
+describe("join hosts menu values", () => {
+  test("menuValue and parseMenuValue round-trip every kind, and refuse other values", () => {
+    for (const kind of L.MENU_PREFIXES)
+      for (const name of ["Zoom", "meet.example.com", "a:b", ""])
+        assert.deepEqual(L.parseMenuValue(L.menuValue(kind, name)), { kind, name })
+    for (const v of ["junk", ":x", "other:x", "Service:x", ""]) assert.deepEqual(L.parseMenuValue(v), { kind: "", name: "" })
+  })
+
+  test("every entry of the menu reads back to its kind", () => {
+    const { options } = L.joinChoices(L.defaultsFor(L.LATEST_EPOCH))
+    assert.ok(options.length > 0)
+    for (const o of options) assert.ok(L.MENU_PREFIXES.includes(L.parseMenuValue(o.value).kind), o.value)
+  })
+})
+
+describe("join hosts menu: what it sends", () => {
+  test("joinHostsSpecs: one set per difference key that changed, none when nothing did", () => {
+    const cfg = L.defaultsFor(L.LATEST_EPOCH)
+    const { ticked } = L.joinChoices(cfg)
+    const base = { joinHosts: cfg.joinHosts, joinServicesRemove: [], joinHostsAdd: [], joinHostsRemove: [] }
+    assert.deepEqual(L.joinHostsSpecs(ticked, base), [])
+    const specs = L.joinHostsSpecs([...ticked, L.menuValue("host", "new.example.com")], base)
+    assert.deepEqual(specs, [L.setSpec("joinHostsAdd", ["new.example.com"])])
+  })
+})
+
 describe("panel keys and file-only keys", () => {
   const declared = [...L.CONFIG_FIELDS.map((f) => f.key)]
   const panelKeys = [...L.OVERRIDE_KEYS, "mode", "themes"]
@@ -388,5 +414,22 @@ describe("names every object has, in a parsed status", () => {
       }
     }
     assert.equal(L.choiceEmoji("constructor", {}), L.FALLBACK_EMOJI)
+  })
+})
+
+describe("the panel's controls", () => {
+  // docs/contributing/development.md, "Design": a table keyed by a closed set has an invariant
+  // test. PANEL_CONTROLS is the set; PANEL_ROWS draws each row with one of them, and
+  // ROW_BUILDERS has one builder for each.
+  test("PANEL_CONTROLS, the controls of PANEL_ROWS and the keys of ROW_BUILDERS are the same set", () => {
+    const used = new Set(L.PANEL_ROWS.flatMap((s) => s.rows.map((r) => r.control)))
+    assert.deepEqual([...used].sort(), [...L.PANEL_CONTROLS].sort())
+    assert.deepEqual(Object.keys(L.ROW_BUILDERS).sort(), [...L.PANEL_CONTROLS].sort())
+  })
+
+  test("an unknown control gives no row", () => {
+    const ctx = L.panelContext(L.demoStatus("basic", { ready: true, holdSeconds: 0, demoStartMs: 1, demoSeconds: 0, demoPanel: null }))
+    assert.equal(L.panelRow(ctx, { key: "x", label: "X", control: "nope" }), null)
+    assert.equal(L.panelRow(ctx, { key: "x", label: "X", control: "toString" }), null)
   })
 })

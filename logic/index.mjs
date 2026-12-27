@@ -14,6 +14,7 @@
 //   themes ........ theme files, sprites, the theme a mode shows, theme commands
 //   characters .... the playful characters: state, pool, strategies, their commands
 //   panel ......... the bar panel's model, the commands it may run, the panel demo
+//   log ........... the lines written to the shell's log, and their level
 
 export * from "./values.mjs"
 export * from "./config.mjs"
@@ -24,3 +25,4 @@ export * from "./payloads.mjs"
 export * from "./themes.mjs"
 export * from "./characters.mjs"
 export * from "./panel.mjs"
+export * from "./log.mjs"

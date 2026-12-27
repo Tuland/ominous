@@ -3,9 +3,9 @@
 
 import { isDateMs } from "./agenda.mjs"
 import { HOLD_MAX_SECONDS, NOTICE_FIELDS, NOTICE_KINDS } from "./card.mjs"
-import { DEFAULTS, MODES, TIMING_MAX_SECONDS } from "./config.mjs"
+import { DEFAULTS, MODES, TIMING_MAX_SECONDS, isVeil } from "./config.mjs"
 import { PHASES, normalizeTheme } from "./themes.mjs"
-import { cleanText, hostList, numberOrNaN, resolveJoinHosts, safeUrl } from "./values.mjs"
+import { CALENDAR_TEXT_MAX, MEETING_TEXT_MAX, cleanText, hasOwn, hostList, numberOrNaN, resolveJoinHosts, safeUrl } from "./values.mjs"
 /** @import { AgendaEvent } from "./agenda.mjs" */
 /** @import { Notice } from "./card.mjs" */
 /** @import { Config } from "./config.mjs" */
@@ -41,14 +41,28 @@ import { cleanText, hostList, numberOrNaN, resolveJoinHosts, safeUrl } from "./v
  */
 
 /**
+ * The meeting part of a payload: title, place and calendar each as one cleaned line, between
+ * the times given, and the link given.
+ *
+ * @param {*} m Holds title, location and calendar; untrusted.
+ * @param {number} startMs The start.
+ * @param {number} endMs The end.
+ * @param {string} url A safe link (safeUrl), or "".
+ * @returns {{title: string, startMs: number, endMs: number, location: string, calendar: string, url: string}}
+ */
+export function meetingPart(m, startMs, endMs, url) {
+  return { title: cleanText(m.title, MEETING_TEXT_MAX) || "Meeting", startMs: startMs, endMs: endMs,
+           location: cleanText(m.location, MEETING_TEXT_MAX), calendar: cleanText(m.calendar, CALENDAR_TEXT_MAX), url: url }
+}
+
+/**
  * The meeting part of a payload, from an OmaCal agenda event.
  *
  * @param {AgendaEvent} ev The event.
  * @returns {Object} title, startMs, endMs, location, calendar (each as one cleaned line) and a safe url.
  */
 export function eventPayload(ev) {
-  return { title: cleanText(ev.title, 200) || "Meeting", startMs: Number(ev.startMs), endMs: Number(ev.endMs) || 0,
-           location: cleanText(ev.location, 200), calendar: cleanText(ev.calendar, 80), url: safeUrl(ev.conference) }
+  return meetingPart(ev, Number(ev.startMs), Number(ev.endMs) || 0, safeUrl(ev.conference))
 }
 
 /**
@@ -93,8 +107,7 @@ export function cardTiming(payload) {
  */
 export function followLook(lookNow, timing) {
   /** @type {Object<string, *>} */
-  var out = {}
-  for (var k in lookNow) out[k] = lookNow[k]
+  var out = Object.assign({}, lookNow)
   if (timing) CARD_TIMING_KEYS.forEach(function(t) { if (timing[t] !== undefined) out[t] = timing[t] })
   return out
 }
@@ -109,7 +122,8 @@ export function followLook(lookNow, timing) {
  */
 export function normalizeNotice(n) {
   if (!n || typeof n !== "object" || NOTICE_KINDS.indexOf(n.kind) < 0) return null
-  var out = { kind: String(n.kind), fields: /** @type {string[]} */ ([]), closeInSeconds: 0, movedToMs: 0 }
+  /** @type {Notice} */
+  var out = { kind: n.kind, fields: [], closeInSeconds: 0, movedToMs: 0 }
   if (out.kind === "changed") {
     var given = Array.isArray(n.fields) ? n.fields : []
     out.fields = NOTICE_FIELDS.map(function(f) { return f[0] }).filter(function(name) { return given.indexOf(name) >= 0 })
@@ -164,11 +178,9 @@ export function normalizePayload(p) {
   p = p && typeof p === "object" ? p : {}
   var lead = numberOrNaN(p.leadSeconds), tense = numberOrNaN(p.tenseSeconds)
   var themes = p.themes && typeof p.themes === "object" ? p.themes : {}
-  return {
-    title: cleanText(p.title, 200) || "Meeting", startMs: Number(p.startMs) || 0, endMs: Number(p.endMs) || 0,
-    location: cleanText(p.location, 200), calendar: cleanText(p.calendar, 80), url: safeUrl(p.url),
+  return Object.assign(meetingPart(p, Number(p.startMs) || 0, Number(p.endMs) || 0, safeUrl(p.url)), {
     // The config's ranges again: a payload can come from any caller of the shell's IPC.
-    dim: typeof p.dim === "number" && p.dim >= 0 && p.dim <= 1 ? p.dim : null,
+    dim: isVeil(p.dim) ? p.dim : null,
     leadSeconds: isFinite(lead) && lead >= 0 && lead <= TIMING_MAX_SECONDS ? lead : DEFAULTS.leadSeconds,
     tenseSeconds: isFinite(tense) && tense >= 0 && tense <= TIMING_MAX_SECONDS ? tense : DEFAULTS.tenseSeconds,
     fullTenseIntro: p.fullTenseIntro === true,
@@ -180,7 +192,7 @@ export function normalizePayload(p) {
     // normalizeTheme({}) is never null: an empty object is a valid, empty theme.
     themes: { professional: normalizeTheme(themes.professional) || /** @type {Theme} */ (normalizeTheme({})),
               playful: normalizeTheme(themes.playful) || /** @type {Theme} */ (normalizeTheme({})) }
-  }
+  })
 }
 
 /**
@@ -196,6 +208,19 @@ export function testPayload(nowMs) {
 }
 
 /**
+ * How `preview` shows each phase: where the meeting starts from now, and the settings that put
+ * the card in that phase (relaxed and tense inside a 15-minute lead; angry 20 s after the
+ * start). The keys are PHASES (a test ties them).
+ *
+ * @type {Object<string, {startInMs: number, overrides: Object<string, number>}>}
+ */
+export var PREVIEW_PHASES = {
+  relaxed: { startInMs: 600000, overrides: { leadSeconds: 900, tenseSeconds: 0 } },
+  tense: { startInMs: 600000, overrides: { leadSeconds: 900, tenseSeconds: TIMING_MAX_SECONDS } },
+  angry: { startInMs: -20000, overrides: {} }
+}
+
+/**
  * The synthetic meeting of `preview "<phase> [mode] [title...]"`, which lands in one phase and
  * stays there. Relaxed and tense start ten minutes out: relaxed turns tense off (tenseSeconds 0,
  * which also skips the full tense intro), and tense stretches its threshold to cover them, so the
@@ -208,18 +233,17 @@ export function testPayload(nowMs) {
  */
 export function previewPayload(spec, nowMs) {
   var words = String(spec || "").trim().split(/\s+/)
-  var phase = words[0]
-  if (/** @type {string[]} */ (PHASES).indexOf(phase) < 0) return { error: "usage: preview <relaxed|tense|angry> [professional|playful] [title...]" }
-  var hasMode = /** @type {string[]} */ (MODES).indexOf(words[1]) >= 0
+  var look = hasOwn(PREVIEW_PHASES, words[0]) ? PREVIEW_PHASES[words[0]] : null
+  if (!look) return { error: "usage: preview <" + PHASES.join("|") + "> [" + MODES.join("|") + "] [title...]" }
+  var hasMode = /** @type {readonly string[]} */ (MODES).indexOf(words[1]) >= 0
   var title = words.slice(hasMode ? 2 : 1).join(" ")
+  /** @type {Object<string, *>} */
   var overrides = {}
   if (hasMode) overrides.mode = words[1]
-  if (phase !== "angry") overrides.leadSeconds = 900
-  if (phase === "tense") overrides.tenseSeconds = TIMING_MAX_SECONDS
-  if (phase === "relaxed") overrides.tenseSeconds = 0
+  Object.assign(overrides, look.overrides)
   return {
     payload: { title: title !== "" ? title : "Ominous preview meeting",
-               startMs: phase === "angry" ? nowMs - 20000 : nowMs + 600000, endMs: nowMs + 30 * 60000,
+               startMs: nowMs + look.startInMs, endMs: nowMs + 30 * 60000,
                location: "Nowhere in particular", calendar: "preview", url: "https://meet.google.com/" },
     overrides: overrides
   }

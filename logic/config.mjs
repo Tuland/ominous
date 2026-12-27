@@ -3,7 +3,7 @@
 // choices kept in the state files.
 
 import { OVERRIDE_KEYS, overrideLabel } from "./overrides.mjs"
-import { DEFAULT_JOIN_HOSTS, JOIN_SERVICE_NAMES, MAX_CALENDARS, OPTIONAL_JOIN_HOSTS, calendarKey, checkHostList, isPlainObject, isThemeName, numberOrNaN, quoted } from "./values.mjs"
+import { DEFAULT_JOIN_HOSTS, JOIN_SERVICE_NAMES, MAX_CALENDARS, OPTIONAL_JOIN_HOSTS, THEME_NAME_PATTERN, calendarKey, checkHostList, clone, hasOwn, isPlainObject, isThemeName, numberOrNaN, parseCappedJson, quoted, valuesByName } from "./values.mjs"
 
 // ---------------------------------------------------------------- Config and saved state
 
@@ -15,6 +15,35 @@ export var SCHEMA_HOST_PATTERN = "^[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+\\.?$"
 
 /** The longest timing, in seconds, of "Card appears" and "Turns tense" (and of a payload's). */
 export var TIMING_MAX_SECONDS = 3600
+
+/** The veil's opacity range (`dim`): 0 is no veil, 1 is opaque. */
+export var VEIL_MIN = 0
+export var VEIL_MAX = 1
+
+/**
+ * Whether a value is a veil opacity: a number in VEIL_MIN..VEIL_MAX.
+ *
+ * @param {*} v Any value.
+ * @returns {boolean}
+ */
+export function isVeil(v) { return typeof v === "number" && v >= VEIL_MIN && v <= VEIL_MAX }
+
+export var MODES = /** @type {const} */ (["professional", "playful"])
+export var MODE = valuesByName(MODES)
+
+/**
+ * The mode the card's switch goes to from this one.
+ *
+ * @param {Mode} mode The mode now.
+ * @returns {Mode}
+ */
+export function otherMode(mode) {
+  return mode === "playful" ? "professional" : "playful"
+}
+
+/**
+ * @typedef {typeof MODES[number]} Mode
+ */
 
 /**
  * The one declaration of every key ominous.json reads, in the order the printed config shows
@@ -57,18 +86,18 @@ export var CONFIG_FIELDS = [
   // The "Veil" in the panel and the docs.
   { key: "dim", default: null,
     description: "Opacity of the veil behind the card, 0-1; null = the theme's own.",
-    schema: { type: ["number", "null"], minimum: 0, maximum: 1 } },
+    schema: { type: ["number", "null"], minimum: VEIL_MIN, maximum: VEIL_MAX } },
   { key: "returnWhenStarted", default: false,
     description: "true = a card set aside on another monitor comes back when the meeting starts.",
     schema: { type: "boolean" } },
   { key: "mode", default: "playful",
     description: "Mode until you switch on the card (M): professional or playful.",
-    schema: { enum: ["professional", "playful"] } },
+    schema: { enum: MODES.slice() } },
   { key: "themes", default: { professional: "classic", playful: "shuffle" },
     description: "Theme of each mode (see `omarchy-shell ominous themes`); playful may name a strategy: shuffle or daily.",
     schema: { type: "object",
-              properties: { professional: { type: "string", pattern: "^[a-z0-9_-]{1,40}$" },
-                            playful: { type: "string", pattern: "^[a-z0-9_-]{1,40}$" } },
+              properties: { professional: { type: "string", pattern: THEME_NAME_PATTERN },
+                            playful: { type: "string", pattern: THEME_NAME_PATTERN } },
               additionalProperties: false } }
 ]
 
@@ -84,6 +113,39 @@ export var DEFAULTS = (function() {
   CONFIG_FIELDS.forEach(function(f) { d[f.key] = f.default })
   return d
 })()
+
+/**
+ * Every setting by its own key, in DEFAULTS order: `themes` is one key per mode,
+ * `themes.professional` and `themes.playful` (status sources, `save`, `defaults`).
+ */
+export var SETTING_KEYS = Object.keys(DEFAULTS).reduce(function(/** @type {string[]} */ out, k) {
+  return out.concat(k === "themes" ? MODES.map(function(m) { return "themes." + m }) : [k])
+}, [])
+
+/**
+ * The mode a setting key names: `playful` for `themes.playful`; "" for any other key.
+ *
+ * @param {string} key A key of SETTING_KEYS.
+ * @returns {Mode | ""}
+ */
+export function settingMode(key) {
+  var m = key.indexOf("themes.") === 0 ? key.slice(7) : ""
+  return MODES.indexOf(/** @type {Mode} */ (m)) >= 0 ? /** @type {Mode} */ (m) : ""
+}
+
+/**
+ * A setting's value in a config-shaped object: `themes.<mode>` reads inside `themes` (when it
+ * is an object), any other key at the top.
+ *
+ * @param {*} obj A config, or a file's parsed object.
+ * @param {string} key A key of SETTING_KEYS.
+ * @returns {*} undefined when absent.
+ */
+export function settingValue(obj, key) {
+  var mode = settingMode(key)
+  if (mode === "") return obj[key]
+  return obj.themes && typeof obj.themes === "object" ? obj.themes[mode] : undefined
+}
 
 /** The newest set of defaults: the one CONFIG_FIELDS declares, and the one a new install gets. */
 export var LATEST_EPOCH = 2
@@ -102,13 +164,6 @@ export var FALLBACK_THEMES = { professional: "classic", playful: "marine" }
 
 /** Names that pick the playful character instead of naming a theme (see STRATEGIES). */
 export var STRATEGY_NAMES = ["shuffle", "daily"]
-
-/** @type {Mode[]} */
-export var MODES = ["professional", "playful"]
-
-/**
- * @typedef {"professional"|"playful"} Mode
- */
 
 /**
  * @typedef {Object<string, string>} ThemeChoice  Theme name per mode, only for the modes chosen.
@@ -132,7 +187,7 @@ export var MODES = ["professional", "playful"]
  * @property {boolean} fullTenseIntro  Turn tense earlier, inside the open card, so the tense
  *     intro plays whole.
  * @property {boolean} returnWhenStarted  Bring a card set aside back when the meeting starts.
- * @property {string} mode  "professional" or "playful".
+ * @property {Mode} mode
  * @property {{professional: string, playful: string}} themes  Theme name per mode.
  * @property {boolean} onlyWithLink  Alert only for meetings with an https join link.
  * @property {string[]} joinHosts  The base list of hosts whose links are recognized, subdomains
@@ -160,7 +215,7 @@ export function knownEpoch(epoch) {
  * @returns {Config} A fresh copy.
  */
 export function defaultsFor(epoch) {
-  var d = /** @type {Object<string, *>} */ (JSON.parse(JSON.stringify(DEFAULTS)))
+  var d = /** @type {Object<string, *>} */ (clone(DEFAULTS))
   var over = EPOCH_DEFAULTS[knownEpoch(epoch)] || {}
   Object.keys(over).forEach(function(k) {
     if (over[k] && typeof over[k] === "object" && !Array.isArray(over[k]))
@@ -184,7 +239,7 @@ export function isStrategy(name) {
  * Whether a name may be a mode's theme choice: a theme name, and for professional never a
  * strategy (a strategy picks a playful character).
  *
- * @param {string} mode "professional" or "playful".
+ * @param {Mode} mode The mode.
  * @param {*} name Any value.
  * @returns {boolean}
  */
@@ -214,7 +269,7 @@ export function checkSeconds(v) {
  */
 export function checkVeil(v) {
   var n = numberOrNaN(v)
-  if (isFinite(n) && n >= 0 && n <= 1) return { value: n, refused: [] }
+  if (isVeil(n)) return { value: n, refused: [] }
   return { value: undefined, refused: v === null ? [] : [v] }
 }
 
@@ -309,7 +364,7 @@ export function checkThemes(v) {
   Object.keys(v).forEach(function(/** @type {string} */ m) {
     // The name comes from the file: anything but a plain word is shown quoted and escaped.
     if (MODES.indexOf(/** @type {Mode} */ (m)) < 0) refused.push({ key: "themes." + (/^[\w-]+$/.test(m) ? m : quoted(m)), value: v[m] })
-    else if (isModeTheme(m, v[m])) out[/** @type {Mode} */ (m)] = v[m]
+    else if (isModeTheme(/** @type {Mode} */ (m), v[m])) out[/** @type {Mode} */ (m)] = v[m]
     else refused.push({ key: "themes." + m, value: v[m] })
   })
   return { value: out, refused: refused }
@@ -326,13 +381,9 @@ export function checkThemes(v) {
 export function keysSet(raw, ignored) {
   /** @type {string[]} */
   var out = []
-  Object.keys(DEFAULTS).forEach(function(k) {
-    if (k === "themes") {
-      MODES.forEach(function(m) {
-        if (raw.themes && typeof raw.themes === "object" && raw.themes[m] !== undefined
-            && ignored.indexOf("themes." + m + ": " + quoted(raw.themes[m])) < 0) out.push("themes." + m)
-      })
-    } else if (raw[k] !== undefined && ignored.indexOf(k + ": " + quoted(raw[k])) < 0) out.push(k)
+  SETTING_KEYS.forEach(function(k) {
+    var v = settingValue(raw, k)
+    if (v !== undefined && ignored.indexOf(k + ": " + quoted(v)) < 0) out.push(k)
   })
   return out
 }
@@ -344,19 +395,33 @@ export function keysSet(raw, ignored) {
  *
  * @param {*} raw The parsed file, or anything else.
  * @param {number=} epoch The install's epoch (see defaultsFor); the latest when left out.
- * @returns {{config: Config, ignored: string[], setKeys: string[]}} Each ignored entry reads
- *     `<key>: <value>`, the value quoted; a nested key is written `themes.playful`. setKeys lists
- *     the keys the file sets to a value that was kept, `themes.<mode>` for a theme.
+ * @returns {{config: Config, ignored: string[], ignoredKeys: string[], setKeys: string[]}} Each
+ *     ignored entry reads `<key>: <value>`, the value quoted; a nested key is written
+ *     `themes.playful`. ignoredKeys holds the key of each entry, once, in the same order: the
+ *     log and the save's reply name keys only. setKeys lists the keys the file sets to a value
+ *     that was kept, `themes.<mode>` for a theme.
  */
 export function checkConfig(raw, epoch) {
   var cfg = /** @type {Object<string, *>} */ (/** @type {*} */ (defaultsFor(epoch)))
   /** @type {string[]} */
   var ignored = []
+  /** @type {string[]} */
+  var ignoredKeys = []
+  /**
+   * Lists a refused value, and its key once.
+   *
+   * @param {string} key The key as written in the report.
+   * @param {*} value The refused value.
+   */
+  function refuse(key, value) {
+    ignored.push(key + ": " + quoted(value))
+    if (ignoredKeys.indexOf(key) < 0) ignoredKeys.push(key)
+  }
   if (!isPlainObject(raw)) {
     // undefined is what a file that could not be parsed leaves; anything else parsed but is no
     // object.
-    if (raw !== undefined) ignored.push("file: " + quoted(raw))
-    return { config: /** @type {Config} */ (/** @type {*} */ (cfg)), ignored: ignored, setKeys: [] }
+    if (raw !== undefined) refuse("file", raw)
+    return { config: /** @type {Config} */ (/** @type {*} */ (cfg)), ignored: ignored, ignoredKeys: ignoredKeys, setKeys: [] }
   }
   // The order of the reports.
   /** @type {Array<[string, (v: *) => *]>} */
@@ -369,14 +434,14 @@ export function checkConfig(raw, epoch) {
     if (raw[key] === undefined) return
     var r = c[1](raw[key])
     if (key === "themes") {
-      for (var m in r.value) cfg.themes[m] = r.value[m]
-      r.refused.forEach(function(/** @type {{key: string, value: *}} */ x) { ignored.push(x.key + ": " + quoted(x.value)) })
+      Object.assign(cfg.themes, r.value)
+      r.refused.forEach(function(/** @type {{key: string, value: *}} */ x) { refuse(x.key, x.value) })
       return
     }
     if (r.value !== undefined) cfg[key] = r.value
-    r.refused.forEach(function(/** @type {*} */ v) { ignored.push(key + ": " + quoted(v)) })
+    r.refused.forEach(function(/** @type {*} */ v) { refuse(key, v) })
   })
-  return { config: /** @type {Config} */ (/** @type {*} */ (cfg)), ignored: ignored, setKeys: keysSet(raw, ignored) }
+  return { config: /** @type {Config} */ (/** @type {*} */ (cfg)), ignored: ignored, ignoredKeys: ignoredKeys, setKeys: keysSet(raw, ignored) }
 }
 
 /**
@@ -388,6 +453,20 @@ export function checkConfig(raw, epoch) {
  */
 export function normalizeConfig(raw, epoch) {
   return checkConfig(raw, epoch).config
+}
+
+/**
+ * Where a JSON string ends: the index of its closing quote, or past the text when it has none.
+ * A backslash skips the next character.
+ *
+ * @param {string} s The text.
+ * @param {number} start The index of the string's opening quote.
+ * @returns {number}
+ */
+export function stringEnd(s, start) {
+  var j = start + 1
+  while (j < s.length && s[j] !== '"') j += s[j] === "\\" ? 2 : 1
+  return j
 }
 
 /**
@@ -403,11 +482,10 @@ export function stripJsonc(text) {
   if (s.charCodeAt(0) === 0xFEFF) s = s.slice(1)
   var out = ""
   var i = 0, j = 0
-  // Pass 1: comments. A string runs to its closing quote; a backslash skips the next character.
+  // Pass 1: comments.
   while (i < s.length) {
     if (s[i] === '"') {
-      j = i + 1
-      while (j < s.length && s[j] !== '"') j += s[j] === "\\" ? 2 : 1
+      j = stringEnd(s, i)
       out += s.slice(i, j + 1)
       i = j + 1
     } else if (s[i] === "/" && s[i + 1] === "/") {
@@ -422,8 +500,7 @@ export function stripJsonc(text) {
   i = 0
   while (i < out.length) {
     if (out[i] === '"') {
-      j = i + 1
-      while (j < out.length && out[j] !== '"') j += out[j] === "\\" ? 2 : 1
+      j = stringEnd(out, i)
       res += out.slice(i, j + 1)
       i = j + 1
     } else if (out[i] === ",") {
@@ -460,9 +537,9 @@ export var MAX_STATE_CHARS = 65536
  *
  * @param {string} text The file's content.
  * @param {number=} epoch The install's epoch; the latest when left out.
- * @returns {{config: Config, error: string, unknownKeys: string[], ignored: string[], setKeys: string[]}}
+ * @returns {{config: Config, error: string, unknownKeys: string[], ignored: string[], ignoredKeys: string[], setKeys: string[]}}
  *     The error is "" when the file parsed; unknownKeys is sorted; ignored lists the values that
- *     were refused and setKeys the keys the file sets (see checkConfig).
+ *     were refused, ignoredKeys their keys, and setKeys the keys the file sets (see checkConfig).
  */
 export function parseConfig(text, epoch) {
   // undefined when the text does not parse; a file that holds `null` is reported by checkConfig.
@@ -479,10 +556,11 @@ export function parseConfig(text, epoch) {
   var unknownKeys = []
   if (isPlainObject(raw))
     unknownKeys = Object.keys(raw).filter(function(/** @type {string} */ k) {
-      return k !== "$schema" && !Object.prototype.hasOwnProperty.call(DEFAULTS, k)
+      return k !== "$schema" && !hasOwn(DEFAULTS, k)
     }).sort()
   var checked = checkConfig(raw, epoch)
-  return { config: checked.config, error: error, unknownKeys: unknownKeys, ignored: checked.ignored, setKeys: checked.setKeys }
+  return { config: checked.config, error: error, unknownKeys: unknownKeys, ignored: checked.ignored, ignoredKeys: checked.ignoredKeys,
+          setKeys: checked.setKeys }
 }
 
 /**
@@ -510,7 +588,24 @@ export function inlineJson(v) {
  * @returns {string}
  */
 export function formatConfig(config, unknownKeys, ignored, overrides) {
-  var cfg = /** @type {Object<string, *>} */ (/** @type {*} */ (config))
+  var fields = CONFIG_FIELDS.reduce(function(lines, f, i) {
+    return lines.concat([""], configFieldLines(f, /** @type {*} */ (config)[f.key], i < CONFIG_FIELDS.length - 1 ? "," : ""))
+  }, /** @type {string[]} */ ([]))
+  return configHeader(unknownKeys, ignored, overrides)
+    .concat(["{", "  " + JSON.stringify("$schema") + ": " + JSON.stringify(SCHEMA_URL) + ","], fields, ["}", ""])
+    .join("\n")
+}
+
+/**
+ * The comments at the top of ominous.json: what the file is, then the keys ignored, the values
+ * refused, and the keys set from the bar panel, each only when there are some.
+ *
+ * @param {string[]} unknownKeys Keys the user's file has that Ominous does not use.
+ * @param {string[]=} ignored Values of the user's file that were refused.
+ * @param {Object<string, *>=} overrides The values saved from the bar panel.
+ * @returns {string[]}
+ */
+export function configHeader(unknownKeys, ignored, overrides) {
   var lines = [
     "// Ominous settings. Every key is optional: a missing key keeps its default.",
     "// Each key shows its current value: yours where you set one, the default otherwise. The mode and the",
@@ -522,31 +617,31 @@ export function formatConfig(config, unknownKeys, ignored, overrides) {
     lines.push("// Unknown keys in your file, ignored: " + unknownKeys.map(function(k) { return quoted(k) }).join(", "))
   if (ignored && ignored.length > 0)
     lines.push("// Values in your file that were ignored, so the default is used: " + ignored.join("; "))
-  var panel = OVERRIDE_KEYS.filter(function(k) { return !!overrides && Object.prototype.hasOwnProperty.call(overrides, k) })
-  if (panel.length > 0) {
-    lines.push("// Set from the bar panel, and used instead of the values below:")
-    panel.forEach(function(k) {
-      lines.push("//   " + k + ": " + overrideLabel(k, /** @type {Object<string, *>} */ (overrides)[k])
-                 + "  (back to this file: omarchy-shell ominous reset \"" + k + "\")")
-    })
-  }
-  lines.push("{", "  " + JSON.stringify("$schema") + ": " + JSON.stringify(SCHEMA_URL) + ",")
-  CONFIG_FIELDS.forEach(function(f, i) {
-    var comma = i < CONFIG_FIELDS.length - 1 ? "," : ""
-    lines.push("")
-    lines.push("  // " + f.description)
-    if (f.optional) {
-      var active = /** @type {string[]} */ (cfg[f.key])
-      lines.push("  " + JSON.stringify(f.key) + ": [")
-      active.forEach(function(v) { lines.push("    " + JSON.stringify(v) + ",") })
-      f.optional.forEach(function(v) { if (active.indexOf(v) < 0) lines.push("    // " + JSON.stringify(v) + ",") })
-      lines.push("  ]" + comma)
-    } else {
-      lines.push("  " + JSON.stringify(f.key) + ": " + inlineJson(cfg[f.key]) + comma)
-    }
-  })
-  lines.push("}", "")
-  return lines.join("\n")
+  var panel = OVERRIDE_KEYS.filter(function(k) { return !!overrides && hasOwn(overrides, k) })
+  if (panel.length === 0) return lines
+  return lines.concat(["// Set from the bar panel, and used instead of the values below:"], panel.map(function(k) {
+    return "//   " + k + ": " + overrideLabel(k, /** @type {Object<string, *>} */ (overrides)[k])
+           + "  (back to this file: omarchy-shell ominous reset \"" + k + "\")"
+  }))
+}
+
+/**
+ * One key of ominous.json under its comment: a list with optional entries one per line, the
+ * entries not in use commented out; any other value on one line.
+ *
+ * @param {ConfigField} f The key's declaration.
+ * @param {*} value Its value.
+ * @param {string} comma "," unless it is the last key.
+ * @returns {string[]}
+ */
+export function configFieldLines(f, value, comma) {
+  var head = "  // " + f.description
+  if (!f.optional) return [head, "  " + JSON.stringify(f.key) + ": " + inlineJson(value) + comma]
+  var active = /** @type {string[]} */ (value)
+  var unused = f.optional.filter(function(v) { return active.indexOf(v) < 0 })
+  return [head, "  " + JSON.stringify(f.key) + ": ["]
+    .concat(active.map(function(v) { return "    " + JSON.stringify(v) + "," }),
+            unused.map(function(v) { return "    // " + JSON.stringify(v) + "," }), ["  ]" + comma])
 }
 
 /**
@@ -563,8 +658,7 @@ export function configSchema() {
   }
   CONFIG_FIELDS.forEach(function(f) {
     /** @type {Object<string, *>} */
-    var p = {}
-    for (var k in f.schema) p[k] = f.schema[k]
+    var p = Object.assign({}, f.schema)
     p.default = f.default
     p.description = f.description
     if (f.optional) p.examples = f.optional.slice()
@@ -586,23 +680,29 @@ export function configSchema() {
  *
  * @param {*} stateRaw The state file's text, or an already parsed object; untrusted.
  * @param {Config} cfg The config.
- * @returns {string} "professional" or "playful".
+ * @returns {Mode}
  */
 export function resolveMode(stateRaw, cfg) {
   return savedMode(stateRaw) || cfg.mode
 }
 
 /**
+ * state.json's text for a mode the switch saves: what savedMode reads back. The service and the
+ * card both write it.
+ *
+ * @param {Mode} mode The mode.
+ * @returns {string}
+ */
+export function modeStateText(mode) { return JSON.stringify({ mode: mode }) + "\n" }
+
+/**
  * The mode saved by the card's switch, if any. A text over MAX_STATE_CHARS is not parsed.
  *
  * @param {*} stateRaw The state file's text, or an already parsed object; untrusted.
- * @returns {string} "professional", "playful", or "" when none is saved.
+ * @returns {Mode | ""} The mode saved, or "" when none is saved.
  */
 export function savedMode(stateRaw) {
-  var st = stateRaw
-  if (typeof st === "string") {
-    try { st = st.length <= MAX_STATE_CHARS ? JSON.parse(st) : null } catch (e) { st = null }
-  }
+  var st = parseCappedJson(stateRaw, MAX_STATE_CHARS)
   return st && typeof st === "object" && MODES.indexOf(st.mode) >= 0 ? st.mode : ""
 }
 
@@ -614,10 +714,7 @@ export function savedMode(stateRaw) {
  * @returns {ThemeChoice} Only the modes with a valid saved name.
  */
 export function parseThemeOverrides(saved) {
-  var raw = saved
-  if (typeof raw === "string") {
-    try { raw = raw.length <= MAX_STATE_CHARS ? JSON.parse(raw) : null } catch (e) { raw = null }
-  }
+  var raw = parseCappedJson(saved, MAX_STATE_CHARS)
   /** @type {ThemeChoice} */
   var out = {}
   if (isPlainObject(raw))

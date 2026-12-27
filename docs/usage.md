@@ -176,6 +176,24 @@ opens the panel only on Omarchy's own bar.
 
 `status` never prints meeting titles.
 
+## The shell's log
+
+The service writes one line to the shell's log each time something changes, never on every
+poll: a card opened or the reason a meeting got none, what happened to the card on screen after
+a refresh (forgotten, closed, updated), a state file applied, a hold or a demo started and
+ended, and the agenda or calendar-list error once, with one more line when reads work again.
+What failed or was refused is a warning. A line names keys, event ids and fixed words only:
+never a title, place or calendar name, and a refused value of `ominous.json` or `overrides.json`
+by its key (`status` shows the value). The card adds one line when it ignores input in the
+second after it opens, moves or gets the keyboard back. To read them:
+
+```bash
+journalctl --user -t omarchy-shell --grep "ominous:"
+```
+
+`status` shows the last line as `lastEvent` and its time as `lastEventAt`; during a demo they
+are empty, as every value of yours.
+
 ## Limits
 
 - Nothing can draw over a locked screen: an alert fired while locked is waiting when you unlock,

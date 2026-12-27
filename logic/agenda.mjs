@@ -1,7 +1,7 @@
 // The agenda and the calendar list: the OmaCal commands and their bounds, reading their
 // output, which events alert and when, and the status snapshot.
 
-import { MAX_CALENDARS, calendarKey, cleanText, safeUrl } from "./values.mjs"
+import { CALENDAR_TEXT_MAX, MAX_CALENDARS, calendarKey, cleanText, safeUrl } from "./values.mjs"
 /** @import { Config } from "./config.mjs" */
 
 // ---------------------------------------------------------------- Agenda
@@ -297,6 +297,20 @@ export function pruneFired(fired, nowMs) {
 }
 
 /**
+ * The starts of the alertable meetings still ahead, in agenda order (status and the time a
+ * character pick is for).
+ *
+ * @param {AgendaEvent[]} events The agenda.
+ * @param {Config} cfg The config.
+ * @param {number} nowMs Now, epoch milliseconds.
+ * @returns {number[]} Epoch milliseconds.
+ */
+export function upcomingStarts(events, cfg, nowMs) {
+  return (events || []).filter(function(ev) { return isAlertable(ev, cfg) && Number(ev.startMs) > nowMs })
+                       .map(function(ev) { return Number(ev.startMs) })
+}
+
+/**
  * What the `status` IPC says about the agenda: counts and times, never titles.
  *
  * @param {AgendaEvent[]} events The agenda.
@@ -306,8 +320,7 @@ export function pruneFired(fired, nowMs) {
  *     ISO time, or null.
  */
 export function statusSnapshot(events, cfg, nowMs) {
-  var starts = (events || []).filter(function(ev) { return isAlertable(ev, cfg) && Number(ev.startMs) > nowMs })
-                             .map(function(ev) { return Number(ev.startMs) })
+  var starts = upcomingStarts(events, cfg, nowMs)
   return { events: (events || []).length, upcomingAlertable: starts.length,
            nextStart: starts.length ? new Date(starts.reduce(function(a, b) { return Math.min(a, b) })).toISOString() : null }
 }
@@ -348,31 +361,37 @@ export var CALENDARS_COMMAND = omacalCommand("calendars --json", CALENDARS_TIMEO
 /**
  * The calendars the panel offers, from `omacal calendars --json`: untrusted, so each name is one
  * cleaned line (cleanText), names are compared case-insensitively as checkConfig keeps them, and
- * the list is capped. Anything unreadable, or over CALENDARS_MAX_BYTES in UTF-8, gives an empty list.
+ * the list is capped. A command that failed gives no list (the panel keeps the one it had);
+ * anything unreadable, or over CALENDARS_MAX_BYTES in UTF-8, gives an empty list. Each failure
+ * has a fixed reason, for the log.
  *
  * @param {string} text What the command printed.
- * @returns {{name: string, value: string}[]} name as shown, value as `calendars` holds it
- *     (lowercase); sorted by name.
+ * @param {number=} exitCode Its exit code; 0 when left out.
+ * @returns {{list: ?{name: string, value: string}[], error: string}} list: name as shown, value as
+ *     `calendars` holds it (lowercase), sorted by name; null when the command failed. error is ""
+ *     when the list was read.
  */
-export function parseCalendars(text) {
+export function parseCalendars(text, exitCode) {
+  if (exitCode) return { list: null, error: "omacal calendars exited with " + exitCode }
   var s = String(text || "")
   // Bytes, as the command's `head` counts them and as readAgenda checks its own.
-  if (utf8Over(s, CALENDARS_MAX_BYTES)) return []
+  if (utf8Over(s, CALENDARS_MAX_BYTES)) return { list: [], error: "calendar list too large" }
   /** @type {*} */
   var raw
-  try { raw = JSON.parse(s) } catch (e) { return [] }
-  var list = raw && Array.isArray(raw.data) ? raw.data : []
+  try { raw = JSON.parse(s) } catch (e) { return { list: [], error: "calendar list not readable" } }
+  if (!raw || !Array.isArray(raw.data)) return { list: [], error: "calendar list not readable" }
+  var list = raw.data
   /** @type {{name: string, value: string}[]} */
   var out = []
   list.forEach(function(/** @type {*} */ c) {
     if (out.length >= MAX_CALENDARS || !c || typeof c !== "object") return
     // The agenda names a meeting's calendar by its summary, so that is what `calendars` matches.
-    var name = cleanText(typeof c.summary === "string" ? c.summary : "", 80)
+    var name = cleanText(typeof c.summary === "string" ? c.summary : "", CALENDAR_TEXT_MAX)
     var value = calendarKey(name)
     if (value === "" || out.some(function(o) { return o.value === value })) return
     out.push({ name: name, value: value })
   })
-  return out.sort(function(a, b) { return a.name.localeCompare(b.name) })
+  return { list: out.sort(function(a, b) { return a.name.localeCompare(b.name) }), error: "" }
 }
 
 /**

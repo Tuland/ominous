@@ -273,6 +273,32 @@ describe("the time a pick is for", () => {
 describe("next and pin", () => {
   const ctx = (o = {}) => ({ state: empty(), catalog, professional: "classic", playful: "shuffle", next: "marine", ...o })
 
+  // Lists that must agree: every refusal nextCommand and excludeCommand give has its text.
+  test("every refusal of pin, exclude and include has its text", () => {
+    const seen = { next: new Set(), exclude: new Set() }
+    const c = (exclude) => ctx({ state: L.withState(empty(), { exclude }) })
+    for (const spec of ["", "boss", "classic", "nope", "marine", "shiba"])
+      for (const exclude of [[], ["boss"], ["boss", "shiba"], ["boss", "marine"]]) {
+        const n = L.nextCommand("pin", spec, c(exclude))
+        if (n.action === "refuse" && n.reason !== "usage") seen.next.add(n.reason)
+        for (const verb of ["exclude", "include"]) {
+          const d = L.excludeCommand(verb, spec, c(exclude))
+          if (d.action === "refuse") seen.exclude.add(d.reason)
+        }
+      }
+    const full = L.withState(empty(), { exclude: Array.from({ length: L.MAX_STATE_NAMES }, (_, i) => "t" + i) })
+    const many = L.excludeCommand("exclude", "boss", ctx({ state: full, catalog: [...catalog, ...full.exclude, "x1", "x2"] }))
+    if (many.action === "refuse") seen.exclude.add(many.reason)
+    assert.deepEqual([...seen.next].sort(), Object.keys(L.NEXT_REFUSALS).sort())
+    assert.deepEqual([...seen.exclude].sort(), Object.keys(L.EXCLUDE_REFUSALS).sort())
+  })
+
+  test("a reason with no text gives no text", () => {
+    const d = { ok: false, action: "refuse", reason: "toString", name: "x", strategy: "shuffle", pool: ["boss"], exclude: [] }
+    assert.equal(L.formatNext(/** @type {*} */ (d), "boss"), "")
+    assert.equal(L.formatExclude(/** @type {*} */ (d)), "")
+  })
+
   test("shows the next character", () => {
     const d = L.nextCommand("next", "", ctx())
     assert.equal(d.ok, true)

@@ -10,10 +10,20 @@ All notable changes to Ominous are listed here. The format follows
 - When a card starts counting down to close because its meeting was removed, declined, made
   quiet or moved, the shell's log says so by event id and kind, never by title, place or calendar:
   `journalctl --user -t omarchy-shell --grep "ominous: card for event"`.
+- The shell's log gets one line each time something changes: what happened to the card on screen
+  after a refresh, a state file applied, a hold or a demo started and ended, a calendar list
+  that could not be read (with its reason), and input the card ignored right after it opened,
+  moved or got the keyboard back. Failures are warnings. `status` shows the last line as
+  `lastEvent`, with its time as `lastEventAt`. See [the shell's log](docs/usage.md#the-shells-log).
 
 ### Fixed
 - `preview relaxed` stays relaxed whatever `tenseSeconds` you set; with 600 or more it used to
   open in tense.
+- `save` named the wrong key when a refused key under `themes` held a `:`.
+- Refused values of `ominous.json` and `overrides.json`, calendar names among them, no longer
+  reach the shell's log: it names their keys, and `status` keeps the values.
+- A failed agenda read is logged once, and once more when reads work again, instead of every
+  minute (1440 lines a day without OmaCal).
 
 ### Changed
 - OmaCal 6.8 and later leave declined meetings out of the agenda, so a meeting declined while

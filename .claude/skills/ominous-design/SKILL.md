@@ -17,8 +17,10 @@ how to apply them safely.
 2. **Write characterization tests before a refactor**: today's outputs, written as literals,
    for the inputs the refactor touches. Leave them untouched until the end; if one must change,
    the refactor changed behavior.
-3. **Decide between a tidying and new structure** (Design, "Strong rules" and "Free, signals,
-   avoid"), and write the reason in the change's `design.md`.
+3. **Decide between a tidying and new structure** (Design, "Strong rules", "Complexity" and
+   "Free, signals, avoid"), and write the reason in the change's `design.md`. For a function
+   you split, or whose branches, nesting or returns rise, list the questions it answers and
+   read its numbers in `tools/code-metrics.mjs`.
 4. **Add the invariant test and prove it**: break the list on purpose (drop an entry, add a
    stray one), run the test and see it fail, then restore the list and see it pass (as the
    notice kinds' test in `tests/payload.test.mjs`).

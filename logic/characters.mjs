@@ -1,12 +1,13 @@
 // The playful characters: the service's state file, the rotation pool, the strategies
 // (shuffle, daily), and the next, exclude and defaults commands.
 
-import { isAlertable, nextDue } from "./agenda.mjs"
-import { FALLBACK_THEMES, LATEST_EPOCH, MODES, defaultsFor, inlineJson, isStrategy, knownEpoch } from "./config.mjs"
+import { nextDue, upcomingStarts } from "./agenda.mjs"
+import { FALLBACK_THEMES, LATEST_EPOCH, SETTING_KEYS, defaultsFor, inlineJson, isStrategy, knownEpoch, settingMode, settingValue } from "./config.mjs"
 import { configSources } from "./overrides.mjs"
-import { isPlainObject, isThemeName, quoted } from "./values.mjs"
+import { hasOwn, isPlainObject, isThemeName, pad2, parseCappedJson, quoted, sameJson } from "./values.mjs"
 /** @import { AgendaEvent } from "./agenda.mjs" */
 /** @import { Config, ThemeChoice } from "./config.mjs" */
+/** @import { ConfigSource } from "./overrides.mjs" */
 
 // ---------------------------------------------------------------- Characters
 // The playful character a strategy picks, the pool it picks from, the state the service keeps
@@ -49,7 +50,7 @@ export var MAX_SERVICE_CHARS = 65536
  */
 export function isCharacterName(name) {
   // Not a name every object already has (`__proto__`, `constructor`...): names key objects.
-  return isThemeName(name) && !isStrategy(name) && !Object.prototype.hasOwnProperty.call(Object.prototype, name)
+  return isThemeName(name) && !isStrategy(name) && !hasOwn(Object.prototype, name)
 }
 
 /**
@@ -77,10 +78,7 @@ export function cleanNames(list) {
  * @returns {ServiceState}
  */
 export function parseServiceState(saved) {
-  var raw = saved
-  if (typeof raw === "string") {
-    try { raw = raw.length <= MAX_SERVICE_CHARS ? JSON.parse(raw) : null } catch (e) { raw = null }
-  }
+  var raw = parseCappedJson(saved, MAX_SERVICE_CHARS)
   if (!isPlainObject(raw)) raw = {}
   var e = raw.defaults
   /** @param {string} k @returns {Object<string, *>} */
@@ -244,7 +242,7 @@ export function reconcileBag(st, pool, rand) {
       round.push(n)
     })
   }
-  if (JSON.stringify(bag) === JSON.stringify(st.bag) && JSON.stringify(round) === JSON.stringify(st.round)) return st
+  if (sameJson(bag, st.bag) && sameJson(round, st.round)) return st
   return withState(st, { bag: bag, round: round })
 }
 
@@ -274,8 +272,7 @@ export function fnv1a(s) {
 export function localDay(ms, offset) {
   var d = new Date(ms)
   var day = new Date(d.getFullYear(), d.getMonth(), d.getDate() + offset, 12)
-  var pad = function(/** @type {number} */ n) { return (n < 10 ? "0" : "") + n }
-  return day.getFullYear() + "-" + pad(day.getMonth() + 1) + "-" + pad(day.getDate())
+  return day.getFullYear() + "-" + pad2(day.getMonth() + 1) + "-" + pad2(day.getDate())
 }
 
 /**
@@ -328,7 +325,8 @@ export function dailyAfterCard(pool, st, ms) {
 /**
  * The strategies for the playful character, by name. `peek` gives the next character and the
  * state to save when it changed (the service saves it at once, so the same state always gives
- * the same character); `consume` runs after a real card showed `shown`.
+ * the same character); `consume` runs after a real card showed `shown`. The keys are
+ * STRATEGY_NAMES (a test ties them); callers pass only a name that isStrategy accepts.
  *
  * @type {Object<string, Strategy>}
  */
@@ -363,7 +361,7 @@ export function nextCharacter(st, pool, strategy, atMs, rand) {
   if (pool.length === 0)
     return { name: FALLBACK_THEMES.playful, state: st,
              error: "no character to pick from (every theme excluded or missing); " + FALLBACK_THEMES.playful + " is used" }
-  var s = STRATEGIES[strategy] || STRATEGIES.shuffle
+  var s = STRATEGIES[strategy]
   var peek = s.peek(pool, st, atMs, rand)
   var state = peek.state
   if (state.pinned && pool.indexOf(state.pinned) < 0) state = withState(state, { pinned: "" })
@@ -383,7 +381,7 @@ export function nextCharacter(st, pool, strategy, atMs, rand) {
  * @returns {ServiceState}
  */
 export function consumeCharacter(st, pool, strategy, shown, atMs, rand) {
-  var s = STRATEGIES[strategy] || STRATEGIES.shuffle
+  var s = STRATEGIES[strategy]
   return s.consume(pool, withState(st, { pinned: "", last: shown }), shown, atMs, rand)
 }
 
@@ -401,10 +399,14 @@ export function consumeCharacter(st, pool, strategy, shown, atMs, rand) {
 export function pickTime(events, nowMs, cfg, fired) {
   var due = nextDue(events, nowMs, cfg, fired)
   if (due) return Number(due.startMs)
-  var starts = (events || []).filter(function(ev) { return isAlertable(ev, cfg) && Number(ev.startMs) > nowMs })
-                             .map(function(ev) { return Number(ev.startMs) })
+  var starts = upcomingStarts(events, cfg, nowMs)
   return starts.length ? Math.min.apply(null, starts) : nowMs
 }
+
+/** Why a characters command refused: CommandResult.reason. */
+export var REFUSE_REASONS = /** @type {const} */ (["usage", "fixed-theme", "unknown", "professional", "excluded", "not-excluded", "too-few", "too-many", "newer", "unknown-epoch"])
+/** What a characters command did or showed: CommandResult.action. */
+export var COMMAND_ACTIONS = /** @type {const} */ (["pin", "show", "list", "refuse", "exclude", "include", "set"])
 
 /**
  * @typedef {Object} RotationContext  What the character commands need to know.
@@ -414,11 +416,16 @@ export function pickTime(events, nowMs, cfg, fired) {
  * @property {string} playful  The playful mode's theme or strategy.
  * @property {string} next  The next character, or "" with a fixed playful theme.
  *
+ * @typedef {typeof REFUSE_REASONS[number]} RefuseReason
+ *
+ * @typedef {"unknown"|"professional"|"excluded"|""} PoolRefusal
+ *
+ * @typedef {typeof COMMAND_ACTIONS[number]} CommandAction
+ *
  * @typedef {Object} CommandResult  A command's answer as data; `state` set when it is to be saved.
  * @property {boolean} ok
- * @property {string} action  What was done or shown, e.g. "pin", "show", "list", "refuse".
- * @property {string} [reason]  For "refuse": a code such as "fixed-theme", "unknown", "professional",
- *     "excluded", "too-few", "not-excluded", "unknown-epoch".
+ * @property {CommandAction} action  What was done or shown.
+ * @property {RefuseReason} [reason]  For "refuse": why.
  * @property {string} [name]
  * @property {ServiceState} [state]
  */
@@ -430,7 +437,7 @@ export function pickTime(events, nowMs, cfg, fired) {
  *
  * @param {string} name The name asked for.
  * @param {RotationContext} ctx The context.
- * @returns {string}
+ * @returns {PoolRefusal}
  */
 export function poolRefusal(name, ctx) {
   if (!isCharacterName(name) || (ctx.catalog || []).indexOf(name) < 0) return "unknown"
@@ -448,18 +455,44 @@ export function poolRefusal(name, ctx) {
  * @returns {CommandResult & {strategy: string, next: string, pinned: boolean, pool: string[]}}
  */
 export function nextCommand(verb, spec, ctx) {
-  var name = String(spec || "").trim()
   var strategy = isStrategy(ctx.playful) ? ctx.playful : ""
-  var pool = rotationPool(ctx.catalog, ctx.professional, ctx.state.exclude)
-  var base = { strategy: strategy, next: ctx.next, pinned: ctx.state.pinned !== "" && ctx.state.pinned === ctx.next, pool: pool }
-  /** @param {Object<string, *>} o @returns {*} */
-  var r = function(o) { for (var k in base) if (!(k in o)) o[k] = /** @type {*} */ (base)[k]; return o }
-  if (verb !== "pin") return r({ ok: true, action: "show" })
-  if (name === "") return r({ ok: false, action: "refuse", reason: "usage", name: name })
-  if (!strategy) return r({ ok: false, action: "refuse", reason: "fixed-theme", name: name })
+  var o = verb === "pin" ? pinName(String(spec || "").trim(), strategy, ctx) : { ok: true, action: "show" }
+  var base = { strategy: strategy, next: ctx.next, pinned: ctx.state.pinned !== "" && ctx.state.pinned === ctx.next,
+               pool: rotationPool(ctx.catalog, ctx.professional, ctx.state.exclude) }
+  // The command's own fields first, then the base's others.
+  return /** @type {*} */ (Object.assign({}, o, base, o))
+}
+
+/**
+ * `pin "<name>"`: the name pinned for the next real card, or why not.
+ *
+ * @param {string} name The name asked for, trimmed.
+ * @param {string} strategy The playful strategy, or "" for a fixed theme.
+ * @param {RotationContext} ctx The context.
+ * @returns {Object<string, *>} The command's own fields (nextCommand adds the rest).
+ */
+export function pinName(name, strategy, ctx) {
+  if (name === "") return { ok: false, action: "refuse", reason: "usage", name: name }
+  if (!strategy) return { ok: false, action: "refuse", reason: "fixed-theme", name: name }
   var refusal = poolRefusal(name, ctx)
-  if (refusal !== "") return r({ ok: false, action: "refuse", reason: refusal, name: name })
-  return r({ ok: true, action: "pin", name: name, next: name, pinned: true, state: withState(ctx.state, { pinned: name }) })
+  if (refusal !== "") return { ok: false, action: "refuse", reason: refusal, name: name }
+  return { ok: true, action: "pin", name: name, next: name, pinned: true, state: withState(ctx.state, { pinned: name }) }
+}
+
+/**
+ * @typedef {"unknown"|"professional"|"excluded"} NextRefusal
+ */
+
+/**
+ * What `pin` prints for each refusal of a name (poolRefusal), from the name. A test ties the
+ * keys to the reasons nextCommand gives.
+ *
+ * @type {Record<NextRefusal, (name: string) => string>}
+ */
+export var NEXT_REFUSALS = {
+  unknown: function(name) { return "no theme " + quoted(name) },
+  professional: function(name) { return name + " is the professional theme" },
+  excluded: function(name) { return name + " is excluded (include it first)" }
 }
 
 /**
@@ -475,12 +508,28 @@ export function formatNext(d, playful) {
     ? "no strategy in use: the playful mode always shows " + playful + "; choose one with theme shuffle or theme daily"
     : "no strategy in use: the playful mode shows " + playful
   if (d.action === "pin") return "next: " + d.name + " (pinned for the next real card)"
-  if (d.action === "refuse") {
-    var why = { unknown: "no theme " + quoted(d.name), professional: d.name + " is the professional theme",
-                excluded: d.name + " is excluded (include it first)" }
-    return /** @type {Object<string, string>} */ (why)[d.reason || ""] + "; the pool: " + d.pool.join(", ")
-  }
+  if (d.action === "refuse") return hasOwn(NEXT_REFUSALS, d.reason || "") ? NEXT_REFUSALS[/** @type {NextRefusal} */ (d.reason)](d.name || "") + "; the pool: " + d.pool.join(", ") : ""
   return "next: " + d.next + (d.pinned ? " (pinned)" : " (" + d.strategy + ")")
+}
+
+/**
+ * @typedef {"usage"|"not-excluded"|"unknown"|"professional"|"excluded"|"too-few"|"too-many"} ExcludeRefusal
+ */
+
+/**
+ * What `exclude` and `include` print for each refusal, from the name (the verb for usage). A
+ * test ties the keys to the reasons excludeCommand gives.
+ *
+ * @type {Record<ExcludeRefusal, (name: string) => string>}
+ */
+export var EXCLUDE_REFUSALS = {
+  usage: function(verb) { return "usage: " + verb + ' "<theme>"' },
+  "not-excluded": function(name) { return quoted(name) + " is not excluded" },
+  unknown: function(name) { return "no theme " + quoted(name) },
+  professional: function(name) { return name + " is the professional theme, never in the pool" },
+  excluded: function(name) { return name + " is already excluded" },
+  "too-few": function(name) { return "excluding " + name + " would leave fewer than two characters" },
+  "too-many": function() { return "too many excluded themes" }
 }
 
 /**
@@ -493,25 +542,59 @@ export function formatNext(d, playful) {
  */
 export function excludeCommand(verb, spec, ctx) {
   var name = String(spec || "").trim()
+  /** @type {Object<string, *>} */
+  var o
+  if (verb === "excluded") o = { ok: true, action: "list" }
+  else if (name === "") o = { ok: false, action: "refuse", reason: "usage", name: verb }
+  else o = verb === "include" ? includeName(name, ctx) : excludeName(name, ctx)
+  var base = { exclude: ctx.state.exclude.slice(), pool: rotationPool(ctx.catalog, ctx.professional, ctx.state.exclude) }
+  return /** @type {*} */ (Object.assign(o, { exclude: o.exclude || base.exclude, pool: o.pool || base.pool }))
+}
+
+/**
+ * `include "<name>"`: the name back in the pool, or why not.
+ *
+ * @param {string} name The name asked for, trimmed.
+ * @param {RotationContext} ctx The context.
+ * @returns {Object<string, *>} The command's own fields (excludeCommand adds the rest).
+ */
+export function includeName(name, ctx) {
   var st = ctx.state
-  var pool = rotationPool(ctx.catalog, ctx.professional, st.exclude)
-  /** @param {Object<string, *>} o @returns {*} */
-  var r = function(o) { if (!o.exclude) o.exclude = st.exclude.slice(); if (!o.pool) o.pool = pool; return o }
-  if (verb === "excluded") return r({ ok: true, action: "list" })
-  if (name === "") return r({ ok: false, action: "refuse", reason: "usage", name: verb })
-  if (verb === "include") {
-    if (st.exclude.indexOf(name) < 0) return r({ ok: false, action: "refuse", reason: "not-excluded", name: name })
-    var back = st.exclude.filter(function(n) { return n !== name })
-    return r({ ok: true, action: "include", name: name, exclude: back, pool: rotationPool(ctx.catalog, ctx.professional, back),
-               state: withState(st, { exclude: back }) })
-  }
+  if (st.exclude.indexOf(name) < 0) return { ok: false, action: "refuse", reason: "not-excluded", name: name }
+  var back = st.exclude.filter(function(n) { return n !== name })
+  return { ok: true, action: "include", name: name, exclude: back, pool: rotationPool(ctx.catalog, ctx.professional, back),
+           state: withState(st, { exclude: back }) }
+}
+
+/**
+ * Why `exclude` refuses a name: poolRefusal's reasons, then fewer than two left in the pool, then
+ * too many excluded; "" when none.
+ *
+ * @param {string} name The name asked for.
+ * @param {RotationContext} ctx The context.
+ * @returns {string}
+ */
+export function excludeRefusal(name, ctx) {
   var refusal = poolRefusal(name, ctx)
-  if (refusal !== "") return r({ ok: false, action: "refuse", reason: refusal, name: name })
-  if (pool.length - 1 < 2) return r({ ok: false, action: "refuse", reason: "too-few", name: name })
-  if (st.exclude.length >= MAX_STATE_NAMES) return r({ ok: false, action: "refuse", reason: "too-many", name: name })
+  if (refusal !== "") return refusal
+  if (rotationPool(ctx.catalog, ctx.professional, ctx.state.exclude).length - 1 < 2) return "too-few"
+  return ctx.state.exclude.length >= MAX_STATE_NAMES ? "too-many" : ""
+}
+
+/**
+ * `exclude "<name>"`: the name out of the pool (and unpinned), or why not.
+ *
+ * @param {string} name The name asked for, trimmed.
+ * @param {RotationContext} ctx The context.
+ * @returns {Object<string, *>} The command's own fields (excludeCommand adds the rest).
+ */
+export function excludeName(name, ctx) {
+  var st = ctx.state
+  var refusal = excludeRefusal(name, ctx)
+  if (refusal !== "") return { ok: false, action: "refuse", reason: refusal, name: name }
   var out = st.exclude.concat([name])
-  return r({ ok: true, action: "exclude", name: name, exclude: out, pool: rotationPool(ctx.catalog, ctx.professional, out),
-             state: withState(st, { exclude: out, pinned: st.pinned === name ? "" : st.pinned }) })
+  return { ok: true, action: "exclude", name: name, exclude: out, pool: rotationPool(ctx.catalog, ctx.professional, out),
+           state: withState(st, { exclude: out, pinned: st.pinned === name ? "" : st.pinned }) }
 }
 
 /**
@@ -522,16 +605,26 @@ export function excludeCommand(verb, spec, ctx) {
  */
 export function formatExclude(d) {
   var tail = "excluded: " + (d.exclude.length ? d.exclude.join(", ") : "none") + "; pool: " + (d.pool.length ? d.pool.join(", ") : "empty")
-  if (d.action === "refuse") {
-    var why = { usage: "usage: " + d.name + ' "<theme>"', "not-excluded": quoted(d.name) + " is not excluded",
-                unknown: "no theme " + quoted(d.name), professional: d.name + " is the professional theme, never in the pool",
-                excluded: d.name + " is already excluded", "too-few": "excluding " + d.name + " would leave fewer than two characters",
-                "too-many": "too many excluded themes" }
-    return /** @type {Object<string, string>} */ (why)[d.reason || ""] + "; " + tail
-  }
+  if (d.action === "refuse") return hasOwn(EXCLUDE_REFUSALS, d.reason || "") ? EXCLUDE_REFUSALS[/** @type {ExcludeRefusal} */ (d.reason)](d.name || "") + "; " + tail : ""
   if (d.action === "exclude") return d.name + " excluded; " + tail
   if (d.action === "include") return d.name + " back in the pool; " + tail
   return tail
+}
+
+/**
+ * For a key whose default changes but that the user chose: where the choice is, and how to undo
+ * it, by its source (configSources).
+ *
+ * @type {Record<Exclude<ConfigSource, "default">, (key: string) => {where: string, undo: string}>}
+ */
+export var KEPT_BY = {
+  panel: function(key) { return { where: "the panel", undo: "omarchy-shell ominous reset \"" + key + "\"" } },
+  saved: function(key) {
+    var mode = settingMode(key)
+    return mode !== "" ? { where: "the theme command", undo: "omarchy-shell ominous theme reset " + mode }
+                       : { where: "the mode switch", undo: "press M on the card, or click its switch" }
+  },
+  "ominous.json": function(key) { return { where: "ominous.json", undo: "remove \"" + key + "\" from ominous.json" } }
 }
 
 /**
@@ -554,24 +647,14 @@ export function defaultsDiff(from, to, setKeys, savedMode, savedThemes, panelKey
   var panel = /** @type {Object<string, *>} */ (Object.create(null))
   ;(panelKeys || []).forEach(function(k) { panel[k] = true })
   var sources = configSources(setKeys, panel, savedMode, savedThemes)
-  /** @type {{key: string, from: *, to: *}[]} */
-  var changes = []
-  /** @type {{key: string, where: string, undo: string}[]} */
-  var kept = []
-  /** @param {string} key @param {*} x @param {*} y */
-  var add = function(key, x, y) {
-    if (JSON.stringify(x) === JSON.stringify(y)) return
-    var source = sources[key]
-    var mode = key.indexOf("themes.") === 0 ? key.slice(7) : ""
-    if (source === "panel") kept.push({ key: key, where: "the panel", undo: "omarchy-shell ominous reset \"" + key + "\"" })
-    else if (source === "saved" && mode !== "") kept.push({ key: key, where: "the theme command", undo: "omarchy-shell ominous theme reset " + mode })
-    else if (source === "saved") kept.push({ key: key, where: "the mode switch", undo: "press M on the card, or click its switch" })
-    else if (source === "ominous.json") kept.push({ key: key, where: "ominous.json", undo: "remove \"" + key + "\" from ominous.json" })
-    else changes.push({ key: key, from: x, to: y })
-  }
-  Object.keys(b).forEach(function(k) {
-    if (k === "themes") MODES.forEach(function(m) { add("themes." + m, a.themes[m], b.themes[m]) })
-    else add(k, a[k], b[k])
+  var differ = SETTING_KEYS.filter(function(k) { return !sameJson(settingValue(a, k), settingValue(b, k)) })
+  // A key on its default changes; any other is the user's own choice, kept.
+  var changes = differ.filter(function(k) { return sources[k] === "default" }).map(function(k) {
+    return { key: k, from: settingValue(a, k), to: settingValue(b, k) }
+  })
+  var kept = differ.filter(function(k) { return sources[k] !== "default" }).map(function(k) {
+    var by = KEPT_BY[/** @type {Exclude<ConfigSource, "default">} */ (sources[k])](k)
+    return { key: k, where: by.where, undo: by.undo }
   })
   return { changes: changes, kept: kept }
 }
@@ -588,25 +671,138 @@ export function defaultsDiff(from, to, setKeys, savedMode, savedThemes, panelKey
  *     changes: {key: string, from: *, to: *}[], kept: {key: string, where: string, undo: string}[]}}
  */
 export function defaultsCommand(verb, spec, ctx) {
-  var word = verb === "adopt" ? String(spec || "").trim() : ""
+  var adopt = verb === "adopt"
+  var word = adopt ? String(spec || "").trim() : ""
   var saved = ctx.state.epoch === null ? 1 : ctx.state.epoch
-  var epoch = knownEpoch(saved)
   var known = []
   for (var i = 1; i <= LATEST_EPOCH; i++) known.push(i)
-  var target = verb !== "adopt" || word === "latest" ? LATEST_EPOCH : /^\d+$/.test(word) ? Number(word) : NaN
-  var base = { epoch: saved, latest: LATEST_EPOCH, known: known, target: target }
-  if (saved > LATEST_EPOCH)
-    return /** @type {*} */ ({ ok: verb !== "adopt", action: verb === "adopt" ? "refuse" : "show", reason: "newer", name: word,
-                               epoch: saved, latest: LATEST_EPOCH, known: known, target: target, changes: [], kept: [] })
-  if (known.indexOf(target) < 0)
-    return /** @type {*} */ ({ ok: false, action: "refuse", reason: "unknown-epoch", name: word, epoch: epoch, latest: LATEST_EPOCH,
-                               known: known, target: target, changes: [], kept: [] })
-  var diff = defaultsDiff(epoch, target, ctx.setKeys || [], ctx.savedMode, ctx.savedThemes || {}, ctx.panelKeys || [])
+  var target = adopt ? adoptTarget(word) : LATEST_EPOCH
+  if (saved > LATEST_EPOCH) return defaultsNewer(adopt, word, saved, known, target)
+  if (known.indexOf(target) < 0) return defaultsUnknown(word, knownEpoch(saved), known, target)
+  return defaultsMove(adopt, saved, target, known, ctx)
+}
+
+/**
+ * `defaults` or `adopt` when the saved epoch is newer than this version's: shown, never lowered.
+ *
+ * @param {boolean} adopt Whether the verb is `adopt` (refused) or `defaults` (shown).
+ * @param {string} word The argument of `adopt`, trimmed.
+ * @param {number} saved The saved epoch.
+ * @param {number[]} known The epochs this version knows.
+ * @param {number} target The epoch asked for.
+ * @returns {*} The result, in defaultsCommand's shape.
+ */
+export function defaultsNewer(adopt, word, saved, known, target) {
+  return { ok: !adopt, action: adopt ? "refuse" : "show", reason: "newer", name: word,
+           epoch: saved, latest: LATEST_EPOCH, known: known, target: target, changes: [], kept: [] }
+}
+
+/**
+ * `adopt` of an epoch this version does not know: refused.
+ *
+ * @param {string} word The argument, trimmed.
+ * @param {number} epoch The epoch in use.
+ * @param {number[]} known The epochs this version knows.
+ * @param {number} target The epoch asked for (NaN for a word that is no epoch).
+ * @returns {*} The result, in defaultsCommand's shape.
+ */
+export function defaultsUnknown(word, epoch, known, target) {
+  return { ok: false, action: "refuse", reason: "unknown-epoch", name: word, epoch: epoch, latest: LATEST_EPOCH,
+           known: known, target: target, changes: [], kept: [] }
+}
+
+/**
+ * `defaults` shows what moving to the target epoch would change; `adopt` moves there.
+ *
+ * @param {boolean} adopt Whether the verb is `adopt`.
+ * @param {number} saved The saved epoch.
+ * @param {number} target The epoch to move to.
+ * @param {number[]} known The epochs this version knows.
+ * @param {{state: ServiceState, setKeys: string[], savedMode: boolean, savedThemes: ThemeChoice, panelKeys?: string[]}} ctx The context.
+ * @returns {*} The result, in defaultsCommand's shape; with `state` for adopt.
+ */
+export function defaultsMove(adopt, saved, target, known, ctx) {
+  var diff = defaultsDiff(knownEpoch(saved), target, ctx.setKeys || [], ctx.savedMode, ctx.savedThemes || {}, ctx.panelKeys || [])
   /** @type {*} */
-  var out = { ok: true, action: verb === "adopt" ? "set" : "show", changes: diff.changes, kept: diff.kept }
-  for (var k in base) out[k] = /** @type {*} */ (base)[k]
-  if (verb === "adopt") out.state = withState(ctx.state, { epoch: target })
+  var out = { ok: true, action: adopt ? "set" : "show", changes: diff.changes, kept: diff.kept,
+              epoch: saved, latest: LATEST_EPOCH, known: known, target: target }
+  if (adopt) out.state = withState(ctx.state, { epoch: target })
   return out
+}
+
+/**
+ * The epoch `adopt` asks for: "latest", or a number written in digits.
+ *
+ * @param {string} word The argument, trimmed.
+ * @returns {number} The epoch, or NaN for any other word.
+ */
+export function adoptTarget(word) {
+  if (word === "latest") return LATEST_EPOCH
+  return /^\d+$/.test(word) ? Number(word) : NaN
+}
+
+/**
+ * @typedef {Object} DefaultsWording  How `adopt` (set) and `defaults` (show) word the same diff.
+ * @property {(d: ReturnType<typeof defaultsCommand>) => string} head  The first line.
+ * @property {string} changed  The title over the changes.
+ * @property {string} nothing  The line when nothing changes.
+ * @property {string} latest  The line when the saved epoch is already the latest, "" when the
+ *   report goes on anyway.
+ * @property {string[]} footer  The lines after the report.
+ */
+
+/** @type {Record<"set"|"show", DefaultsWording>} */
+export var DEFAULTS_WORDING = {
+  set: {
+    head: function(d) { return "defaults now epoch " + d.target + (d.target === d.latest ? " (the latest)" : "") },
+    changed: "changed:",
+    nothing: "nothing changed for you",
+    latest: "",
+    footer: [],
+  },
+  show: {
+    head: function(d) { return "your defaults: epoch " + d.epoch + "; latest: epoch " + d.latest },
+    changed: "would change:",
+    nothing: "nothing would change for you",
+    latest: "already the latest defaults",
+    footer: ['apply: omarchy-shell ominous adopt "latest"'],
+  },
+}
+
+/**
+ * One line of the changes `defaults` and `adopt` list.
+ *
+ * @param {{key: string, from: *, to: *}} c A change.
+ * @returns {string}
+ */
+export function defaultsChangeLine(c) {
+  return "  " + c.key + "  " + inlineJson(c.from) + " -> " + inlineJson(c.to)
+}
+
+/**
+ * One line of the keys `defaults` and `adopt` leave to the user's own choice.
+ *
+ * @param {{key: string, where: string, undo: string}} c A kept key.
+ * @returns {string}
+ */
+export function defaultsKeptLine(c) {
+  return "  " + c.key + "  " + c.where + "  (to change it: " + c.undo + ")"
+}
+
+/**
+ * The report of an `adopt` that set the defaults or a `defaults` that shows them, worded by
+ * DEFAULTS_WORDING.
+ *
+ * @param {ReturnType<typeof defaultsCommand>} d From defaultsCommand, action "set" or "show".
+ * @returns {string}
+ */
+export function defaultsReport(d) {
+  var w = DEFAULTS_WORDING[/** @type {"set"|"show"} */ (d.action)]
+  var head = [w.head(d)]
+  if (w.latest && d.epoch === d.latest) return head.concat([w.latest]).join("\n")
+  var changes = d.changes.length ? [w.changed].concat(d.changes.map(defaultsChangeLine)) : [w.nothing]
+  var kept = d.kept.length ? ["kept, your own choice:"].concat(d.kept.map(defaultsKeptLine)) : []
+  return head.concat(changes, kept, w.footer).join("\n")
 }
 
 /**
@@ -620,19 +816,5 @@ export function formatDefaults(d) {
     return "your defaults: epoch " + d.epoch + ", saved by a newer Ominous; this version applies epoch " + d.latest
       + (d.action === "refuse" ? "; nothing changed (adopt never lowers it)" : "")
   if (d.action === "refuse") return "unknown defaults " + quoted(d.name) + '; usage: adopt "latest" or adopt "<n>", n one of ' + d.known.join(", ")
-  /** @type {string[]} */
-  var lines = []
-  if (d.action === "set") lines.push("defaults now epoch " + d.target + (d.target === d.latest ? " (the latest)" : ""))
-  else lines.push("your defaults: epoch " + d.epoch + "; latest: epoch " + d.latest)
-  if (d.action === "show" && d.epoch === d.latest) return lines.concat(["already the latest defaults"]).join("\n")
-  if (d.changes.length) {
-    lines.push(d.action === "set" ? "changed:" : "would change:")
-    d.changes.forEach(function(c) { lines.push("  " + c.key + "  " + inlineJson(c.from) + " -> " + inlineJson(c.to)) })
-  } else lines.push(d.action === "set" ? "nothing changed for you" : "nothing would change for you")
-  if (d.kept.length) {
-    lines.push("kept, your own choice:")
-    d.kept.forEach(function(c) { lines.push("  " + c.key + "  " + c.where + "  (to change it: " + c.undo + ")") })
-  }
-  if (d.action === "show") lines.push('apply: omarchy-shell ominous adopt "latest"')
-  return lines.join("\n")
+  return defaultsReport(d)
 }

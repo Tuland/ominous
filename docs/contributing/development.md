@@ -41,7 +41,7 @@ goes is under [Design](#design).
 
 | Path | What it is |
 |---|---|
-| `logic/` | The pure functions, with no QML types, so node can run them: ES modules by area (`values`, `config`, `overrides`, `agenda`, `card`, `payloads`, `themes`, `characters`, `panel`), each opening with a comment that says what it holds. `index.mjs` re-exports them all, and it is the only file QML imports (`import "logic/index.mjs" as Logic`). |
+| `logic/` | The pure functions, with no QML types, so node can run them: ES modules by area (`values`, `config`, `overrides`, `agenda`, `card`, `payloads`, `themes`, `characters`, `panel`, `log`), each opening with a comment that says what it holds. `index.mjs` re-exports them all, and it is the only file QML imports (`import "logic/index.mjs" as Logic`). |
 | `Service.qml` | Polls `omacal agenda --json` every 60 s, checks the alert window every 5 s, summons the overlay through the injected `shell.summon(id, payloadJson)`, watches the config, state and theme files; IPC target `ominous` (`test`, `preview`, `status`, `config`, `themes`, `theme`, `set`, `reset`, `mode`...), and `command()` / `statusObject()` for the bar panel, sharing the IPC handlers' functions. The mode lives in `~/.local/state/ominous/state.json` (written by the overlay and the service, each replacing it whole), the `theme` choice in `themes.json` and the panel's settings in `overrides.json` beside it (both written only by the service); `ominous.json` is written only by `save` (the panel's "Save to config file"), with a backup beside it (`config` only prints it). |
 | `BarWidget.qml` | The bar icon (`md-bomb`) and its settings panel (`components/SettingsPanel.qml`): reaches the service through `shell.serviceFor`, else through the same IPC commands. |
 | `Alert.qml` | The card: window, layout, keys, the mode's state file. `open(payloadJson)` / `close()`, a `PanelWindow` on `WlrLayer.Overlay`, theme tokens from `qs.Commons` (`Style`, `Util`, `Border`). |
@@ -50,7 +50,7 @@ goes is under [Design](#design).
 | `tools/draw-themes.py` | Draws the shipped characters and writes their JSON. |
 | `tools/art/<theme>/` | The text grids of a redrawn character, one `<phase>.txt` per phase, read by `tools/draw-themes.py` (`marine`, `shiba` and `boss`). |
 | `tools/grid-inspect.mjs` | Inspects the frames of `themes/<theme>.json`, read only: a crop, what changed between frames or since a git revision (one frame, or the whole theme), where a color sits, the palette, each phase's frames and timing (`phases`), a frame's mirror symmetry, the mean lightness of a crop (`show --mean`); and a reference PNG measured under the cell grid. For agents: `.claude/skills/ominous-theme/inspect.md`. |
-| `tools/code-metrics.mjs` | Measures `logic/` and the QML files for a code-quality round, read only: each function's size against its file's median, the string literals compared, and the repeated numbers. For agents: the `ominous-refactor` skill. |
+| `tools/code-metrics.mjs` | Measures `logic/` and the QML files, read only: each function's branches, nesting and returns against fixed thresholds, its size against its file's median, the string literals compared, and the repeated numbers. The Review reads the first numbers ("Design", "Complexity"); a code-quality round reads all of them (for agents: the `ominous-refactor` skill). |
 | `tools/fetch-dev-extras.sh` | Fetches the development-only third-party tools (`mise run fetch-dev-extras`). |
 | `.claude/skills/codixel/`, `drafts/` | Ignored by git: the fetched pixel-art skill, and the drafts made while exploring new art (reference images, draft scripts, comparison sheets). A unit test checks that both stay ignored. Never shipped. |
 | `tools/logic.mjs` | Gives the Node tools and the tests the logic as `L`, imported from `logic/index.mjs` (`tests/helpers.mjs` re-exports it); `logicAt(rev)` loads the logic as it was at a git revision (`Logic.js`, at a revision before the split into `logic/`), and `showAt(rev, path)` reads any file there (`tools/grid-inspect.mjs` uses it). |
@@ -120,6 +120,7 @@ tests/run.sh                 # all checks: unit + art check + lint + live agains
 tests/run.sh --unit          # unit + art check + lint; needs no shell
 tests/run.sh --no-writes     # the unit tests that write nothing, then the art check (below)
 tools/lint.sh                # lint only: qmllint, shellcheck, tsc, mypy
+node tools/code-metrics.mjs  # the numbers "Design", "Complexity" grades on; read only, fails nothing
 tests/run.sh --live --restart --keys   # live only, after a QML edit; --keys also types M on the card
 tests/run.sh --restart --refresh       # all checks; --refresh also checks that a test card stays open
                                        # across an agenda refresh (about a minute). Run before a release
@@ -261,7 +262,9 @@ A diff that breaks one of these is a should-fix in the Review.
   checks that every kind has its own text and that only the table's kinds pass.
 - **New structure only with a named reason**: a table, a helper, a fixture or a file comes with
   a bug it fixes, a rule already copied for the third time, a planned change it makes easier,
-  or a check of untrusted input. `isPlainObject` in `logic/values.mjs` replaced ten copies of a check on
+  a check of untrusted input, or a function that answers more than one question at or over a
+  threshold of `tools/code-metrics.mjs` ("Complexity" below). Under the thresholds, a split
+  needs one of the other reasons. `isPlainObject` in `logic/values.mjs` replaced ten copies of a check on
   untrusted input.
 - **A closed set of strings is one list with a literal-union type.** The list is written once
   (`MODES` in `logic/config.mjs`), and the type of its values is a literal union that `tsc`
@@ -275,12 +278,10 @@ A diff that breaks one of these is a should-fix in the Review.
   are not user text. One place per string also prepares the translations.
 - **A log line is written when something changes, never on every poll or tick.** It names keys,
   ids and fixed words, never a value read from outside (calendar data, config or file
-  contents), and it is built by a function in `logic/` with a unit test, as `closingLogLine` in
-  `logic/card.mjs` is. A key is a config or command key name, quoted with `Logic.quoted` when it
+  contents), and it is built by a function in `logic/log.mjs` with a unit test, as
+  `followLogLine` is. A key is a config or command key name, quoted with `Logic.quoted` when it
   comes from outside, as the unknown keys of `ominous.json` are logged; a refused value is file
-  contents. Two known breaks are left for a later change: `Service.qml:167` logs the refused
-  config values and `Service.qml:178` the refused override values, calendar names among them.
-  Until then, only a diff that touches one of those lines is graded.
+  contents, so a refused value is logged by its key only.
 
 ### Grading a copy
 
@@ -313,6 +314,32 @@ The Review task of each change notes the outcome of every Design finding: fixed,
 argued exception, or decided by the user. The archived changes are the record read when these
 rules are revised.
 
+### Complexity
+
+`tools/code-metrics.mjs` lists each function at or over a threshold of branches, nesting or
+returns; the numbers live in the tool, and it measures only functions written with the
+`function` keyword (its limits are in its header). This section grades what it lists.
+
+- **A question** is one decision the caller needs: keep or close the card, this payload or
+  null. Checking the next field of the same input, or the next step of one documented
+  precedence, is the same question. `normalizeNotice` in `logic/payloads.mjs` checks one payload
+  field by field: one question, kept whole. `panelRow` in `logic/panel.mjs`, before its split,
+  built nine kinds of row in one switch: nine questions; it now only looks up `ROW_BUILDERS`,
+  which has one builder per control, and fills the fields every row has.
+- **Should-fix:** a listed function that answers more than one question, and that the diff adds
+  or makes worse. Makes worse: one of its counts reaches its threshold, or a count already at
+  or over it rises. The fix is one function per question, joined by one that only dispatches,
+  or a reason in the change's `design.md`. A split is judged by the questions each function
+  answers, never by its lines.
+- **Nit:** a listed function that answers one question, when the diff adds it or raises one of
+  its counts.
+- **No finding:** a listed function the diff leaves listed without raising a count (a bug fix
+  inside it included); one kept with a reason in an archived change, unless the diff adds a
+  question to it. This bullet wins over "Should-fix".
+- **Where the user decides:** when the reviewer is unsure how many questions a function answers,
+  it grades should-fix and cites the questions it counted; the author answers in `design.md`,
+  and a disagreement goes to the user.
+
 ### Free, signals, avoid
 
 - **Free:** small tidyings in the code a change touches (dead code, a wrong comment, a name, a
@@ -321,8 +348,9 @@ rules are revised.
   in many files; a silent fallback; QML that decides (other than user-visible text, a strong
   rule above); a function far above the file's usual size (`tools/code-metrics.mjs` gives
   the numbers).
-- **Avoid:** abstraction without a concrete duplication (a class, an engine, a schema-driven
-  checker), and making a check stricter as a "tidying", which changes behavior.
+- **Avoid:** abstraction without a concrete duplication or, behind it, a listed function that
+  answers more than one question ("Complexity"): a class, an engine, a schema-driven checker;
+  and making a check stricter as a "tidying", which changes behavior.
 - **Exception:** argued in the change's `design.md`, which closes the finding.
 
 ### Docs

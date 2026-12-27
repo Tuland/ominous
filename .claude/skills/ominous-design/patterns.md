@@ -100,8 +100,23 @@ Read only the sections that `SKILL.md`'s index names for what you are writing.
 ### What the journal holds
 - In: "Design", "Strong rules" (the log line rule); the map, "OmaCal agenda: title and link".
 - Precedent: 2026-10-08-fix-release-findings, 2026-12-19-skip-quiet-events,
-  2026-12-27-card-behavior-fixes, n = 3
-- Checked by: `tests/style.test.mjs`, "logs no title, place or calendar name" (the map's part; the log line rule's other conditions have no check)
+  2026-12-27-card-behavior-fixes, 2026-12-28-logic-quality-and-logs, n = 4
+- Checked by: `tests/style.test.mjs`, "logs no title, place or calendar name" and "writes only lines built in logic/"
+
+### One line per change of state, as the shell logs
+- In: "Design", "Strong rules" (the log line rule).
+- Did: lines put together in QML; an agenda error logged on every poll (1440 lines a day
+  without OmaCal); a refused config value logged with its text, a calendar name among them;
+  failures and normal events at one level.
+- Better: the shell's own model: one line each time something changes, none on a poll that
+  changes nothing, a failure as a warning, and the last line in `status` (`lastEvent`,
+  `lastEventAt`), so a bug found later can be read back without debug lines.
+- Recipe: a builder in `logic/log.mjs` returns `{line, warn}` (or no line) with a unit test;
+  QML passes it to the service's one writer (`event`), which drops a line equal to the last
+  one. A read error logs when it changes, and once when reads work again. A refused value is
+  named by its key; `status` keeps the value.
+- Precedent: 2026-12-28-logic-quality-and-logs, n = 1
+- Checked by: `tests/style.test.mjs`, "writes only lines built in logic/"; `tests/log.test.mjs`
 
 ### A failed start-up step is logged, and start-up goes on
 - Did: a failed `mkdir`, or a process that could not start, was silent or stopped start-up.
@@ -281,6 +296,20 @@ Read only the sections that `SKILL.md`'s index names for what you are writing.
 
 ## Data shapes and one rule
 
+### A closed set: the type derived from its list
+- Did: a list and a literal union with the same strings, tied by a test; and sets with only a
+  union, no list, that a review read as against the closed-set rule.
+- Better: the list once, as a const, and the type derived from it:
+  `export var MODES = /** @type {const} */ (["professional", "playful"])` and
+  `@typedef {typeof MODES[number]} Mode`. `tsc` refuses a string outside the list.
+- Recipe: a code path that needs `indexOf` on a string casts to `readonly string[]`; a set whose
+  list is a table's keys (`NOTICE_KINDS`) keeps its written union and the test. QML, which reads
+  no type, compares through the values by name (`Logic.MODE.playful`, `valuesByName`); a choice
+  of a value moves to `logic/` (`otherMode`).
+- Precedent: 2026-12-28-logic-quality-and-logs, n = 1
+- Checked by: `tests/style.test.mjs`, "is derived from", "QML compares a closed set's values
+  through Logic"
+
 ### Return a field, never an error string to parse
 - Did: a caller searched an error string (`shownName` looked for "default theme
   unavailable").
@@ -309,6 +338,35 @@ Read only the sections that `SKILL.md`'s index names for what you are writing.
   2026-12-26-dev-tooling, n = 3
 - Checked by: `tests/style.test.mjs`, "SettingsPanel.qml bounds the seconds field by Logic's longest timing"
 
+### A decision reopened when its premise changed
+- Did: a design kept one long switch in `panelModel` because its cases "share no code"; later
+  changes added copies across the cases, and the switch grew to 165 lines.
+- Better: reopen the decision by its premise, not by its conclusion: say what changed, and
+  reopen the whole conclusion. Keeping half of it (one switch, no builder table) moved the
+  switch into `panelRow`, still answering nine questions; the table of row builders by control
+  came after.
+- Recipe: in the new `design.md`, quote the old decision and its premise, show the facts that
+  no longer fit it, and state what stays and why; characterize the outputs before the edit.
+- Precedent: 2026-12-20-service-files-and-commands (the decision), 2026-12-28-logic-quality-and-logs, n = 2
+
+### A target met by moving code
+- Did: a refactor set a line target per function (60); the long function was cut by moving its
+  switch into a new function, ternaries replaced if chains, and the outputs stayed the same.
+  The tangle stayed: the user found it by reading the code.
+- Better: judge a split by the questions each function answers, never by lines. One function
+  per question, joined by one that only dispatches; a function that still answers several
+  questions is not done.
+- Recipe: before the split, list the questions the function answers; after it, have a reader
+  who did not write the code name the questions of each touched function.
+- Precedent: 2026-12-28-logic-quality-and-logs, n = 1
+
+### One responsibility per function, measured
+- In: "Design", "Strong rules" (new structure only with a named reason) and "Complexity";
+  `tools/code-metrics.mjs` gives the branches, nesting and returns of each function
+  against its thresholds. A flat assembler written twice (a shape built by hand in two places)
+  does not pass a threshold: its reason is the copy.
+- Precedent: 2026-12-28-logic-quality-and-logs, n = 1
+
 ### Two policies over one bound
 - In: "Design", "Grading a copy".
 - Precedent: 2026-12-19-rules-in-one-place, n = 1
@@ -332,7 +390,7 @@ Read only the sections that `SKILL.md`'s index names for what you are writing.
 - Recipe: step 2 of `SKILL.md`; then compare `logicAt(<revision before>)` with `L`
   (`tools/logic.mjs`): the same names, the same source for each function, the same values.
 - Precedent: 2026-12-19-rules-in-one-place, 2026-12-20-service-files-and-commands,
-  2026-12-27-logic-split, n = 3
+  2026-12-27-logic-split, 2026-12-28-logic-quality-and-logs, n = 4
 
 ### A scan as wide as its rule
 - Did: source scans narrower than their rule: flat `*.mjs` only, `var` and `function` but not

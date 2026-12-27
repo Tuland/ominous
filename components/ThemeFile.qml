@@ -17,12 +17,14 @@ Item {
   property string path: ""
   // What was last read, and for which path.
   property string readPath: ""
-  property string readStatus: "loading"
+  property string readStatus: Logic.THEME_STATUS.loading
   property var readTheme: null
   property string readEmoji: ""
-  readonly property string status: tf.readPath === tf.path && tf.path !== "" ? tf.readStatus : "loading"
-  readonly property var theme: tf.readPath === tf.path && tf.path !== "" ? tf.readTheme : null
-  readonly property string emoji: tf.readPath === tf.path && tf.path !== "" ? tf.readEmoji : ""
+  // Whether what was last read is the current path's.
+  readonly property bool current: tf.readPath === tf.path && tf.path !== ""
+  readonly property string status: tf.current ? tf.readStatus : Logic.THEME_STATUS.loading
+  readonly property var theme: tf.current ? tf.readTheme : null
+  readonly property string emoji: tf.current ? tf.readEmoji : ""
 
   FileView {
     id: fileView
@@ -43,7 +45,7 @@ Item {
       if (!tf) return
       tf.readTheme = null
       tf.readEmoji = ""
-      tf.readStatus = error === FileViewError.FileNotFound ? "missing" : "invalid"
+      tf.readStatus = Logic.themeReadFailure(error === FileViewError.FileNotFound)
       tf.readPath = fileView.path
     }
   }

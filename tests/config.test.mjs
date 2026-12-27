@@ -507,7 +507,7 @@ describe("overrides.json: settings saved from the panel", () => {
 
   test("a panel value wins over the file; other keys keep the file's", () => {
     const o = L.parseOverrides('{"leadSeconds": 30}')
-    assert.deepEqual(plain(o), { values: { leadSeconds: 30 }, ignored: [] })
+    assert.deepEqual(plain(o), { values: { leadSeconds: 30 }, ignored: [], ignoredKeys: [] })
     const eff = L.withOverrides(file, o.values)
     assert.equal(eff.leadSeconds, 30)
     assert.equal(eff.tenseSeconds, 20)
@@ -545,7 +545,7 @@ describe("overrides.json: settings saved from the panel", () => {
       assert.equal(o.ignored.length, 1, text.slice(0, 10))
       assert.match(o.ignored[0], /^file: /)
     }
-    assert.deepEqual(plain(L.parseOverrides("")), { values: {}, ignored: [] })
+    assert.deepEqual(plain(L.parseOverrides("")), { values: {}, ignored: [], ignoredKeys: [] })
   })
 
   test("overridesText keeps the panel's key order and reads back", () => {
@@ -827,6 +827,19 @@ describe("save to the config file", () => {
     const long = "k".repeat(200)
     const r = L.saveRefusal(L.parseConfig(JSON.stringify({ themes: { [long]: "x" } })))
     assert.ok(r.length < 200, "a long key is cut: " + r)
+    assert.equal(L.saveRefusal(L.parseConfig(JSON.stringify({ themes: { "a:b": "x" } }))),
+                 'nothing saved: ominous.json holds values Ominous ignores; fix themes."a:b" in ominous.json first')
+  })
+
+  test("ignoredKeys: the key of each ignored entry, once, in order; ignored unchanged", () => {
+    const c = L.parseConfig(JSON.stringify({ leadSeconds: 9999, joinHosts: ["no host", "x y"], themes: { "a:b": "x" } }))
+    assert.deepEqual([...c.ignoredKeys], ["leadSeconds", 'themes."a:b"', "joinHosts"])
+    assert.deepEqual([...c.ignored], ["leadSeconds: 9999", 'themes."a:b": "x"', 'joinHosts: "no host"', 'joinHosts: "x y"'])
+    assert.deepEqual([...L.parseConfig("[1]").ignoredKeys], ["file"])
+    const o = L.parseOverrides(JSON.stringify({ leadSeconds: 9999, "bad key": 1, tenseSeconds: 20 }))
+    assert.deepEqual([...o.ignoredKeys], ["leadSeconds", '"bad key"'])
+    assert.deepEqual([...L.parseOverrides("{ nope").ignoredKeys], ["file"])
+    assert.deepEqual([...L.parseOverrides("").ignoredKeys], [])
   })
 
   test("round trip at epochs 1 and 2: the saved text alone gives the settings in use", () => {
@@ -920,8 +933,9 @@ describe("checkConfig: pinned outputs", () => {
   ]
   for (const [name, raw, epoch, config, ignored, setKeys] of cases)
     test(name, () => {
-      const r = plain(L.checkConfig(raw, epoch))
+      const { ignoredKeys, ...r } = plain(L.checkConfig(raw, epoch))
       assert.deepEqual(r, { config, ignored, setKeys })
+      assert.deepEqual(ignoredKeys, [...new Set(ignored.map((e) => e.slice(0, e.indexOf(": "))))])
     })
 })
 
@@ -1023,9 +1037,9 @@ describe("files read within a size cap", () => {
     assert.deepEqual(JSON.parse(JSON.stringify(r.config)), JSON.parse(JSON.stringify(cfg)))
   })
   test("saving a config over the cap: nothing is written, the reply says over 1 MiB", () => {
-    assert.equal(L.saveRefusal({ error: "", ignored: [] }, L.MAX_CONFIG_CHARS + 1),
+    assert.equal(L.saveRefusal({ error: "", ignoredKeys: [] }, L.MAX_CONFIG_CHARS + 1),
                  "nothing saved: ominous.json is over 1 MiB; make it smaller first")
-    assert.equal(L.saveRefusal({ error: "", ignored: [] }, L.MAX_CONFIG_CHARS), "")
+    assert.equal(L.saveRefusal({ error: "", ignoredKeys: [] }, L.MAX_CONFIG_CHARS), "")
   })
   test("an overrides file over the cap: no panel value, and ignoredOverrides says why", () => {
     const r = L.parseOverrides(pad('{"leadSeconds": 90}', L.MAX_OVERRIDES_CHARS + 1))
@@ -1061,4 +1075,70 @@ describe("every file parser refuses a text over its cap", () => {
       assert.equal(reads(pad(text, L[cap])), true, "at the cap")
       assert.equal(reads(pad(text, L[cap] + 1)), false, "one over")
     })
+})
+
+describe("setting keys", () => {
+  // Lists that must agree: SETTING_KEYS is DEFAULTS with `themes` as one key per mode.
+  test("SETTING_KEYS: the keys of DEFAULTS, themes split by MODES, in order", () => {
+    const want = Object.keys(L.DEFAULTS).flatMap((k) => (k === "themes" ? L.MODES.map((m) => "themes." + m) : [k]))
+    assert.deepEqual(L.SETTING_KEYS, want)
+  })
+
+  test("settingValue reads themes.<mode> inside themes, other keys at the top", () => {
+    const cfg = L.defaultsFor(L.LATEST_EPOCH)
+    for (const k of L.SETTING_KEYS) {
+      const m = L.settingMode(k)
+      assert.deepEqual(L.settingValue(cfg, k), m === "" ? cfg[k] : cfg.themes[m], k)
+    }
+    assert.equal(L.settingValue({ themes: "x" }, "themes.playful"), undefined)
+    assert.equal(L.settingMode("themes.other"), "")
+  })
+})
+
+describe("the set argument", () => {
+  // setSpec writes what the panel sends; parseSetValue, inside setCommand, reads it back.
+  test("parseSetValue of setSpec's word gives the value back, for every kind", () => {
+    const cases = [["onlyWithLink", true], ["fullTenseIntro", false], ["leadSeconds", 90], ["tenseSeconds", 0], ["dim", 0.35],
+                   ["dim", null], ["calendars", []], ["calendars", ["work", "team calendar"]], ["joinHostsAdd", ["a.example.com"]]]
+    for (const [key, value] of cases) {
+      const spec = L.setSpec(key, value)
+      assert.ok(spec.startsWith(key + " "), spec)
+      assert.deepEqual(L.parseSetValue(key, spec.slice(key.length + 1)), value, spec)
+      assert.deepEqual(L.setCommand(spec, {}).values[key], value, spec)
+    }
+  })
+
+  test("setSpec rounds the veil to two decimals and names the theme's own veil", () => {
+    assert.equal(L.setSpec("dim", 0.123456), "dim 0.12")
+    assert.equal(L.setSpec("dim", null), "dim " + L.VEIL_THEME_WORD)
+    assert.equal(L.overrideLabel("dim", null), L.VEIL_THEME_WORD)
+  })
+
+  test("parseSetValue leaves other words as text, for the check to refuse", () => {
+    assert.equal(L.parseSetValue("leadSeconds", "abc"), "abc")
+    assert.equal(L.parseSetValue("calendars", "[bad"), "[bad")
+    assert.equal(L.parseSetValue("leadSeconds", L.VEIL_THEME_WORD), L.VEIL_THEME_WORD)
+  })
+})
+
+describe("the saved mode's text", () => {
+  test("modeStateText writes what savedMode reads back", () => {
+    for (const m of L.MODES) assert.equal(L.savedMode(L.modeStateText(m)), m)
+    assert.equal(L.modeStateText("playful"), '{"mode":"playful"}\n')
+  })
+})
+
+describe("closed sets for QML", () => {
+  test("a set's values by name, and nothing else", () => {
+    assert.deepEqual(plain(L.MODE), { professional: "professional", playful: "playful" })
+    assert.equal(Object.isFrozen(L.PANEL_CONTROL), true)
+    for (const [map, list] of [[L.MODE, L.MODES], [L.PHASE, L.PHASES], [L.THEME_STATUS, L.THEME_STATUSES],
+                               [L.FOLLOW_ACTION, L.FOLLOW_ACTIONS], [L.PANEL_CONTROL, L.PANEL_CONTROLS]])
+      assert.deepEqual(Object.keys(map), [...list])
+  })
+
+  test("the card's switch goes to the other mode", () => {
+    assert.equal(L.otherMode("playful"), "professional")
+    assert.equal(L.otherMode("professional"), "playful")
+  })
 })

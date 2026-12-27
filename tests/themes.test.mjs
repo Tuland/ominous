@@ -816,6 +816,11 @@ describe("theme emoji for the bar panel", () => {
     assert.equal(L.themeEmoji({}), "")
   })
 
+  // Lists that must agree: each strategy name has its rules, and nothing else does.
+  test("STRATEGIES has the names of STRATEGY_NAMES, in order", () => {
+    assert.deepEqual(Object.keys(L.STRATEGIES), [...L.STRATEGY_NAMES])
+  })
+
   test("every strategy is in exactly one group", () => {
     for (const n of L.STRATEGY_NAMES)
       assert.equal(L.STRATEGY_GROUPS.filter((g) => g.names.includes(n)).length, 1, n)
@@ -875,5 +880,12 @@ describe("theme choice: pinned outputs", () => {
   test("pickTheme's sources", () => {
     assert.deepEqual(PICK_BRANCHES.map(([files]) => L.pickTheme("x", ...files).source),
       ["asked", "asked", "asked", "asked", "fallback", "fallback", "asked", "none"])
+  })
+})
+
+describe("a theme file that cannot be read", () => {
+  test("is missing when it does not exist, else invalid", () => {
+    assert.equal(L.themeReadFailure(true), "missing")
+    assert.equal(L.themeReadFailure(false), "invalid")
   })
 })

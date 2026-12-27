@@ -3,23 +3,38 @@
 
 import { rotationPool } from "./characters.mjs"
 import { FALLBACK_THEMES, MODES, STRATEGY_NAMES, isStrategy } from "./config.mjs"
-import { cleanText, isPlainObject, isThemeName, numberOrNaN, quoted } from "./values.mjs"
-/** @import { ThemeChoice } from "./config.mjs" */
+import { cleanText, hasOwn, isPlainObject, isThemeName, numberOrNaN, quoted, sameJson, valuesByName } from "./values.mjs"
+/** @import { Mode, ThemeChoice } from "./config.mjs" */
 
 // ---------------------------------------------------------------- Themes
 
-/** @type {Phase[]} */
-export var PHASES = ["relaxed", "tense", "angry"]
+export var PHASES = /** @type {const} */ (["relaxed", "tense", "angry"])
+export var PHASE = valuesByName(PHASES)
+
+/** What a watched theme file can hold: ThemeFileState.status. */
+export var THEME_STATUSES = /** @type {const} */ (["loading", "ok", "missing", "invalid"])
+export var THEME_STATUS = valuesByName(THEME_STATUSES)
+
+/**
+ * A theme file that could not be read: "missing" when it does not exist (a normal answer for
+ * the user's folder), else "invalid".
+ *
+ * @param {boolean} notFound Whether the read failed because the file does not exist.
+ * @returns {ThemeStatus}
+ */
+export function themeReadFailure(notFound) {
+  return notFound ? "missing" : "invalid"
+}
 
 export var MAX_SPRITE = 40
 // Frames per phase: the shipped themes use up to 34; a theme travels in every alert's payload.
 export var MAX_FRAMES = 64
 export var DEFAULT_FRAME_MS = 500
 
-export var THEME_USAGE = 'usage: theme "<name> [professional|playful]" or theme "reset [professional|playful]"'
+export var THEME_USAGE = 'usage: theme "<name> [' + MODES.join("|") + ']" or theme "reset [' + MODES.join("|") + ']"'
 
 /**
- * @typedef {"relaxed"|"tense"|"angry"} Phase
+ * @typedef {typeof PHASES[number]} Phase
  */
 
 /**
@@ -42,8 +57,10 @@ export var THEME_USAGE = 'usage: theme "<name> [professional|playful]" or theme 
  */
 
 /**
+ * @typedef {typeof THEME_STATUSES[number]} ThemeStatus
+ *
  * @typedef {Object} ThemeFileState  What a watched theme file holds right now.
- * @property {string} status  "loading", "ok", "missing" or "invalid".
+ * @property {ThemeStatus} status
  * @property {?Theme} theme
  */
 
@@ -58,36 +75,83 @@ export var THEME_USAGE = 'usage: theme "<name> [professional|playful]" or theme 
  *     frames: Object<string, string[][]>}} null when there is no sprite or it is malformed.
  */
 export function normalizeSprite(rawPalette, rawPhases) {
-  if (!isPlainObject(rawPalette)) return null
-  /** @type {Object<string, string>} */
-  var palette = {}
-  for (var key in rawPalette) {
-    if (key.length !== 1) return null
-    if (typeof rawPalette[key] === "string" && rawPalette[key].length <= 40) palette[key] = rawPalette[key]
-  }
+  var palette = spritePalette(rawPalette)
+  if (palette === null) return null
   /** @type {Object<string, string[][]>} */
   var frames = {}
-  var cols = 0, rows = 0, any = false
   for (var i = 0; i < PHASES.length; i++) {
-    var rawFrames = rawPhases[PHASES[i]] && rawPhases[PHASES[i]].frames
-    frames[PHASES[i]] = []
-    // No frames, or an empty list (what normalizeTheme writes for such a phase): no sprite here.
-    if (rawFrames === undefined || (Array.isArray(rawFrames) && rawFrames.length === 0)) continue
-    if (!Array.isArray(rawFrames) || rawFrames.length > MAX_FRAMES) return null
-    for (var f = 0; f < rawFrames.length; f++) {
-      var frame = rawFrames[f]
-      if (!Array.isArray(frame) || frame.length < 1 || frame.length > MAX_SPRITE) return null
-      for (var r = 0; r < frame.length; r++) {
-        var row = frame[r]
-        if (typeof row !== "string" || row.length < 1 || row.length > MAX_SPRITE) return null
-        if (cols === 0) { cols = row.length; rows = frame.length }
-        if (row.length !== cols || frame.length !== rows) return null
-      }
-      frames[PHASES[i]].push(frame.slice())
-      any = true
-    }
+    var list = phaseFrames(rawPhases[PHASES[i]])
+    if (list === null) return null
+    frames[PHASES[i]] = list
   }
-  return any ? { palette: palette, cols: cols, rows: rows, frames: frames } : null
+  var all = PHASES.reduce(function(list, p) { return list.concat(frames[p]) }, /** @type {string[][]} */ ([]))
+  var size = sharedSize(all)
+  return size === null ? null : { palette: palette, cols: size.cols, rows: size.rows, frames: frames }
+}
+
+/**
+ * A sprite's palette: one character to a color token. A longer key refuses the palette; a value
+ * that is not a short string is left out.
+ *
+ * @param {*} raw The theme's `palette`.
+ * @returns {?Object<string, string>} null when it is not an object or a key is not one character.
+ */
+export function spritePalette(raw) {
+  if (!isPlainObject(raw)) return null
+  /** @type {Object<string, string>} */
+  var palette = {}
+  for (var key in raw) {
+    if (key.length !== 1) return null
+    if (typeof raw[key] === "string" && raw[key].length <= 40) palette[key] = raw[key]
+  }
+  return palette
+}
+
+/**
+ * One phase's frames, each a copy of a well-formed frame (frameSize).
+ *
+ * @param {*} raw The phase's entry in the theme's `phases`.
+ * @returns {?string[][]} [] for no frames or an empty list (what normalizeTheme writes for such
+ *     a phase); null for a list that is not one, too long, or holds a malformed frame.
+ */
+export function phaseFrames(raw) {
+  var rawFrames = raw && raw.frames
+  if (rawFrames === undefined || (Array.isArray(rawFrames) && rawFrames.length === 0)) return []
+  if (!Array.isArray(rawFrames) || rawFrames.length > MAX_FRAMES) return null
+  /** @type {string[][]} */
+  var out = []
+  for (var f = 0; f < rawFrames.length; f++) {
+    if (frameSize(rawFrames[f]) === null) return null
+    out.push(rawFrames[f].slice())
+  }
+  return out
+}
+
+/**
+ * The size of one frame: rows of text, as many and as long as MAX_SPRITE allows, all of the
+ * first row's length.
+ *
+ * @param {*} frame A frame.
+ * @returns {?{cols: number, rows: number}} null when it is malformed.
+ */
+export function frameSize(frame) {
+  if (!Array.isArray(frame) || frame.length < 1 || frame.length > MAX_SPRITE) return null
+  var cols = typeof frame[0] === "string" ? frame[0].length : 0
+  var ok = frame.every(function(row) { return typeof row === "string" && row.length >= 1 && row.length <= MAX_SPRITE && row.length === cols })
+  return ok ? { cols: cols, rows: frame.length } : null
+}
+
+/**
+ * The size every frame shares, so the card does not change shape as the phase moves.
+ *
+ * @param {string[][]} frames Every phase's frames, each well formed (frameSize).
+ * @returns {?{cols: number, rows: number}} null when there is no frame or two sizes differ.
+ */
+export function sharedSize(frames) {
+  if (frames.length === 0) return null
+  var first = { cols: frames[0][0].length, rows: frames[0].length }
+  var same = frames.every(function(f) { return f.length === first.rows && f[0].length === first.cols })
+  return same ? first : null
 }
 
 /**
@@ -161,7 +225,7 @@ export function themeEmoji(raw) {
  * Reads a theme file's text: a text over MAX_THEME_CHARS is not parsed on the shell's thread.
  *
  * @param {string} text The file's content; untrusted.
- * @returns {{theme: ?Theme, emoji: string, status: string}} The normalized theme or null, its
+ * @returns {{theme: ?Theme, emoji: string, status: ThemeStatus}} The normalized theme or null, its
  *     emoji (themeEmoji) or "", and "ok" or "invalid".
  */
 export function parseThemeText(text) {
@@ -189,24 +253,31 @@ export function normalizeTheme(raw) {
   /** @type {Theme} */
   var theme = { progress: raw.progress === true, palette: sprite ? sprite.palette : {},
                 cols: sprite ? sprite.cols : 0, rows: sprite ? sprite.rows : 0, phases: {} }
-  PHASES.forEach(function(name) {
-    var p = rawPhases[name] && typeof rawPhases[name] === "object" ? rawPhases[name] : {}
-    var ms = numberOrNaN(p.frameMs)
-    var count = sprite ? sprite.frames[name].length : 0
-    var loopFrom = typeof p.loopFrom === "number" && Math.floor(p.loopFrom) === p.loopFrom &&
-                   p.loopFrom >= 0 && p.loopFrom < count ? p.loopFrom : 0
-    var color = typeof p.color === "string" ? p.color.trim() : ""
-    var caption = typeof p.caption === "string" || typeof p.caption === "number" ? cleanText(String(p.caption), 80) : ""
-    theme.phases[name] = {
-      color: color.length <= 40 ? color : "",
-      caption: caption,
-      frames: sprite ? sprite.frames[name] : [],
-      frameMs: isFinite(ms) ? Math.min(5000, Math.max(80, Math.round(ms))) : DEFAULT_FRAME_MS,
-      shake: p.shake === true,
-      loopFrom: loopFrom
-    }
-  })
+  PHASES.forEach(function(name) { theme.phases[name] = phaseLook(rawPhases[name], sprite ? sprite.frames[name] : []) })
   return theme
+}
+
+/**
+ * One phase's look: its color, caption, frames and timing, each checked or given its default.
+ *
+ * @param {*} raw The phase's entry in the theme's `phases`.
+ * @param {string[][]} frames Its frames, checked (normalizeSprite), or [] without a sprite.
+ * @returns {PhaseLook}
+ */
+export function phaseLook(raw, frames) {
+  var p = raw && typeof raw === "object" ? raw : {}
+  var ms = numberOrNaN(p.frameMs)
+  var loopFrom = typeof p.loopFrom === "number" && Math.floor(p.loopFrom) === p.loopFrom &&
+                 p.loopFrom >= 0 && p.loopFrom < frames.length ? p.loopFrom : 0
+  var color = typeof p.color === "string" ? p.color.trim() : ""
+  return {
+    color: color.length <= 40 ? color : "",
+    caption: typeof p.caption === "string" || typeof p.caption === "number" ? cleanText(String(p.caption), 80) : "",
+    frames: frames,
+    frameMs: isFinite(ms) ? Math.min(5000, Math.max(80, Math.round(ms))) : DEFAULT_FRAME_MS,
+    shake: p.shake === true,
+    loopFrom: loopFrom
+  }
 }
 
 /**
@@ -224,17 +295,12 @@ export function normalizeTheme(raw) {
  *     for, also while pending), "fallback" (the mode's default) or "none" (plain defaults).
  */
 export function pickTheme(name, user, shipped, fallback) {
-  var error = ""
   var pending = { theme: null, error: "", pending: true, source: "asked" }
-  if (user.status === "ok") return { theme: user.theme, error: "", pending: false, source: "asked" }
-  if (user.status === "loading") return pending
-  if (user.status === "invalid") {
-    error = 'theme "' + name + '" is not valid JSON or cannot be read'
-  } else {
-    if (shipped.status === "ok") return { theme: shipped.theme, error: "", pending: false, source: "asked" }
-    if (shipped.status === "loading") return pending
-    error = 'theme "' + name + '" not found'
-  }
+  // The file that answers for the name: the user's, or the shipped one when the user has none.
+  var asked = user.status === "missing" ? shipped : user
+  if (asked.status === "ok") return { theme: asked.theme, error: "", pending: false, source: "asked" }
+  if (asked.status === "loading") return pending
+  var error = user.status === "invalid" ? 'theme "' + name + '" is not valid JSON or cannot be read' : 'theme "' + name + '" not found'
   if (fallback.status === "ok") return { theme: fallback.theme, error: error, pending: false, source: "fallback" }
   if (fallback.status === "loading") return pending
   return { theme: normalizeTheme({}), error: error + "; default theme unavailable", pending: false, source: "none" }
@@ -244,7 +310,7 @@ export function pickTheme(name, user, shipped, fallback) {
  * The playful character a card shows, from the theme its slot picked (pickTheme's `source`):
  * the name asked for, the mode's fallback, or "" with plain defaults.
  *
- * @param {string} source "asked", "fallback" or "none".
+ * @param {"asked"|"fallback"|"none"} source What the slot picked.
  * @param {string} playful The playful character asked for.
  * @returns {string}
  */
@@ -281,7 +347,7 @@ export function nextFrame(index, count, loopFrom) {
  * Whether the sprite jolts as soon as it shows this phase: only angry, only when the theme asks
  * for it, and only without an intro (with one, the jolt waits for the loop: joltOnStep).
  *
- * @param {string} phase The phase name.
+ * @param {Phase} phase The phase name.
  * @param {PhaseLook} spec The phase's look.
  * @returns {boolean}
  */
@@ -294,7 +360,7 @@ export function joltOnEnter(phase, spec) {
  * that is, on the step from frame `loopFrom - 1` to `loopFrom`. That step happens once per
  * intro, since the loop comes back to `loopFrom` from its last frame.
  *
- * @param {string} phase The phase name.
+ * @param {Phase} phase The phase name.
  * @param {PhaseLook} spec The phase's look.
  * @param {number} from The frame shown before the step.
  * @param {number} to The frame shown after it.
@@ -317,10 +383,10 @@ export function joltOnStep(phase, spec, from, to) {
 export function sameArt(before, after) {
   if (!before || !after) return false
   if (before.cols !== after.cols || before.rows !== after.rows) return false
-  if (JSON.stringify(before.palette) !== JSON.stringify(after.palette)) return false
+  if (!sameJson(before.palette, after.palette)) return false
   return PHASES.every(function(name) {
     var a = before.phases[name], b = after.phases[name]
-    return a.loopFrom === b.loopFrom && JSON.stringify(a.frames) === JSON.stringify(b.frames)
+    return a.loopFrom === b.loopFrom && sameJson(a.frames, b.frames)
   })
 }
 
@@ -363,7 +429,7 @@ export function themeCatalog(userFiles, shippedFiles) {
     (files || []).forEach(function(/** @type {string} */ f) {
       var m = /^(.*)\.json$/.exec(String(f))
       // Not a name every object already has (`__proto__.json`): it would key Object.prototype.
-      if (!m || !isThemeName(m[1]) || Object.prototype.hasOwnProperty.call(Object.prototype, m[1])) return
+      if (!m || !isThemeName(m[1]) || hasOwn(Object.prototype, m[1])) return
       byName[m[1]] = byName[m[1]] || {}
       byName[m[1]][where] = true
     })
@@ -391,34 +457,62 @@ export function themeCatalog(userFiles, shippedFiles) {
  */
 export function formatThemeList(catalog, effective, rotation) {
   var strategy = isStrategy(effective.playful) ? effective.playful : ""
-  var pool = strategy ? rotationPool(catalog.map(function(t) { return t.name }), effective.professional,
-                                     rotation ? rotation.exclude : []) : []
+  return themeTable(themeRows(catalog, effective, strategy ? rotation || { exclude: [], next: "" } : null), effective)
+    .concat(strategy ? ["playful: strategy " + strategy + " (picks from the pool; see next)"] : []).join("\n")
+}
+
+/**
+ * The rows of `themes`: each theme of the catalog with its source and, with a strategy, its
+ * marks; then each theme a mode asks for that is missing.
+ *
+ * @param {{name: string, source: string}[]} catalog From themeCatalog.
+ * @param {{professional: string, playful: string}} effective The theme or strategy each mode uses.
+ * @param {?{exclude: string[], next: string}} rotation The rotation when playful uses a
+ *     strategy, else null.
+ * @returns {{name: string, source: string}[]}
+ */
+export function themeRows(catalog, effective, rotation) {
+  var pool = rotation ? rotationPool(catalog.map(function(t) { return t.name }), effective.professional, rotation.exclude) : []
   var rows = catalog.map(function(t) {
-    var marks = []
-    if (strategy && pool.indexOf(t.name) >= 0) marks.push("in pool")
-    if (strategy && rotation && rotation.exclude.indexOf(t.name) >= 0) marks.push("excluded")
-    if (strategy && rotation && rotation.next === t.name) marks.push("next")
+    var marks = rotation ? themeMarks(t.name, pool, rotation) : []
     return { name: t.name, source: t.source + (marks.length ? ", " + marks.join(", ") : "") }
   })
-  MODES.forEach(function(m) {
-    if (m === "playful" && strategy) return
+  MODES.filter(function(m) { return !(m === "playful" && rotation) }).forEach(function(m) {
     if (!rows.some(function(r) { return r.name === effective[m] }))
       rows.push({ name: effective[m], source: "missing: falls back to " + FALLBACK_THEMES[m] })
   })
+  return rows
+}
+
+/**
+ * What `themes` marks on a theme under a strategy: in the pool, excluded, next.
+ *
+ * @param {string} name The theme.
+ * @param {string[]} pool The rotation's pool.
+ * @param {{exclude: string[], next: string}} rotation The rotation.
+ * @returns {string[]}
+ */
+export function themeMarks(name, pool, rotation) {
+  return [pool.indexOf(name) >= 0 ? "in pool" : "", rotation.exclude.indexOf(name) >= 0 ? "excluded" : "",
+          rotation.next === name ? "next" : ""].filter(function(m) { return m !== "" })
+}
+
+/**
+ * The rows of `themes` as aligned lines, each ending with the modes that use the theme.
+ *
+ * @param {{name: string, source: string}[]} rows From themeRows.
+ * @param {{professional: string, playful: string}} effective The theme or strategy each mode uses.
+ * @returns {string[]}
+ */
+export function themeTable(rows, effective) {
   var nameW = Math.max.apply(null, rows.map(function(r) { return r.name.length }))
   var srcW = Math.max.apply(null, rows.map(function(r) { return r.source.length }))
-  /**
-   * Pads a string with spaces to a width.
-   *
-   * @param {string} s The text.
-   * @param {number} w The width.
-   * @returns {string}
-   */
-  function pad(s, w) { while (s.length < w) s += " "; return s }
+  /** @param {string} t @param {number} w @returns {string} The text padded with spaces to the width. */
+  var pad = function(t, w) { return t + " ".repeat(Math.max(0, w - t.length)) }
   return rows.map(function(r) {
     var users = MODES.filter(function(m) { return effective[m] === r.name })
     return (pad(r.name, nameW) + "  " + pad(r.source, srcW) + (users.length ? "  <- " + users.join(", ") : "")).replace(/\s+$/, "")
-  }).concat(strategy ? ["playful: strategy " + strategy + " (picks from the pool; see next)"] : []).join("\n")
+  })
 }
 
 /**
@@ -434,25 +528,60 @@ export function formatThemeList(catalog, effective, rotation) {
  */
 export function themeCommand(spec, overrides, available, activeMode) {
   var words = String(spec || "").trim().split(/\s+/).filter(function(w) { return w !== "" })
-  if (words.length < 1 || words.length > 2) return { error: THEME_USAGE }
   var mode = words.length === 2 ? words[1] : ""
-  if (mode !== "" && /** @type {string[]} */ (MODES).indexOf(mode) < 0) return { error: THEME_USAGE }
+  if (words.length < 1 || words.length > 2 || (mode !== "" && /** @type {readonly string[]} */ (MODES).indexOf(mode) < 0)) return { error: THEME_USAGE }
   /** @type {ThemeChoice} */
-  var next = {}
-  MODES.forEach(function(m) { if (overrides && isThemeName(overrides[m])) next[m] = overrides[m] })
-  if (words[0] === "reset") {
-    (mode !== "" ? [mode] : MODES).forEach(function(m) { delete next[m] })
-    return { overrides: next, message: (mode !== "" ? mode + " theme" : "themes") + " back to ominous.json" }
-  }
-  var name = words[0]
-  if (isStrategy(name)) {
-    if (mode === "professional") return { error: "a strategy picks a playful character: " + name + " cannot be the professional theme" }
-  } else if (!isThemeName(name) || (available || []).indexOf(name) < 0)
-    return { error: 'no theme ' + quoted(name) + '; available: ' + (available || []).filter(function(n) { return !isStrategy(n) }).join(", ")
-                    + "; strategies (playful): " + STRATEGY_NAMES.join(", ") }
-  mode = mode || "playful"
-  next[mode] = name
-  return { overrides: next,
-           message: mode + " theme: " + name + (activeMode !== mode
+  var saved = {}
+  MODES.forEach(function(m) { if (overrides && isThemeName(overrides[m])) saved[m] = overrides[m] })
+  if (words[0] === "reset") return themeReset(saved, mode)
+  return themeChoose(words[0], mode, saved, available || [], activeMode)
+}
+
+/**
+ * `theme reset [mode]`: the saved choice without that mode, or without both.
+ *
+ * @param {ThemeChoice} saved The saved choice so far, checked.
+ * @param {string} mode A mode, or "" for both.
+ * @returns {{overrides: ThemeChoice, message: string}}
+ */
+export function themeReset(saved, mode) {
+  (mode !== "" ? [mode] : MODES).forEach(function(m) { delete saved[/** @type {Mode} */ (m)] })
+  return { overrides: saved, message: (mode !== "" ? mode + " theme" : "themes") + " back to ominous.json" }
+}
+
+/**
+ * `theme "<name> [mode]"`: the saved choice with the name for the mode (playful when none), or
+ * why not (themeRefusal).
+ *
+ * @param {string} name The name asked for.
+ * @param {string} mode The mode asked for, or "".
+ * @param {ThemeChoice} saved The saved choice so far, checked.
+ * @param {string[]} available The theme names on disk.
+ * @param {string} activeMode The mode the card is in.
+ * @returns {{error: string}|{overrides: ThemeChoice, message: string}}
+ */
+export function themeChoose(name, mode, saved, available, activeMode) {
+  var refusal = themeRefusal(name, mode, available)
+  if (refusal !== "") return { error: refusal }
+  var m = /** @type {Mode} */ (mode || "playful")
+  saved[m] = name
+  return { overrides: saved,
+           message: m + " theme: " + name + (activeMode !== m
              ? " (the card is in " + activeMode + " mode: press M on it, or click its switch)" : "") }
+}
+
+/**
+ * Why `theme` refuses a name for a mode: a strategy for professional, or a theme not on disk.
+ *
+ * @param {string} name The name asked for.
+ * @param {string} mode The mode asked for, or "" for playful.
+ * @param {string[]} available The theme names on disk.
+ * @returns {string} The refusal, or "".
+ */
+export function themeRefusal(name, mode, available) {
+  if (isStrategy(name))
+    return mode === "professional" ? "a strategy picks a playful character: " + name + " cannot be the professional theme" : ""
+  if (isThemeName(name) && available.indexOf(name) >= 0) return ""
+  return 'no theme ' + quoted(name) + '; available: ' + available.filter(function(n) { return !isStrategy(n) }).join(", ")
+         + "; strategies (playful): " + STRATEGY_NAMES.join(", ")
 }

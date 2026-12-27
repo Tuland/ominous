@@ -1,15 +1,19 @@
 #!/usr/bin/env node
-// Measures the code for a refactor round, read only: the size of each function against its
-// file's median, the string literals compared with ===, !==, ==, != or after `case`, and the
+// Measures the code, read only: the branches, block nesting and returns of
+// each function against absolute thresholds, the size of each function against its file's
+// median, the string literals compared with ===, !==, ==, != or after `case`, and the
 // number literals repeated in at least three places.
 //   tools/code-metrics.mjs [file...]
 // With no file it reads logic/*.mjs, the root *.qml and components/*.qml.
 // There is no parser: one pass blanks comments and string, template and regex literals, keeping
 // line breaks (so line numbers stay right) and the quotes around each string literal, and the
-// three measures read what is left. Limits: arrow functions are not measured; a `/` starts a
+// measures read what is left. Limits: arrow functions are not measured (their code counts in
+// the function around them); a function nested in another is measured alone and left out of
+// its parent's complexity, not of its parent's size; a `/` starts a
 // regex literal when it follows an operator, an opening bracket or a keyword such as `return`,
-// which is a heuristic. A measuring aid for the ominous-refactor skill, not a check: nothing
-// fails on its numbers. It writes no file and runs no program.
+// which is a heuristic. A measuring aid: the Review grades its complexity numbers as the
+// "Design" section of docs/contributing/development.md says ("Complexity"), and a code-quality
+// round (the ominous-refactor skill) reads them all; the tool itself fails nothing. It writes no file and runs no program.
 // Exit status: 0 done, 1 a file cannot be read, 2 bad usage.
 import { readFileSync, readdirSync } from "node:fs"
 import { relative, resolve } from "node:path"
@@ -19,6 +23,13 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url))
 // A function is listed when it has at least MIN_LINES lines and MIN_RATIO times its file's median.
 const MIN_LINES = 20
 const MIN_RATIO = 3
+// A function is listed for complexity when one of its counts reaches its threshold. Set by
+// measuring the shipped code (see openspec/changes/archive/2026-12-28-logic-quality-and-logs): they list the functions
+// that answer several questions, and keep defaults (`||`), short texts (`?`) and returned
+// object literals out.
+const MAX_BRANCHES = 6
+const MAX_NESTING = 4
+const MAX_RETURNS = 7
 // A number is listed when it appears in at least MIN_PLACES places (0, 1 and 2 never are).
 const MIN_PLACES = 3
 const REGEX_KEYWORDS = new Set(["return", "typeof", "case", "in", "of", "delete", "void", "throw",
@@ -196,10 +207,44 @@ function lineFinder(code) {
 }
 
 /**
+ * The branches, deepest block nesting and returns of a function body, nested bodies blanked.
+ * Branches: `if` (an `else if` once), `case`, `for`, `while`, `catch`; `&&`, `||` and `?` are
+ * not counted. Nesting: braces that open a block (after `)`, `=>`, `else`, `try`, `do`,
+ * `finally`, or a QML return type for the body itself); an object or array literal does not count.
+ *
+ * @param {string} body The blanked body, from its opening brace to its closing one.
+ * @returns {{branches: number, nesting: number, returns: number}} The three counts.
+ */
+function complexity(body) {
+  const branches = (body.match(/\b(?:if|case|for|while|catch)\b/g) || []).length
+  const returns = (body.match(/\breturn\b/g) || []).length
+  /** @type {boolean[]} */
+  const stack = []
+  let depth = 0
+  let nesting = 0
+  for (let k = 0; k < body.length; k++) {
+    const c = body[k]
+    if (c === "{") {
+      let b = k - 1
+      while (b >= 0 && /\s/.test(body[b])) b--
+      // The last few characters before the brace: enough for `finally`.
+      const before = body.slice(Math.max(0, b - 7), b + 1)
+      const block = k === 0 || /(?:\)|=>|(?:^|[^\w$])(?:else|try|do|finally))$/.test(before)
+      stack.push(block)
+      if (block) nesting = Math.max(nesting, ++depth)
+    } else if (c === "}" && stack.length > 0) {
+      if (stack.pop()) depth--
+    }
+  }
+  return { branches: branches, nesting: nesting, returns: returns }
+}
+
+/**
  * Measures one source text.
  *
  * @param {string} text The source.
- * @returns {{functions: {name: string, line: number, lines: number}[],
+ * @returns {{functions: {name: string, line: number, lines: number, open: number, close: number,
+ *   branches: number, nesting: number, returns: number}[],
  *   comparisons: {value: string, line: number}[], numbers: {value: string, line: number}[]}}
  *   Each function written with the `function` keyword (its line, and its lines from the opening
  *   brace to the closing one), each string literal compared, and each number literal other
@@ -220,7 +265,22 @@ export function scanText(text) {
     const close = braces.get(open)
     if (close === undefined) continue
     functions.push({ name: m[1] || "(anonymous)", line: lineAt(m.index ?? 0),
-      lines: lineAt(close) - lineAt(open) + 1 })
+      lines: lineAt(close) - lineAt(open) + 1, open: open, close: close })
+  }
+  // In the order of the text, a function's nested ones follow it, up to its closing brace.
+  for (let k = 0; k < functions.length; k++) {
+    const f = functions[k]
+    // The body without the bodies of the functions nested in it, which are measured alone.
+    const parts = []
+    let from = f.open
+    for (let j = k + 1; j < functions.length && functions[j].open < f.close; j++) {
+      const g = functions[j]
+      if (g.open < from) continue
+      parts.push(code.slice(from, g.open), " ".repeat(g.close - g.open + 1))
+      from = g.close + 1
+    }
+    parts.push(code.slice(from, f.close + 1))
+    Object.assign(f, complexity(parts.join("")))
   }
   // A string literal right after an operator or `case` starts at its opening quote; one right
   // before an operator is found by its closing quote.
@@ -283,10 +343,12 @@ function countLines(map, label, min) {
  * The three measures over some files, as plain text.
  *
  * @param {{name: string, text: string}[]} files Each file's name, as printed, and its text.
- * @returns {string} Three sections: function sizes, literal comparisons, repeated numbers.
+ * @returns {string} Four sections: function complexity, function sizes, literal comparisons,
+ *   repeated numbers.
  */
 export function report(files) {
   const big = []
+  const complex = []
   /** @type {Map<string, {count: number, files: Set<string>}>} */
   const literals = new Map()
   /** @type {Map<string, {count: number, files: Set<string>}>} */
@@ -296,14 +358,23 @@ export function report(files) {
     const s = scanText(f.text)
     const mid = median(s.functions.map((fn) => fn.lines))
     for (const fn of s.functions)
+      if (fn.branches >= MAX_BRANCHES || fn.nesting >= MAX_NESTING || fn.returns >= MAX_RETURNS)
+        complex.push({ ...fn, file: f.name })
+    for (const fn of s.functions)
       if (fn.lines >= MIN_LINES && fn.lines >= MIN_RATIO * mid) big.push({ ...fn, file: f.name, median: mid })
     for (const c of s.comparisons) count(literals, c.value, f.name)
     if (s.comparisons.length > 0) perFile.push(f.name + " " + s.comparisons.length)
     for (const n of s.numbers) count(numbers, n.value, f.name)
   }
   big.sort((a, b) => b.lines - a.lines)
+  complex.sort((a, b) => b.branches - a.branches || b.nesting - a.nesting || b.returns - a.returns)
   const none = (lines) => lines.length > 0 ? lines : ["  (none)"]
   return [
+    "Function complexity (at least " + MAX_BRANCHES + " branches, nesting " + MAX_NESTING + " or " +
+      MAX_RETURNS + " returns; most branches first)",
+    ...none(complex.map((f) => "  " + f.file + ":" + f.line + " " + f.name + ": " + f.branches +
+      " branches, nesting " + f.nesting + ", " + f.returns + " returns")),
+    "",
     "Function sizes (at least " + MIN_LINES + " lines and " + MIN_RATIO + " times the file's median, largest first)",
     ...none(big.map((f) => "  " + f.file + ":" + f.line + " " + f.name + ": " + f.lines + " lines (file median " + f.median + ")")),
     "",

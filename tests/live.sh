@@ -360,6 +360,17 @@ no_title_in_status() {
 }
 check "status never prints a meeting title" no_title_in_status
 
+# The spec "Log lines hold no outside text" and "The last event in status": a card with a
+# made-up title leaves it out of the journal, and status names the last line logged.
+no_title_in_log() {
+  local since; since=$(date '+%Y-%m-%d %H:%M:%S')
+  [[ $(omarchy-shell ominous preview "relaxed professional SECRET_TITLE_QQ") == ok ]] && wait_for 15 overlay_open || return 1
+  hide; wait_for 15 overlay_closed
+  jsonget "isinstance(d['lastEvent'], str) and d['lastEvent'] != '' and isinstance(d['lastEventAt'], str)" | grep -qx True || return 1
+  ! journalctl --user -t omarchy-shell --since "$since" -o cat | grep -q SECRET_TITLE_QQ
+}
+check "the journal never holds a meeting title, and status names the last line logged" no_title_in_log
+
 # ---- saved mode
 block "mode"
 # Whether the service reports mode $1.
