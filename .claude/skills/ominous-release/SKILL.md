@@ -90,10 +90,12 @@ diff each; this one sees the release.
    full record, the commit a narrowed audit diffs from (never this release's `<C>`); a **new
    name** an external program, a file read or written, an IPC verb or an input field that the
    code at the base does not use (step 1 of the decision). The **shipped files** are the QML
-   files at the root, `components/`, every `.js` file at the root (`Logic.js` today), `themes/`
-   and `manifest.json` except its `version` line; the **code files**, where names are looked
-   up, are `*.qml`, `components/*.qml` and `*.js` (theme JSON would make an agenda field named
-   like a theme key, `color`, look known).
+   files at the root, `components/`, every `.js` file at the root, every file in `logic/`,
+   `themes/` and `manifest.json` except its `version` line; the **code files**, where names are
+   looked up, are `*.qml`, `components/*.qml`, `*.js` and `logic/*.mjs` (theme JSON would make
+   an agenda field named like a theme key, `color`, look known, and so would the quoted names in
+   the `.mjs` files of `tools/` and `tests/`; `*.js` finds a name in `Logic.js` at a base before
+   the logic moved to `logic/`).
 
    The **record** is the newest tag `vX.Y.Z` that is an ancestor of `HEAD` and has a line
    starting with `Audit: full at ` (`git tag --merged HEAD --sort=-v:refname --format='%(refname:short)%n%(contents)' 'v*'`).
@@ -121,7 +123,7 @@ diff each; this one sees the release.
       the record lacks a field measured now, or `git diff <base>..HEAD` brings a new name.
       Find the new names this way:
       - *Inventory*, from every added line of `git diff <base>..HEAD -- '*.qml'
-        'components/*.qml' '*.js'`. What counts is what the line does, not its form; the
+        'components/*.qml' '*.js' 'logic/*.mjs'`. What counts is what the line does, not its form; the
         forms below are the ones in the code today, not a closed list:
         - programs: every external program a line runs, named as executed with its
           subcommand (`omacal agenda`, `omacal calendars`, `timeout`, `head`), from an argument
@@ -129,7 +131,7 @@ diff each; this one sees the release.
           `execDetached`, or a `bash -c` string (shell builtins such as `set`, `ulimit`, `trap`,
           `wait` are not programs);
         - files: every file name, path or folder read, written or listed (`FileView`,
-          `FolderListModel`, `folder:`, a path built in `Logic.js`);
+          `FolderListModel`, `folder:`, a path built in `logic/`);
         - IPC verbs: every `function <verb>(` inside an `IpcHandler`, and every `case "<verb>"`
           of `command()`;
         - input fields and keys, each with its **data class** (agenda entry, calendar list,
@@ -143,10 +145,10 @@ diff each; this one sees the release.
       - *Lookups* at the base, one per kind:
 
         ```
-        command      git grep -nwF '<name>' <base> -- '*.qml' 'components/*.qml' '*.js'
-        file         git grep -nF '<file name>' <base> -- '*.qml' 'components/*.qml' '*.js'
+        command      git grep -nwF '<name>' <base> -- '*.qml' 'components/*.qml' '*.js' 'logic/*.mjs'
+        file         git grep -nF '<file name>' <base> -- '*.qml' 'components/*.qml' '*.js' 'logic/*.mjs'
         IPC verb     git grep -nE 'function <name>\(|case "<name>"' <base> -- Service.qml   (inside the IpcHandler or command() only)
-        field, key   git grep -nE '\.<name>\b|"<name>"' <base> -- '*.qml' 'components/*.qml' '*.js'
+        field, key   git grep -nE '\.<name>\b|"<name>"' <base> -- '*.qml' 'components/*.qml' '*.js' 'logic/*.mjs'
         ```
 
       - *Same action*: a match counts only on a line that does the same thing at the base: runs
@@ -251,8 +253,10 @@ gate 2 (step 4.5), right after the push of `main`, so keep this audit at least a
 1. In `CHANGELOG.md` (Keep a Changelog), rename `## [Unreleased]` to `## [X.Y.Z] - <today, YYYY-MM-DD>` and put a
    new empty `## [Unreleased]` above it (after a spent version, also give the old section its
    `Not tagged:` line: step 4, "The version rule"). Check the entries: user-visible only, and every `ominous.json` key added since the last tag is
-   named (`git show <tag>:Logic.js | grep -o '^  { key: "[A-Za-z]*"'` against the same on the
-   working tree; before the tag has `CONFIG_FIELDS`, compare `DEFAULTS` by eye), grouped as
+   named (`node --input-type=module -e 'import { L, logicAt } from "./tools/logic.mjs"; const
+   keys = (o) => o.CONFIG_FIELDS.map((f) => f.key), old = keys(logicAt("<tag>")); console.log({
+   added: keys(L).filter((k) => !old.includes(k)), removed: old.filter((k) => !keys(L).includes(k)) })'`,
+   which reads the tag in either layout, `logic/` or `Logic.js`), grouped as
    Added / Changed / Fixed (Removed and Security when needed), breaking items first with what
    the user does about them. Update the compare links at the bottom.
 2. Set `version` in `manifest.json` to `X.Y.Z`.

@@ -2,7 +2,7 @@
 # The capture helpers shared by the scripts that photograph the card or the bar panel, or that
 # need the Omarchy theme in use: tools/shoot-card.sh, tools/shoot-panel.sh, tools/make-preview.sh,
 # tools/make-doc-images.sh and tests/theme-check.sh source it; it is never run on its own.
-# tests/tools.test.mjs ties CAPTURE_HOLD_SECONDS to HOLD_MAX_SECONDS of Logic.js and ALERT_LAYER to
+# tests/tools.test.mjs ties CAPTURE_HOLD_SECONDS to HOLD_MAX_SECONDS of logic/card.mjs and ALERT_LAYER to
 # the namespace in Alert.qml, and checks that the scripts that source it write neither value.
 
 # Seconds of each hold of real alerts: the longest hold the plugin takes (HOLD_MAX_SECONDS).

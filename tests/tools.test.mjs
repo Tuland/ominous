@@ -1,4 +1,4 @@
-// The tools' copies of the plugin's values: tools/capture.sh against Logic.js and Alert.qml, the
+// The tools' copies of the plugin's values: tools/capture.sh against logic/ and Alert.qml, the
 // sample notices of tools/still-payload.mjs against NOTICE_KINDS, the blocks of tests/live.sh, and
 // the test files tests/run.sh --no-writes skips.
 import assert from "node:assert/strict"

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Writes the two files derived from the config declaration in Logic.js:
+// Writes the two files derived from the config declaration in logic/config.mjs:
 //   docs/ominous.example.jsonc   the printed config with every default, to copy as a start
 //   docs/ominous.schema.json     the JSON Schema editors use for ominous.json
 //   tools/make-config-docs.mjs          write both

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Prints the payload of a still card for tools/shoot-card.sh, built from Logic.js.
+// Prints the payload of a still card for tools/shoot-card.sh, built from logic/.
 //   tools/still-payload.mjs <mode> <phase> <theme-file> <title> <link> <notice> <frame>
-// <notice> is empty (none) or any kind of NOTICE_KINDS in Logic.js; STILL_NOTICES has one sample
+// <notice> is empty (none) or any kind of NOTICE_KINDS in logic/card.mjs; STILL_NOTICES has one sample
 // for each (tests/tools.test.mjs checks that the two lists match). Every time comes from a fixed
 // clock face of today, never from now, so the same arguments give the same picture: the meeting
 // runs 10:00-10:30, relaxed and tense are drawn at 09:50:30, angry at 10:01:35, a move goes to

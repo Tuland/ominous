@@ -26,7 +26,7 @@ step 2.5.
 | `components/ActionButton.qml`, `components/LinkNotice.qml`, `components/ModeSwitch.qml`, `components/PhaseSprite.qml`, `components/PixelSprite.qml`, `components/ProgressLine.qml` (the card's pieces) | The sources of `Alert.qml` |
 | `components/SettingsPanel.qml` (the panel's content) | The sources of `BarWidget.qml` |
 | `components/ThemeSlot.qml`, `components/ThemeFile.qml` (the service's theme reads) | "User theme files", "User theme file names", "`service.json`" (the character's file name) |
-| `Logic.js`, and any other `.js` file at the root | Every source |
+| `logic/`, and any `.js` file at the root | Every source |
 | `themes/` | "User theme files" (the shipped ones go through the same checks) |
 | `manifest.json` (beyond its `version` line) | Every source: it names the files the shell loads |
 
@@ -96,8 +96,9 @@ boundary; its payload is still checked, so a hand-made one behaves like a real a
 
 ## APIs not allowed
 
-None of these is in the plugin, and `tests/style.test.mjs` fails when one appears in a `.qml` or
-`Logic.js` file, because each runs or loads something from a string:
+None of these is in the plugin, and `tests/style.test.mjs` fails when one appears in a `.qml`
+file, a `.js` file at the root or a module of `logic/`, because each runs or loads something from
+a string:
 
 - `eval(`
 - `createQmlObject`

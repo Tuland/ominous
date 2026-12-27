@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Static checks: qmllint on the QML files, shellcheck on the scripts, tsc on the JSDoc types
-# of Logic.js, mypy on the Python script.
+# of the modules in logic/, mypy on the Python script.
 #   tools/lint.sh
 #
 # qmllint resolves `qs.Commons` and `qs.Ui` through a temporary `qs` link to the Omarchy shell,
@@ -64,8 +64,8 @@ lint_shell() {
 }
 
 #######################################
-# Checks the JSDoc types of Logic.js with TypeScript, strict. tsc reads a copy without the
-# first line: `.pragma library` is a QML directive, not JavaScript.
+# Checks the JSDoc types of the modules in logic/ with TypeScript, strict, on the files
+# themselves: they are ES modules, so tsc follows their imports.
 # Outputs:
 #   The findings of tsc.
 # Returns:
@@ -76,14 +76,13 @@ lint_js_types() {
     echo "tsc: FAILED (not installed; run mise install)"
     return 1
   fi
-  local dir status
-  dir=$(mktemp -d)
-  sed '1{/^\.pragma library$/d}' Logic.js > "$dir/Logic.js"
-  (cd "$dir" && tsc --noEmit --allowJs --checkJs --strict --target es2017 --lib es2017 Logic.js)
-  status=$?
-  rm -rf "$dir"
-  ((status == 0)) && echo "tsc: clean" || echo "tsc: FAILED"
-  return $((status != 0))
+  if tsc --noEmit --allowJs --checkJs --strict --target es2017 --lib es2017 \
+    --module nodenext --moduleResolution nodenext logic/*.mjs; then
+    echo "tsc: clean"
+    return 0
+  fi
+  echo "tsc: FAILED"
+  return 1
 }
 
 #######################################

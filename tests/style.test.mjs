@@ -1,11 +1,12 @@
 // Every function, component and script carries a doc comment in the repository's style
-// (docs/contributing/development.md, "Code style"): JSDoc in Logic.js and QML, the Google Shell Style Guide
+// (docs/contributing/development.md, "Code style"): JSDoc in logic/ and QML, the Google Shell Style Guide
 // in scripts, Google docstrings in Python. These checks read the source as text: they prove
 // a comment is there and names each parameter, not that it is true.
 import { readdirSync } from "node:fs"
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
-import { read } from "./helpers.mjs"
+import { posix } from "node:path"
+import { L, read } from "./helpers.mjs"
 
 const list = (dir, ext) => readdirSync(new URL("../" + dir + "/", import.meta.url)).filter((f) => f.endsWith(ext)).map((f) => dir + "/" + f)
 
@@ -23,14 +24,20 @@ function blockAbove(lines, i) {
   return j < 0 ? "" : lines.slice(j, i).join("\n")
 }
 
-describe("Logic.js", () => {
-  const lines = read("Logic.js").split("\n")
-  const fns = lines.map((l, i) => [i, /^function (\w+)\(([^)]*)\)/.exec(l)]).filter(([, m]) => m)
+describe("logic/", () => {
+  const files = list("logic", ".mjs")
+  const fns = files.flatMap((file) => {
+    const lines = read(file).split("\n")
+    return lines.map((l, i) => [file, lines, i, /^(?:export )?function (\w+)\(([^)]*)\)/.exec(l)]).filter(([, , , m]) => m)
+  })
 
   test("has its functions", () => assert.ok(fns.length >= 30, "found the functions"))
 
-  for (const [i, m] of fns) {
-    test(m[1] + " has JSDoc with each @param and @returns", () => {
+  for (const file of files)
+    test(file + " opens with a // comment", () => assert.match(read(file).split("\n")[0], /^\/\/ \S/, file + " has no // comment on its first line"))
+
+  for (const [file, lines, i, m] of fns) {
+    test(file + ": " + m[1] + " has JSDoc with each @param and @returns", () => {
       const doc = blockAbove(lines, i)
       assert.ok(doc !== "", m[1] + " has no /** */ block directly above")
       for (const p of m[2].split(",").map((s) => s.trim()).filter((s) => s !== ""))
@@ -271,7 +278,8 @@ describe("APIs that run or load from a string", () => {
   const forbidden = ["eval(", "createQmlObject", "openUrlExternally", "Loader", "Image", "AnimatedImage", "XMLHttpRequest", "ToolTip",
                      "Qt.createComponent", "Qt.include", "FontLoader", "BorderImage", "AnimatedSprite", "MediaPlayer", "Video", "SoundEffect",
                      "Function("]
-  const files = ["Logic.js", ...list(".", ".qml"), ...list("components", ".qml")].map((f) => f.replace(/^\.\//, ""))
+  // The shipped code: every .js file at the root, every module of logic/, the QML.
+  const files = [...list(".", ".js"), ...list("logic", ".mjs"), ...list(".", ".qml"), ...list("components", ".qml")].map((f) => f.replace(/^\.\//, ""))
 
   for (const file of files)
     test(file + " uses none of them", () => {
@@ -582,14 +590,63 @@ describe("the watched files", () => {
   })
 })
 
-describe("lists written by hand that must not fall behind", () => {
-  test("every function of Logic.js is in the index at the top of the file", () => {
-    const text = read("Logic.js")
-    const index = text.split("// ---------------------------------------------------------------- Constants")[0]
-    for (const m of text.matchAll(/^function (\w+)\(/gm))
-      assert.match(index, new RegExp("\\b" + m[1] + "\\b"), "Logic.js: " + m[1] + " is not in the index at the top")
+describe("logic/: the modules behind logic/index.mjs", () => {
+  // A name exported by two modules vanishes from `export *` with no error, and QML reads it as
+  // undefined; logicAt joins the modules into one script, so even private names must not clash.
+  const modules = list("logic", ".mjs").filter((f) => f !== "logic/index.mjs")
+  const declared = modules.flatMap((f) => [...read(f).matchAll(/^(export )?(?:var|function) (\w+)/gm)]
+    .map((m) => ({ file: f, name: m[2], exported: !!m[1] })))
+
+  test("index.mjs re-exports exactly the modules in logic/, and holds no code", () => {
+    const lines = read("logic/index.mjs").split("\n").filter((l) => l.trim() !== "" && !l.startsWith("//"))
+    const named = lines.map((l) => /^export \* from "\.\/([\w-]+\.mjs)"$/.exec(l))
+    assert.deepEqual(lines.filter((l, i) => !named[i]), [], "lines in logic/index.mjs that are not `export * from`")
+    assert.deepEqual(named.map((m) => "logic/" + m[1]).sort(), [...modules].sort())
   })
 
+  test("logic/ holds only modules side by side, and each imports only its siblings", () => {
+    // The checks, tsc and the release pathspecs read logic/*.mjs, and logicAt follows only
+    // `from "./<module>.mjs"`: a folder, another kind of file or another import would go unread.
+    const entries = readdirSync(new URL("../logic/", import.meta.url), { withFileTypes: true })
+    assert.deepEqual(entries.filter((e) => !e.isFile() || !e.name.endsWith(".mjs")).map((e) => e.name), [], "not a module of logic/")
+    for (const f of modules) {
+      const text = read(f)
+      const imports = text.split("\n").filter((l) => /^(import|export)\b.*\bfrom\s*["']/.test(l) || /^import\b/.test(l))
+      for (const l of imports) assert.match(l, /^import \{ [\w$, ]+ \} from "\.\/[\w-]+\.mjs"$/, f + ": " + l)
+      assert.doesNotMatch(text, /\bimport\s*\(/, f + " imports at run time")
+    }
+  })
+
+  test("modules declare top-level names only with var and function", () => {
+    // The names above are read from `var` and `function` lines: a `const`, `let` or `class`, or an
+    // `export { }`, would escape them, and a clash would vanish from L unseen.
+    for (const f of modules) {
+      const other = read(f).split("\n").filter((l) => /^(?:export\s+)?(?:const|let|class|async|default)\b|^export\s*(?:\{|\*|default)/.test(l))
+      assert.deepEqual(other, [], f)
+    }
+  })
+
+  test("no top-level name is declared in two modules", () => {
+    const twice = declared.filter((d, i) => declared.findIndex((e) => e.name === d.name) !== i)
+    assert.deepEqual(twice.map((d) => d.name + " (" + declared.filter((e) => e.name === d.name).map((e) => e.file).join(", ") + ")"), [])
+  })
+
+  test("L holds every module's exports, and none of them is undefined", () => {
+    assert.deepEqual(Object.keys(L).sort(), declared.filter((d) => d.exported).map((d) => d.name).sort())
+    assert.deepEqual(Object.keys(L).filter((n) => L[n] === undefined), [])
+  })
+
+  test("QML imports only logic/index.mjs, as Logic", () => {
+    for (const file of ["Alert.qml", "Service.qml", "BarWidget.qml", ...list("components", ".qml")]) {
+      for (const m of read(file).matchAll(/^import ["']([^"']+\.m?js)["'](?: as (\w+))?/gm)) {
+        assert.equal(posix.join(posix.dirname(file), m[1]), "logic/index.mjs", file + " imports " + m[1])
+        assert.equal(m[2], "Logic", file + " imports " + m[1] + " as " + m[2])
+      }
+    }
+  })
+})
+
+describe("lists written by hand that must not fall behind", () => {
   test("every component is named in docs/contributing/development.md", () => {
     for (const file of list("components", ".qml")) {
       const name = file.replace(/^components\//, "").replace(/\.qml$/, "")

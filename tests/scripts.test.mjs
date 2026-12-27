@@ -1,5 +1,5 @@
-// The tests that run a program: tests/live.sh --dry-run, and tools/logic.mjs reading Logic.js at a
-// git revision. They create temporary folders, so tests/run.sh --no-writes skips this file.
+// The tests that run a program: tests/live.sh --dry-run, and tools/logic.mjs reading the logic at
+// a git revision. They create temporary folders, so tests/run.sh --no-writes skips this file.
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 import { spawnSync } from "node:child_process"
@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from "node:f
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { L, read } from "./helpers.mjs"
-import { logicAt, showAt } from "../tools/logic.mjs"
+import { logicAt, logicFrom } from "../tools/logic.mjs"
 
 const ROOT = new URL("..", import.meta.url).pathname
 /** tests/live.sh's blocks, in the order they run. */
@@ -95,15 +95,36 @@ describe("tests/live.sh --dry-run", () => {
   })
 })
 
+/** The last commit with Logic.js, before the logic was split into logic/. */
+const PRE_SPLIT = "8e630ee837d7c77ced0ce9096315ad79af33036c"
+/** Whether this checkout holds it: the GitHub checkout is shallow and holds only HEAD. */
+const HAS_PRE_SPLIT = spawnSync("git", ["cat-file", "-e", PRE_SPLIT + "^{commit}"], {
+  cwd: ROOT, env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")))
+}).status === 0
+
 describe("tools/logic.mjs logicAt", () => {
-  test("logicAt(HEAD) exposes the functions of HEAD's index, in a context of its own", () => {
+  test("the working tree's modules, joined the way logicAt reads a revision, match L", () => {
+    const joined = logicFrom((path) => read(path))
+    // Functions and regular expressions inside a value compare by their source text.
+    const text = (v) => JSON.stringify(v, (k, x) => typeof x === "function" || Object.prototype.toString.call(x) === "[object RegExp]" ? String(x) : x)
+    assert.deepEqual(Object.keys(joined).sort(), Object.keys(L).sort())
+    for (const name of Object.keys(L)) {
+      if (typeof L[name] === "function") assert.equal(String(joined[name]), String(L[name]), name)
+      else assert.equal(text(joined[name]), text(L[name]), name)
+    }
+    assert.notEqual(joined.previewPayload, L.previewPayload)
+  })
+
+  test("logicAt(HEAD) gives the functions in a context of its own", () => {
     const old = logicAt("HEAD")
-    // The index at the top of Logic.js at HEAD: `//   Section ..... name, name (CONSTANT)`.
-    const names = [...showAt("HEAD", "Logic.js").matchAll(/^\/\/ {3}\S.*? \.{3,} (.*)$/gm)]
-      .flatMap((m) => m[1].replace(/\([^)]*\)/g, "").split(",")).map((n) => n.trim()).filter(Boolean)
-    assert.ok(names.includes("previewPayload"), "found the index")
-    for (const name of names) assert.equal(typeof old[name], "function", name)
+    assert.equal(typeof old.previewPayload, "function")
     assert.notEqual(old.previewPayload, L.previewPayload)
+  })
+
+  test("a revision before the split loads Logic.js", { skip: !HAS_PRE_SPLIT && "the checkout does not hold " + PRE_SPLIT }, () => {
+    const old = logicAt(PRE_SPLIT)
+    assert.equal(typeof old.previewPayload, "function")
+    assert.ok(Array.isArray(old.AGENDA_COMMAND), "AGENDA_COMMAND")
   })
 
   test("a refused revision throws before git runs", () => {
@@ -113,7 +134,7 @@ describe("tools/logic.mjs logicAt", () => {
   })
 
   test("an unknown revision throws with git's reason", () => {
-    assert.throws(() => logicAt("no-such-revision-here"), /git show no-such-revision-here:Logic\.js failed: .*(invalid object name|unknown revision|bad revision|does not exist)/i)
+    assert.throws(() => logicAt("no-such-revision-here"), /git show no-such-revision-here:logic\/index\.mjs failed: .*(invalid object name|unknown revision|bad revision)/i)
   })
 
   test("it reads this repository, whatever GIT_DIR and GIT_WORK_TREE say", () => {

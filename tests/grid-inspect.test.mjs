@@ -510,7 +510,7 @@ describe("grid-inspect: the script", () => {
 
   test("in a copy of the repository: frames not compared exit 0, and the stale check warns", () => {
     const copy = join(scratch, "repo")
-    for (const p of ["Logic.js", "tools/grid-inspect.mjs", "tools/logic.mjs", "tools/draw-themes.py", "tools/art", "themes"]) cpSync(ROOT + p, join(copy, p), { recursive: true })
+    for (const p of ["logic", "tools/grid-inspect.mjs", "tools/logic.mjs", "tools/draw-themes.py", "tools/art", "themes"]) cpSync(ROOT + p, join(copy, p), { recursive: true })
     const git = (...args) => execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: copy, env: noGit, encoding: "utf8" })
     git("init", "-q")
     git("add", ".")
@@ -544,7 +544,7 @@ describe("grid-inspect: the script", () => {
 describe("grid-inspect: a whole theme against a revision", () => {
   test("in a copy of the repository: frames, fields, palette and other keys", () => {
     const copy = join(scratch, "whole")
-    for (const p of ["Logic.js", "tools/grid-inspect.mjs", "tools/logic.mjs", "tools/draw-themes.py", "tools/art", "themes"]) cpSync(ROOT + p, join(copy, p), { recursive: true })
+    for (const p of ["logic", "tools/grid-inspect.mjs", "tools/logic.mjs", "tools/draw-themes.py", "tools/art", "themes"]) cpSync(ROOT + p, join(copy, p), { recursive: true })
     const git = (...args) => execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: copy, env: noGit, encoding: "utf8" })
     git("init", "-q")
     git("add", ".")
@@ -608,7 +608,7 @@ describe("grid-inspect: a whole theme against a revision", () => {
 describe("grid-inspect: read only", () => {
   test("its imports are only what reading needs", () => {
     const imports = [...readFileSync(TOOL, "utf8").matchAll(/^import (.+) from "([^"]+)"$/gm)].map((m) => m[2] + " " + m[1])
-    // ./logic.mjs reads Logic.js, and a file at a revision with `git show`.
+    // ./logic.mjs loads logic/, and reads a file at a revision with `git show`.
     assert.deepEqual(imports.sort(), ["./logic.mjs { L, checkRevision, showAt }", "node:child_process { execFileSync }", "node:fs { closeSync, constants, fstatSync, openSync, readFileSync, readSync }", "node:path { resolve }",
                                       "node:url { fileURLToPath, pathToFileURL }", "node:zlib { inflateSync }"])
   })

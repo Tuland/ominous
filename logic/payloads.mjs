@@ -1,0 +1,226 @@
+// The payloads the overlay receives: built from an event and the config, and checked again on
+// arrival (normalizePayload), for real alerts, test and preview cards and still cards.
+
+import { isDateMs } from "./agenda.mjs"
+import { HOLD_MAX_SECONDS, NOTICE_FIELDS, NOTICE_KINDS } from "./card.mjs"
+import { DEFAULTS, MODES, TIMING_MAX_SECONDS } from "./config.mjs"
+import { PHASES, normalizeTheme } from "./themes.mjs"
+import { cleanText, hostList, numberOrNaN, resolveJoinHosts, safeUrl } from "./values.mjs"
+/** @import { AgendaEvent } from "./agenda.mjs" */
+/** @import { Notice } from "./card.mjs" */
+/** @import { Config } from "./config.mjs" */
+/** @import { Theme } from "./themes.mjs" */
+
+// ---------------------------------------------------------------- Payloads
+// What travels from Service.qml to Alert.qml through the shell's summon.
+
+/**
+ * @typedef {Object} Payload  What the overlay shows, after normalizePayload.
+ * @property {string} title
+ * @property {number} startMs
+ * @property {number} endMs
+ * @property {string} location
+ * @property {string} calendar
+ * @property {string} url  An https link, or "".
+ * @property {?number} dim
+ * @property {number} leadSeconds
+ * @property {number} tenseSeconds
+ * @property {boolean} fullTenseIntro
+ * @property {boolean} returnWhenStarted  Bring the card back when set aside and the meeting starts.
+ * @property {string} mode
+ * @property {{professional: Theme, playful: Theme}} themes
+ * @property {string[]} joinHosts  The recognized join hosts.
+ * @property {?Notice} notice  What changed in the calendar since the card first opened, or null.
+ * @property {?Still} still  A fixed clock and frame for a screenshot (normalizeStill), or null.
+ */
+
+/**
+ * @typedef {Object} Still  A card held still for a screenshot: only screenshot tools send it.
+ * @property {number} nowMs  The time the card draws with, epoch milliseconds; it never advances.
+ * @property {number} frame  The sprite frame shown in every phase (stillFrame).
+ */
+
+/**
+ * The meeting part of a payload, from an OmaCal agenda event.
+ *
+ * @param {AgendaEvent} ev The event.
+ * @returns {Object} title, startMs, endMs, location, calendar (each as one cleaned line) and a safe url.
+ */
+export function eventPayload(ev) {
+  return { title: cleanText(ev.title, 200) || "Meeting", startMs: Number(ev.startMs), endMs: Number(ev.endMs) || 0,
+           location: cleanText(ev.location, 200), calendar: cleanText(ev.calendar, 80), url: safeUrl(ev.conference) }
+}
+
+/**
+ * The look part of a payload: timing, dimming, the mode, both themes (already normalized) and
+ * the recognized join hosts.
+ *
+ * @param {Config} cfg The config.
+ * @param {string} mode The mode in use.
+ * @param {{professional: Theme, playful: Theme}} themes The theme of each mode.
+ * @returns {Object}
+ */
+export function look(cfg, mode, themes) {
+  return { dim: cfg.dim, leadSeconds: cfg.leadSeconds, tenseSeconds: cfg.tenseSeconds,
+           fullTenseIntro: cfg.fullTenseIntro, returnWhenStarted: cfg.returnWhenStarted, mode: mode,
+           themes: themes, joinHosts: resolveJoinHosts(cfg) }
+}
+
+/** The parts of a look a card keeps while it is open: its timing and its veil. */
+export var CARD_TIMING_KEYS = ["leadSeconds", "tenseSeconds", "fullTenseIntro", "dim", "returnWhenStarted"]
+
+/**
+ * The timing and veil of a payload, kept by the service for the card on screen.
+ *
+ * @param {Object<string, *>} payload A payload or a look.
+ * @returns {Object<string, *>}
+ */
+export function cardTiming(payload) {
+  /** @type {Object<string, *>} */
+  var out = {}
+  CARD_TIMING_KEYS.forEach(function(k) { if (payload && payload[k] !== undefined) out[k] = payload[k] })
+  return out
+}
+
+/**
+ * The look of an update to the card on screen: the timing and veil it opened with, over the
+ * mode, themes and join hosts in use at this agenda read, so a timing or veil changed meanwhile
+ * waits for the next card and a mode switched on the card stays.
+ *
+ * @param {Object<string, *>} lookNow The look built now (look()).
+ * @param {?Object<string, *>} timing The open card's cardTiming, or null to keep lookNow's.
+ * @returns {Object<string, *>} A new object.
+ */
+export function followLook(lookNow, timing) {
+  /** @type {Object<string, *>} */
+  var out = {}
+  for (var k in lookNow) out[k] = lookNow[k]
+  if (timing) CARD_TIMING_KEYS.forEach(function(t) { if (timing[t] !== undefined) out[t] = timing[t] })
+  return out
+}
+
+/**
+ * What the overlay makes of a payload's notice. Anyone who can call the shell's IPC can send
+ * one, so only known kinds and field names pass, the countdown is bounded and the moved-to time
+ * must be a date; anything else means no notice.
+ *
+ * @param {*} n The payload's `notice`.
+ * @returns {?Notice}
+ */
+export function normalizeNotice(n) {
+  if (!n || typeof n !== "object" || NOTICE_KINDS.indexOf(n.kind) < 0) return null
+  var out = { kind: String(n.kind), fields: /** @type {string[]} */ ([]), closeInSeconds: 0, movedToMs: 0 }
+  if (out.kind === "changed") {
+    var given = Array.isArray(n.fields) ? n.fields : []
+    out.fields = NOTICE_FIELDS.map(function(f) { return f[0] }).filter(function(name) { return given.indexOf(name) >= 0 })
+    if (out.fields.length === 0) return null
+  }
+  var c = n.closeInSeconds
+  if (typeof c === "number" && Math.floor(c) === c && c >= 1 && c <= HOLD_MAX_SECONDS) out.closeInSeconds = c
+  if (out.kind === "moved") {
+    var m = n.movedToMs
+    if (!(typeof m === "number" && isDateMs(m))) return null
+    out.movedToMs = m
+  }
+  return out
+}
+
+/**
+ * What the overlay makes of a payload's `still`: a fixed drawing time and a pinned sprite
+ * frame, for screenshots. Anything but an object with a whole `nowMs` in (0, 8.64e15] and a
+ * whole `frame` from 0 means a normal card.
+ *
+ * @param {*} s The payload's `still`.
+ * @returns {?Still}
+ */
+export function normalizeStill(s) {
+  if (!s || typeof s !== "object") return null
+  var t = s.nowMs, f = s.frame
+  if (!(typeof t === "number" && Math.floor(t) === t && isDateMs(t))) return null
+  if (!(typeof f === "number" && Math.floor(f) === f && f >= 0 && f <= Number.MAX_SAFE_INTEGER)) return null
+  return { nowMs: t, frame: f }
+}
+
+/**
+ * The frame a still card shows in a phase: the pinned one, or the first when the phase has
+ * fewer frames.
+ *
+ * @param {number} frame The pinned frame (normalizeStill).
+ * @param {number} frameCount How many frames the phase has.
+ * @returns {number}
+ */
+export function stillFrame(frame, frameCount) {
+  return frame >= 0 && frame < frameCount ? frame : 0
+}
+
+/**
+ * What the overlay makes of a payload. Anyone who can call the shell's IPC can summon it, so
+ * every field is checked again and a bad one gets its default.
+ *
+ * @param {*} p The parsed payload.
+ * @returns {Payload}
+ */
+export function normalizePayload(p) {
+  p = p && typeof p === "object" ? p : {}
+  var lead = numberOrNaN(p.leadSeconds), tense = numberOrNaN(p.tenseSeconds)
+  var themes = p.themes && typeof p.themes === "object" ? p.themes : {}
+  return {
+    title: cleanText(p.title, 200) || "Meeting", startMs: Number(p.startMs) || 0, endMs: Number(p.endMs) || 0,
+    location: cleanText(p.location, 200), calendar: cleanText(p.calendar, 80), url: safeUrl(p.url),
+    // The config's ranges again: a payload can come from any caller of the shell's IPC.
+    dim: typeof p.dim === "number" && p.dim >= 0 && p.dim <= 1 ? p.dim : null,
+    leadSeconds: isFinite(lead) && lead >= 0 && lead <= TIMING_MAX_SECONDS ? lead : DEFAULTS.leadSeconds,
+    tenseSeconds: isFinite(tense) && tense >= 0 && tense <= TIMING_MAX_SECONDS ? tense : DEFAULTS.tenseSeconds,
+    fullTenseIntro: p.fullTenseIntro === true,
+    returnWhenStarted: p.returnWhenStarted === true,
+    mode: p.mode === "playful" ? "playful" : "professional",
+    joinHosts: Array.isArray(p.joinHosts) ? hostList(p.joinHosts) : DEFAULTS.joinHosts.slice(),
+    notice: normalizeNotice(p.notice),
+    still: normalizeStill(p.still),
+    // normalizeTheme({}) is never null: an empty object is a valid, empty theme.
+    themes: { professional: normalizeTheme(themes.professional) || /** @type {Theme} */ (normalizeTheme({})),
+              playful: normalizeTheme(themes.playful) || /** @type {Theme} */ (normalizeTheme({})) }
+  }
+}
+
+/**
+ * The synthetic meeting of `test`: one minute out, half an hour long, with a link; the service
+ * adds the look. No calendar is needed.
+ *
+ * @param {number} nowMs Now, epoch milliseconds.
+ * @returns {{title: string, startMs: number, endMs: number, location: string, calendar: string, url: string}}
+ */
+export function testPayload(nowMs) {
+  return { title: "Ominous test meeting", startMs: nowMs + 60000, endMs: nowMs + 30 * 60000,
+           location: "Nowhere in particular", calendar: "test", url: "https://meet.google.com/" }
+}
+
+/**
+ * The synthetic meeting of `preview "<phase> [mode] [title...]"`, which lands in one phase and
+ * stays there. Relaxed and tense start ten minutes out: relaxed turns tense off (tenseSeconds 0,
+ * which also skips the full tense intro), and tense stretches its threshold to cover them, so the
+ * phase holds instead of lasting only tenseSeconds. Both turn angry at the synthetic start.
+ *
+ * @param {string} spec The command's argument.
+ * @param {number} nowMs Now, epoch milliseconds.
+ * @returns {{error: string}|{payload: Object, overrides: Object}} The overrides (mode,
+ *     leadSeconds, tenseSeconds) replace the look's own.
+ */
+export function previewPayload(spec, nowMs) {
+  var words = String(spec || "").trim().split(/\s+/)
+  var phase = words[0]
+  if (/** @type {string[]} */ (PHASES).indexOf(phase) < 0) return { error: "usage: preview <relaxed|tense|angry> [professional|playful] [title...]" }
+  var hasMode = /** @type {string[]} */ (MODES).indexOf(words[1]) >= 0
+  var title = words.slice(hasMode ? 2 : 1).join(" ")
+  var overrides = {}
+  if (hasMode) overrides.mode = words[1]
+  if (phase !== "angry") overrides.leadSeconds = 900
+  if (phase === "tense") overrides.tenseSeconds = TIMING_MAX_SECONDS
+  if (phase === "relaxed") overrides.tenseSeconds = 0
+  return {
+    payload: { title: title !== "" ? title : "Ominous preview meeting",
+               startMs: phase === "angry" ? nowMs - 20000 : nowMs + 600000, endMs: nowMs + 30 * 60000,
+               location: "Nowhere in particular", calendar: "preview", url: "https://meet.google.com/" },
+    overrides: overrides
+  }
+}

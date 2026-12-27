@@ -4,7 +4,7 @@ import Quickshell.Io
 import QtQuick
 import Qt.labs.folderlistmodel
 import "components"
-import "Logic.js" as Logic
+import "logic/index.mjs" as Logic
 
 /**
  * The background service: polls OmaCal's offline agenda and summons the Alert overlay when a

@@ -1,6 +1,6 @@
 import QtQuick
 import Quickshell.Io
-import "../Logic.js" as Logic
+import "../logic/index.mjs" as Logic
 
 /**
  * One theme file, watched: its normalized content, or why there is none. "missing" is a

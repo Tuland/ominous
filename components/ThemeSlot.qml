@@ -1,5 +1,5 @@
 import QtQuick
-import "../Logic.js" as Logic
+import "../logic/index.mjs" as Logic
 
 /**
  * The theme one mode uses: the user's `<name>.json`, else the plugin's, else the mode's

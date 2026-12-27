@@ -3,7 +3,7 @@
 #   tools/shoot-card.sh <playful-theme> <professional|playful> <relaxed|tense|angry> <out.png> [title] [link] [notice]
 # e.g. tools/shoot-card.sh shiba playful angry /tmp/shiba-angry.png
 # The link defaults to a Meet one; give another to photograph how an unrecognized link looks.
-# The notice (any kind of NOTICE_KINDS in Logic.js) adds the note a calendar change shows; none
+# The notice (any kind of NOTICE_KINDS in logic/card.mjs) adds the note a calendar change shows; none
 # by default, so tools/make-preview.sh is unaffected. The payload comes from tools/still-payload.mjs.
 #
 # It summons a synthetic meeting straight into the overlay, with the theme files read from
@@ -40,7 +40,7 @@ theme=$1 mode=$2 phase=$3 out=$4 title=${5:-Quarterly planning} link=${6:-https:
 [[ -f $theme_file ]] || { echo "no theme file: $theme_file"; exit 1; }
 frame=${OMINOUS_SHOOT_FRAME:-0} wait=${OMINOUS_SHOOT_WAIT:-1.6}
 [[ $frame =~ ^[0-9]+$ ]] || { echo "OMINOUS_SHOOT_FRAME must be a whole number from 0: $frame" >&2; exit 2; }
-# The payload, from Logic.js (tools/still-payload.mjs); it refuses an unknown mode, phase or notice.
+# The payload, from logic/ (tools/still-payload.mjs); it refuses an unknown mode, phase or notice.
 payload=$(node tools/still-payload.mjs "$mode" "$phase" "$theme_file" "$title" "$link" "$notice" "$frame") || exit 2
 # At most 30 s: the hold lasts 60 s and is renewed only before each try, and a still card never
 # closes by itself, so a longer wait could let a real alert replace the card before the capture.

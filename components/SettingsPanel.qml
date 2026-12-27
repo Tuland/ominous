@@ -3,7 +3,7 @@ import QtQuick
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
-import "../Logic.js" as Logic
+import "../logic/index.mjs" as Logic
 
 /**
  * The bar panel's content: header (with a tooltip on its line when OmaCal was not found), the

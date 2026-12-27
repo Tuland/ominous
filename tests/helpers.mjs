@@ -1,4 +1,5 @@
-// Shares Logic.js (loaded by tools/logic.mjs) and the fixtures and helpers every test file uses.
+// Shares the logic (logic/, through tools/logic.mjs) and the fixtures and helpers every test file
+// uses.
 // Run all tests: node --test tests/      (tests/run.sh also runs the live checks)
 import { readFileSync, readdirSync } from "node:fs"
 import { L } from "../tools/logic.mjs"
@@ -6,7 +7,8 @@ export { L }
 
 /** A file's text, by its path from the repository root. */
 export const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8")
-/** A JSON round trip: Logic's objects come from another realm, so deepEqual needs plain copies. */
+/** A JSON round trip, a plain copy for deepEqual: it drops undefined fields and functions, and
+ * turns objects from another realm (logicAt's) into this one's. */
 export const plain = (v) => JSON.parse(JSON.stringify(v))
 /** Every row of a panel model, section after section. */
 export const rows = (m) => m.sections.flatMap((s) => s.rows)

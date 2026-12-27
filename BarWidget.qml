@@ -7,7 +7,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "components"
-import "Logic.js" as Logic
+import "logic/index.mjs" as Logic
 
 /**
  * The bar icon and its settings panel. Terms follow docs/glossary.md.

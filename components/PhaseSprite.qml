@@ -1,5 +1,5 @@
 import QtQuick
-import "../Logic.js" as Logic
+import "../logic/index.mjs" as Logic
 
 /**
  * A theme's character for the current phase: plays the phase's frames (an intro once, then the

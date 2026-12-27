@@ -38,8 +38,9 @@ how to apply them safely.
 - Share a helper only where the checks are already identical; merging two checks that differ
   changes behavior, and that goes to the user.
 - Checks with different policies keep their own reporting and share only the predicates.
-- In the tests, the arrays of `Logic.js` come from another realm (the `vm` context of
-  `tests/helpers.mjs`): spread them (`[...L.NOTICE_KINDS]`) before `assert.deepEqual`.
+- In the tests, `L` is in the test's own realm; only `logicAt` gives objects from another
+  realm (its `vm` context, `tools/logic.mjs`): spread its arrays (`[...old.NOTICE_KINDS]`) or
+  copy them with `plain()` before `assert.deepEqual`.
 
 ## Precedent
 

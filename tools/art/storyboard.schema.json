@@ -106,7 +106,7 @@
     },
     "tense.introMs.stretch": {
       "standard": true,
-      "description": "The longest tense intro fullTenseIntro moves tense for (Logic.js MAX_STRETCH_INTRO_MS).",
+      "description": "The longest tense intro fullTenseIntro moves tense for (MAX_STRETCH_INTRO_MS in logic/card.mjs).",
       "source": "phase-timing, alert-phases spec \"Tense intro stretched on request\"",
       "measure": "tense.introMs",
       "check": {

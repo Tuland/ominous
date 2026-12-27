@@ -36,12 +36,12 @@ generator), `qmllint` (Qt 6, at `/usr/lib/qt6/bin/qmllint`), `shellcheck`, `tsc`
 ## Layout
 
 The structure follows the shell's own plugins (`/usr/share/omarchy/shell/plugins/`): entry QML
-files at the top, one pure logic file, reusable pieces in `components/`. Where each kind of code
+files at the top, one pure logic folder, reusable pieces in `components/`. Where each kind of code
 goes is under [Design](#design).
 
 | Path | What it is |
 |---|---|
-| `Logic.js` | The pure functions, with no QML types, so node can run them; an index at its top lists them by section. |
+| `logic/` | The pure functions, with no QML types, so node can run them: ES modules by area (`values`, `config`, `overrides`, `agenda`, `card`, `payloads`, `themes`, `characters`, `panel`), each opening with a comment that says what it holds. `index.mjs` re-exports them all, and it is the only file QML imports (`import "logic/index.mjs" as Logic`). |
 | `Service.qml` | Polls `omacal agenda --json` every 60 s, checks the alert window every 5 s, summons the overlay through the injected `shell.summon(id, payloadJson)`, watches the config, state and theme files; IPC target `ominous` (`test`, `preview`, `status`, `config`, `themes`, `theme`, `set`, `reset`, `mode`...), and `command()` / `statusObject()` for the bar panel, sharing the IPC handlers' functions. The mode lives in `~/.local/state/ominous/state.json` (written by the overlay and the service, each replacing it whole), the `theme` choice in `themes.json` and the panel's settings in `overrides.json` beside it (both written only by the service); `ominous.json` is written only by `save` (the panel's "Save to config file"), with a backup beside it (`config` only prints it). |
 | `BarWidget.qml` | The bar icon (`md-bomb`) and its settings panel (`components/SettingsPanel.qml`): reaches the service through `shell.serviceFor`, else through the same IPC commands. |
 | `Alert.qml` | The card: window, layout, keys, the mode's state file. `open(payloadJson)` / `close()`, a `PanelWindow` on `WlrLayer.Overlay`, theme tokens from `qs.Commons` (`Style`, `Util`, `Border`). |
@@ -52,12 +52,12 @@ goes is under [Design](#design).
 | `tools/grid-inspect.mjs` | Inspects the frames of `themes/<theme>.json`, read only: a crop, what changed between frames or since a git revision (one frame, or the whole theme), where a color sits, the palette, each phase's frames and timing (`phases`), a frame's mirror symmetry, the mean lightness of a crop (`show --mean`); and a reference PNG measured under the cell grid. For agents: `.claude/skills/ominous-theme/inspect.md`. |
 | `tools/fetch-dev-extras.sh` | Fetches the development-only third-party tools (`mise run fetch-dev-extras`). |
 | `.claude/skills/codixel/`, `drafts/` | Ignored by git: the fetched pixel-art skill, and the drafts made while exploring new art (reference images, draft scripts, comparison sheets). A unit test checks that both stay ignored. Never shipped. |
-| `tools/logic.mjs` | Loads `Logic.js` the way QML does, once, for the Node tools and the tests (`tests/helpers.mjs` re-exports it); `logicAt(rev)` loads it as it was at a git revision, and `showAt(rev, path)` reads any file there (`tools/grid-inspect.mjs` uses it). |
-| `tools/make-config-docs.mjs` | Writes `docs/ominous.example.jsonc` and `docs/ominous.schema.json` from the config declaration in `Logic.js` (`--check` only compares); a unit test fails when they are stale. |
+| `tools/logic.mjs` | Gives the Node tools and the tests the logic as `L`, imported from `logic/index.mjs` (`tests/helpers.mjs` re-exports it); `logicAt(rev)` loads the logic as it was at a git revision (`Logic.js`, at a revision before the split into `logic/`), and `showAt(rev, path)` reads any file there (`tools/grid-inspect.mjs` uses it). |
+| `tools/make-config-docs.mjs` | Writes `docs/ominous.example.jsonc` and `docs/ominous.schema.json` from the config declaration in `logic/config.mjs` (`--check` only compares); a unit test fails when they are stale. |
 | `.githooks/pre-push` | The pre-push hook: runs the unit checks before every push except a deletion. |
-| `tools/lint.sh` | Static checks: `qmllint` on the QML, `shellcheck` on the scripts, `tsc` on the JSDoc types of `Logic.js`, `mypy` on the Python. |
-| `tools/capture.sh` | The capture helpers, sourced by `shoot-card.sh`, `shoot-panel.sh`, `make-preview.sh`, `make-doc-images.sh` and `tests/theme-check.sh`: the hold of real alerts, the check for the card's layer, the font lookup and the Omarchy theme's name (`tests/tools.test.mjs` ties its values to `Logic.js` and `Alert.qml`). |
-| `tools/shoot-card.sh`, `tools/still-payload.mjs` | Photographs one theme in one phase: a synthetic card on an opaque veil, never the desktop. The payload comes from `still-payload.mjs`, built from `Logic.js`; the optional notice is any kind of `NOTICE_KINDS`. Holds real alerts while it runs (`hold`) and stops if a card is already on screen; `make-preview.sh` and `theme-check.sh` hold them for their whole run. Every shot is a still card: the payload's `still: {nowMs, frame}` holds the card at a fixed time and one sprite frame, with no animation, no jolt and no closing by itself, so the same arguments give the same picture (start 10:00, end 10:30; relaxed and tense drawn at 09:50:30, angry at 10:01:35, local time). `OMINOUS_SHOOT_FRAME=<n>` picks the frame (default 0; the phase's first when it has fewer); `OMINOUS_SHOOT_WAIT=<seconds>` (0 to 30) waits longer (or shorter) than the default 1.6 s for the veil to turn opaque before the capture. Only screenshot tools send `still`; the input guard keeps the real clock. |
+| `tools/lint.sh` | Static checks: `qmllint` on the QML, `shellcheck` on the scripts, `tsc` on the JSDoc types of `logic/`, `mypy` on the Python. |
+| `tools/capture.sh` | The capture helpers, sourced by `shoot-card.sh`, `shoot-panel.sh`, `make-preview.sh`, `make-doc-images.sh` and `tests/theme-check.sh`: the hold of real alerts, the check for the card's layer, the font lookup and the Omarchy theme's name (`tests/tools.test.mjs` ties its values to `logic/` and `Alert.qml`). |
+| `tools/shoot-card.sh`, `tools/still-payload.mjs` | Photographs one theme in one phase: a synthetic card on an opaque veil, never the desktop. The payload comes from `still-payload.mjs`, built from `logic/`; the optional notice is any kind of `NOTICE_KINDS`. Holds real alerts while it runs (`hold`) and stops if a card is already on screen; `make-preview.sh` and `theme-check.sh` hold them for their whole run. Every shot is a still card: the payload's `still: {nowMs, frame}` holds the card at a fixed time and one sprite frame, with no animation, no jolt and no closing by itself, so the same arguments give the same picture (start 10:00, end 10:30; relaxed and tense drawn at 09:50:30, angry at 10:01:35, local time). `OMINOUS_SHOOT_FRAME=<n>` picks the frame (default 0; the phase's first when it has fewer); `OMINOUS_SHOOT_WAIT=<seconds>` (0 to 30) waits longer (or shorter) than the default 1.6 s for the veil to turn opaque before the capture. Only screenshot tools send `still`; the input guard keeps the real clock. |
 | `tools/shoot-panel.sh` | Photographs the bar panel in one `demo` scene (`basic`, `more`, `strategy`, `changed`): made-up data only, cropped to the panel card from the rectangle the widget reports (`demoPanel`), corners outside its radius transparent, never the bar or the desktop. Holds real alerts while it runs and stops if a card is on screen; the panel opens on the focused monitor and takes the keyboard for a few seconds (at most 20). Only on Omarchy's own bar. |
 | `tools/render-frames.py` | Renders a theme's frames as pictures, exactly as the card draws them (one PPM per frame, a cell size, over a background color): the faces and strips of `make-doc-images.sh` and `make-preview.sh` need no screenshot. |
 | `tools/make-doc-images.sh`, `docs/images/` | The pictures of the README and the docs, and the script that makes them: `cards` (two still cards, `shoot-card.sh`), `panels` (the four demo scenes, `shoot-panel.sh`) and `art` (each character's faces, filmstrip and angry animation, rendered from the theme files). `cards` and `panels` need the running shell and the Omarchy theme `ethereal`, and hold real alerts; `art` runs anywhere and gives the same bytes on every run. |
@@ -128,7 +128,7 @@ tests/run.sh --live --only hold,demo   # only these blocks, plus the `afterwards
 tests/live.sh --dry-run --only hold,demo   # print the plan (blocks, refresh/keys/restart, user files
     # backed up) and exit before any IPC call, backup, restart or keystroke
 node --input-type=module -e 'import { L, logicAt } from "./tools/logic.mjs"; const old = logicAt("HEAD"); ...'
-    # Logic.js as it was at a git revision, beside the working tree's L
+    # the logic as it was at a git revision, beside the working tree's L
 tests/theme-check.sh <dir>   # the card under a light and a dark Omarchy theme, screenshots in <dir>;
                              # puts your Omarchy theme back and proves it
 tools/shoot-panel.sh <scene> <out.png>  # the bar panel with made-up data (demo scene), cropped to the panel
@@ -145,8 +145,8 @@ temporary `qs` link to `/usr/share/omarchy/shell`). Three categories come from h
 and Quickshell describe their own types, so they print as info and never fail:
 `missing-property`, `signal-handler-parameters`, `uncreatable-type`. Any other finding fails.
 Where the shell is not installed, as on GitHub, `qmllint` is skipped with a notice and the rest
-still runs. `tsc` (strict) checks a copy of `Logic.js` without its `.pragma library` line, which
-is not JavaScript; `mypy --strict` checks `tools/*.py`. Both come from `mise.toml`, so a
+still runs. `tsc` (strict) checks the modules of `logic/` as they are, following their imports;
+`mypy --strict` checks `tools/*.py`. Both come from `mise.toml`, so a
 missing one fails with a hint to run `mise install`.
 
 Every `tests/run.sh` but `--no-writes` adds a line to `tests/results.log` (not committed): date, commit, results
@@ -157,7 +157,7 @@ push and pull request; the live checks need a running shell and stay local.
 `tests/run.sh --no-writes` is for reviewers who must not change anything. It runs every unit test
 file not in `WRITING_TESTS` (a list in `tests/run.sh`) under Node's permission model, which denies
 every file write and every child process at run time, then the art check. It skips the files that
-write or run a program (it names them), the lint (it writes a temporary copy of `Logic.js`) and
+write or run a program (it names them), the lint (it writes a temporary link for `qmllint`) and
 the live checks, and it writes no temporary file and no `tests/results.log` line. A test file that
 starts writing without being listed fails with `ERR_ACCESS_DENIED` and writes nothing;
 `tests/tools.test.mjs` keeps the list true. `tests/run.sh --unit` stays the gate for changes and
@@ -194,9 +194,11 @@ guides; `tests/style.test.mjs` checks they are there. Say what it does, what it 
 it gives back. A one-line function with a clear name gets one summary line. Comments inside
 the code are for a why that the code cannot show.
 
-- **JavaScript** (`Logic.js`): JSDoc with types, one `@param` per parameter and `@returns`.
-  Shared shapes are `@typedef`s at the top (`Config`, `AgendaEvent`, `Theme`, `Payload`, `Mode`,
-  `Phase`). The types are checked by `tsc`: make them precise instead of silencing it. Untrusted
+- **JavaScript** (`logic/`): JSDoc with types, one `@param` per parameter and `@returns`.
+  Shared shapes are `@typedef`s near the top of the module that owns them (`Config` and `Mode`
+  in `config.mjs`, `AgendaEvent` in `agenda.mjs`, `Theme` and `Phase` in `themes.mjs`, `Payload`
+  in `payloads.mjs`); another module imports them with `/** @import { Config } from
+  "./config.mjs" */`. The types are checked by `tsc`: make them precise instead of silencing it. Untrusted
   input (a parsed file or payload) is `*`; an empty object that fills up gets a
   `/** @type {...} */` line above it.
 
@@ -240,16 +242,16 @@ skill for the steps.
 A diff that breaks one of these is a should-fix in the Review.
 
 - **One rule in one place.** A list, limit or decision is written once, and the other places
-  read it. `TIMING_MAX_SECONDS` in `Logic.js` is the timing range that both the config check
+  read it. `TIMING_MAX_SECONDS` in `logic/config.mjs` is the timing range that both the config check
   and the payload check read. A diff that adds a copy of a rule is graded as "Grading a copy"
   below says.
 - **Every list that must agree with another has an invariant test**, proven by a deliberate
   break: the test fails when the list is broken, and passes again once it is restored. `NOTICES`
-  in `Logic.js` is the notice kinds and their card lines; a test in `tests/payload.test.mjs`
+  in `logic/card.mjs` is the notice kinds and their card lines; a test in `tests/payload.test.mjs`
   checks that every kind has its own text and that only the table's kinds pass.
 - **New structure only with a named reason**: a table, a helper, a fixture or a file comes with
   a bug it fixes, a rule already copied for the third time, a planned change it makes easier,
-  or a check of untrusted input. `isPlainObject` in `Logic.js` replaced ten copies of a check on
+  or a check of untrusted input. `isPlainObject` in `logic/values.mjs` replaced ten copies of a check on
   untrusted input.
 
 ### Grading a copy
@@ -304,7 +306,7 @@ repeats none of its conditions, numbers, lists or commands.
 
 ### Architecture
 
-- Every decision goes in `Logic.js`, as pure functions with no QML types, so node can run them.
+- Every decision goes in `logic/`, as pure functions with no QML types, so node can run them.
   Anything with a decision in it goes there, with a unit test; the QML files stay glue.
 - `components/` holds QML pieces with explicit properties in and signals out, never reaching
   into the file that uses them.

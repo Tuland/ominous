@@ -118,7 +118,7 @@ describe("pictures", () => {
 
 describe("generated config files", () => {
   // docs/ominous.example.jsonc and docs/ominous.schema.json come from the declaration in
-  // Logic.js (tools/make-config-docs.mjs); this keeps them from falling behind it.
+  // logic/config.mjs (tools/make-config-docs.mjs); this keeps them from falling behind it.
   for (const [path, text] of Object.entries(generated()))
     test(path + " matches the code", () => {
       assert.equal(read(path), text, path + " is out of date: run tools/make-config-docs.mjs")
@@ -148,7 +148,7 @@ describe("ominous skills", () => {
     test(s + " names only files that exist", () => {
       const skill = read(".claude/skills/" + s + "/SKILL.md")
       // Backticked repo paths, e.g. `tools/shoot-card.sh` or `tests/themes.test.mjs`.
-      const paths = [...skill.matchAll(/`((?:tools|tests|docs|themes|openspec|components)\/[\w./-]+?)`/g)]
+      const paths = [...skill.matchAll(/`((?:tools|tests|docs|themes|openspec|components|logic)\/[\w./-]+?)`/g)]
         .map((m) => m[1]).filter((p) => !p.includes("<"))
       assert.ok(paths.length >= 5, "found the paths the skill names")
       for (const p of paths) assert.ok(exists(p), "the skill names a missing " + p)

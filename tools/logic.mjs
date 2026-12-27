@@ -1,18 +1,22 @@
-// Loads Logic.js the way QML does (minus its `.pragma library` line), once, for the tools and the
-// tests: `import { L } from "./logic.mjs"`. Also reads a file at a git revision (checkRevision,
-// showAt), and Logic.js as it was there (logicAt), for comparing old and new behavior.
+// The plugin's logic for the tools and the tests: `import { L } from "./logic.mjs"` gives the
+// modules of logic/ as QML loads them (logic/index.mjs). Also reads a file at a git revision
+// (checkRevision, showAt), and the logic as it was there (logicAt), for comparing old and new
+// behavior: the modules of logic/, or Logic.js at a revision before they existed.
 import { execFileSync } from "node:child_process"
-import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import vm from "node:vm"
 
 /** The repository this tool belongs to, where git runs. */
 const ROOT = fileURLToPath(new URL("../", import.meta.url))
 
+/** The plugin's logic: every function and value that logic/index.mjs exports. */
+export * as L from "../logic/index.mjs"
+
 /**
- * Runs Logic.js's source in a fresh context.
+ * Runs a script of the logic in a fresh context: the modules joined by modulesText, or Logic.js
+ * (whose `.pragma library` line is not JavaScript).
  *
- * @param {string} text The source of Logic.js.
+ * @param {string} text The script.
  * @returns {Object<string, *>} Its globals: its functions and constants.
  */
 function load(text) {
@@ -21,8 +25,40 @@ function load(text) {
   return context
 }
 
-/** Logic.js's globals: its functions and constants. */
-export const L = load(readFileSync(new URL("../Logic.js", import.meta.url), "utf8"))
+/**
+ * The modules of logic/ as one script, in the order ES modules run them: from logic/index.mjs,
+ * each module after the modules it imports, depth first; a module already seen is skipped, so a
+ * cycle ends. Each module loses its `import` lines and the `export ` keyword of its
+ * declarations. The top-level names of the modules are unique (tests/style.test.mjs), so the
+ * script declares the same names the modules export.
+ *
+ * @param {(path: string) => string} read Reads a file by its path from the repository root.
+ * @returns {string} The script.
+ */
+function modulesText(read) {
+  const seen = new Set()
+  const parts = []
+  const visit = (/** @type {string} */ path) => {
+    if (seen.has(path)) return
+    seen.add(path)
+    const text = read(path)
+    for (const m of text.matchAll(/^(?:import|export) .* from "\.\/([\w-]+\.mjs)"$/gm)) visit("logic/" + m[1])
+    if (path !== "logic/index.mjs") parts.push(text.replace(/^import .*$/gm, "").replace(/^export (?=var |function )/gm, ""))
+  }
+  visit("logic/index.mjs")
+  return parts.join("\n")
+}
+
+/**
+ * The logic loaded in a fresh context from the modules that a reader gives (modulesText): the
+ * way logicAt reads a revision, which a test also runs on the working tree.
+ *
+ * @param {(path: string) => string} read Reads a file by its path from the repository root.
+ * @returns {Object<string, *>} Its globals: its functions and constants.
+ */
+export function logicFrom(read) {
+  return load(modulesText(read))
+}
 
 /**
  * Why a revision is refused before it reaches git: one that is empty, could be read as an option,
@@ -52,8 +88,9 @@ export function showAt(rev, path) {
   const why = checkRevision(rev)
   if (why) throw new Error(`revision ${JSON.stringify(rev)} refused: ${why}`)
   // Without the GIT_ variables a git hook exports (GIT_DIR, GIT_WORK_TREE...), git finds the
-  // repository from ROOT, the one this tool belongs to.
-  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")))
+  // repository from ROOT, the one this tool belongs to. LC_ALL=C keeps git's messages in English,
+  // which logicAt reads.
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_"))), LC_ALL: "C" }
   try {
     // 64 MiB: a theme may hold far more than Node's 1 MiB default.
     return execFileSync("git", ["show", `${rev}:${path}`], { cwd: ROOT, env: env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 << 20 })
@@ -65,14 +102,20 @@ export function showAt(rev, path) {
 }
 
 /**
- * Logic.js as it was at a git revision, loaded the same way as L, in a fresh context.
- * The logic-split change will split Logic.js into several files: this function then has to load
- * what the revision holds.
+ * The logic as it was at a git revision, in a fresh context: the modules of logic/ there
+ * (logicFrom), or, at a revision before the logic-split change, Logic.js.
  *
  * @param {string} rev The revision, checked by checkRevision.
  * @returns {Object<string, *>} Its globals: its functions and constants.
- * @throws {Error} As showAt.
+ * @throws {Error} As showAt; a revision with neither layout throws git's reason for Logic.js.
  */
 export function logicAt(rev) {
-  return load(showAt(rev, "Logic.js"))
+  try {
+    return logicFrom((path) => showAt(rev, path))
+  } catch (e) {
+    // Git's two ways of saying the revision has no logic/index.mjs: it is not in the working tree
+    // either, or it is.
+    if (!/path 'logic\/index\.mjs' (does not exist in|exists on disk, but not in) '/.test(String(/** @type {*} */ (e).message))) throw e
+    return load(showAt(rev, "Logic.js"))
+  }
 }
