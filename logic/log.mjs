@@ -2,7 +2,9 @@
 // takes key names, event ids, the paths of the service's own folders, numbers and fixed words,
 // and never a title, place, link, calendar name or a value read from a file.
 
+/** @import { AgendaSourceName, ReadName, ReadResult } from "./agenda.mjs" */
 /** @import { FollowAction } from "./card.mjs" */
+import { agendaErrorText } from "./agenda.mjs"
 import { CLOSING_KINDS, closingUntil, validEventId } from "./card.mjs"
 import { isOwnEcho } from "./config.mjs"
 import { quoted } from "./values.mjs"
@@ -150,26 +152,47 @@ export function saveFailedLine(file, stateDir) {
   return warning("could not save " + stateDir + "/" + file)
 }
 
+/** The line when a read works again, by what was read. */
+export var READ_AGAIN_TEXTS = { omacal: "agenda read again", calendarFile: "calendar file read again",
+                                calendars: "calendar list read again" }
+
 /**
- * A read whose error repeats is logged when it changes: the error when it differs from the last
- * read's, a plain line when reads work again, and nothing otherwise.
+ * A read whose error repeats is logged when it changes: the error when its kind (and exit code)
+ * differs from the last read's, a plain line when reads work again, and nothing otherwise.
  *
- * @param {"agenda" | "calendars"} source What was read.
- * @param {string} previous The last read's error, "" when it worked.
- * @param {string} error This read's error, a fixed reason; "" when it worked.
+ * @param {ReadName} read What was read.
+ * @param {ReadResult} previous The last read.
+ * @param {ReadResult} current This read.
  * @returns {LogEvent}
  */
-export function errorChangeLine(source, previous, error) {
-  if (error === previous) return NO_LOG_LINE
-  if (error !== "") return warning(error)
-  return plain(source === "agenda" ? "agenda read again" : "calendar list read again")
+export function errorChangeLine(read, previous, current) {
+  if (current.error === previous.error && current.exitCode === previous.exitCode) return NO_LOG_LINE
+  if (current.error !== "") return warning(agendaErrorText(read, current))
+  return plain(READ_AGAIN_TEXTS[read])
+}
+
+/** What the log says when the source of the meetings changes, by the new one. */
+export var SOURCE_CHANGE_TEXTS = { omacal: "meetings from OmaCal", calendarFile: "meetings from the calendar file",
+                                   "": "no meeting source" }
+
+/**
+ * The line for a change of the meetings' source (chooseSource). OmaCal's first read is the usual
+ * start, not a change.
+ *
+ * @param {AgendaSourceName | ""} previous The source before, "" for none yet.
+ * @param {AgendaSourceName | ""} current The source now.
+ * @returns {LogEvent} Empty without a change.
+ */
+export function sourceChangeLine(previous, current) {
+  if (previous === current || (previous === "" && current === "omacal")) return NO_LOG_LINE
+  return plain(SOURCE_CHANGE_TEXTS[current])
 }
 
 /**
  * The journal line for a card that starts counting down to close: the quoted event id (`none`
- * without one) and the note's fixed kind (removed, declined, quiet or moved), never the title or
+ * without one) and the note's fixed kind (removed, cancelled, declined, quiet or moved), never the title or
  * other calendar text. Empty when the payload has no countdown, as for "changed", or when its
- * kind is not one of those four.
+ * kind is not one of those five.
  *
  * @param {*} eventId The event id of the card being replaced; anything validEventId rejects reads as none.
  * @param {Object<string, *>} payload The payload the shell accepted.

@@ -3,6 +3,7 @@
 // (checkRevision, showAt), and the logic as it was there (logicAt), for comparing old and new
 // behavior: the modules of logic/, or Logic.js at a revision before they existed.
 import { execFileSync } from "node:child_process"
+import { posix } from "node:path"
 import { fileURLToPath } from "node:url"
 import vm from "node:vm"
 
@@ -42,7 +43,7 @@ function modulesText(read) {
     if (seen.has(path)) return
     seen.add(path)
     const text = read(path)
-    for (const m of text.matchAll(/^(?:import|export) .* from "\.\/([\w-]+\.mjs)"$/gm)) visit("logic/" + m[1])
+    for (const m of text.matchAll(/^(?:import|export) .* from "(\.\.?\/[\w\/-]+\.mjs)"$/gm)) visit(posix.join(posix.dirname(path), m[1]))
     if (path !== "logic/index.mjs") parts.push(text.replace(/^import .*$/gm, "").replace(/^export (?=var |function )/gm, ""))
   }
   visit("logic/index.mjs")

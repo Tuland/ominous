@@ -1,11 +1,10 @@
 // The payloads the overlay receives: built from an event and the config, and checked again on
 // arrival (normalizePayload), for real alerts, test and preview cards and still cards.
 
-import { isDateMs } from "./agenda.mjs"
 import { HOLD_MAX_SECONDS, NOTICE_FIELDS, NOTICE_KINDS } from "./card.mjs"
 import { DEFAULTS, MODES, TIMING_MAX_SECONDS, isVeil } from "./config.mjs"
 import { PHASES, normalizeTheme } from "./themes.mjs"
-import { CALENDAR_TEXT_MAX, MEETING_TEXT_MAX, cleanText, hasOwn, hostList, numberOrNaN, resolveJoinHosts, safeUrl } from "./values.mjs"
+import { CALENDAR_TEXT_MAX, MEETING_TEXT_MAX, cleanText, hasOwn, hostList, isDateMs, numberOrNaN, resolveJoinHosts, safeUrl } from "./values.mjs"
 /** @import { AgendaEvent } from "./agenda.mjs" */
 /** @import { Notice } from "./card.mjs" */
 /** @import { Config } from "./config.mjs" */

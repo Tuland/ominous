@@ -1,12 +1,16 @@
 // The bar panel: its model (rows, labels, the Join hosts menu), the commands it may run, and
 // the panel demo.
 
+import { agendaErrorText } from "./agenda.mjs"
 import { HOLD_MAX_SECONDS, clockLabel } from "./card.mjs"
-import { isCharacterName, rotationPool } from "./characters.mjs"
+import { isCharacterName, localDay, rotationPool } from "./characters.mjs"
 import { LATEST_EPOCH, MODES, STRATEGY_NAMES, defaultsFor, isStrategy, isVeil } from "./config.mjs"
 import { VEIL_THEME_WORD, configSources, fileValues, setSpec, withOverrides } from "./overrides.mjs"
 import { FALLBACK_EMOJI, STRATEGY_GROUPS, themeEmoji } from "./themes.mjs"
+import { CALENDAR_FILE_PATH, CALENDAR_FILE_SOURCE } from "./sources/calendar-file.mjs"
+import { OMACAL_SOURCE } from "./sources/omacal.mjs"
 import { CALENDAR_TEXT_MAX, DEFAULT_JOIN_HOSTS, JOIN_DIFF_KEYS, JOIN_SERVICE_NAMES, OPTIONAL_JOIN_HOSTS, cleanText, clone, hasOwn, hostsOfServices, isServiceHost, sameJson, serviceHostsIn, valuesByName } from "./values.mjs"
+/** @import { AgendaError, AgendaSourceName, ReadResult } from "./agenda.mjs" */
 /** @import { Config, ThemeChoice } from "./config.mjs" */
 /** @import { ConfigSource } from "./overrides.mjs" */
 
@@ -90,7 +94,21 @@ export var PANEL_TEXT = {
   starting: "Ominous is starting",
   omacalMissing: "OmaCal not found",
   omacalMissingTip: "Ominous reads your meetings from OmaCal, and the omacal command was not found. "
-    + "Install OmaCal from omacal.app; Ominous does not install it.",
+    + "Install OmaCal from omacal.app; Ominous does not install it. Or save an export of your calendar as ~/"
+    + CALENDAR_FILE_PATH + ".",
+  fileCaption: "Calendar file",
+  fileCaptionToday: "from today",
+  fileCaptionDay: "1 day old",
+  fileCaptionDays: "days old",
+  fileTip: "From your calendar file",
+  fileTipToday: "exported today",
+  fileTipDay: "exported 1 day ago",
+  fileTipExported: "exported",
+  fileTipDays: "days ago",
+  fileTooLarge: "Calendar file too large",
+  fileUnreadable: "Calendar file unreadable",
+  fileTimedOut: "Calendar file timed out",
+  omacalChoiceKept: "Your OmaCal calendar choice is kept",
   allCalendars: "All calendars",
   all: "All",
   choose: "Choose",
@@ -155,6 +173,41 @@ export function choiceEmoji(name, emoji) {
   }
   // Own keys only: a name such as `constructor` must not read Object.prototype's.
   return (hasOwn(emoji, name) && emoji[name]) || FALLBACK_EMOJI
+}
+
+/**
+ * How a menu names a playful choice: its emoji, then its name.
+ *
+ * @param {string} emoji From choiceEmoji.
+ * @param {string} name A theme or strategy name.
+ * @returns {string}
+ */
+export function emojiLabel(emoji, name) {
+  return emoji + " " + name
+}
+
+/**
+ * A playful choice as a menu lists it.
+ *
+ * @param {string} name A theme or strategy name.
+ * @param {Object<string, string>} emoji Emoji by theme name.
+ * @returns {{value: string, emoji: string, label: string}}
+ */
+export function emojiOption(name, emoji) {
+  var e = choiceEmoji(name, emoji)
+  return { value: name, emoji: e, label: emojiLabel(e, name) }
+}
+
+/**
+ * The "More settings" button's text, open and closed: the mark and the label, and closed, the
+ * hint when something was set behind it.
+ *
+ * @param {string} hint The model's moreHint, "" for none.
+ * @returns {{open: string, closed: string}}
+ */
+export function moreLabels(hint) {
+  return { open: PANEL_TEXT.moreOpenMark + " " + PANEL_TEXT.more,
+           closed: PANEL_TEXT.moreClosedMark + " " + PANEL_TEXT.more + (hint !== "" ? PANEL_TEXT.separator + hint : "") }
 }
 
 /**
@@ -286,6 +339,20 @@ export function calendarsRow(ctx) {
   /** @param {string[]} list */
   var calText = function(list) { return list.length === 0 ? PANEL_TEXT.allCalendars : list.length + " / " + known.length }
   var r = settingRow(ctx, "calendars", chosen)
+  if (ctx.status.agendaSource === CALENDAR_FILE_SOURCE.name) {
+    // `calendars` names OmaCal's calendars: nothing to choose or write until OmaCal is back.
+    r.all = true
+    r.display = PANEL_TEXT.allCalendars
+    r.resettable = false
+    r.options = []
+    r.menu = []
+    r.chooseStart = []
+    r.caption = (Array.isArray(ctx.status.calendarList) ? ctx.status.calendarList : []).map(function(/** @type {*} */ c) {
+      return c ? cleanText(c.name, CALENDAR_TEXT_MAX) : ""
+    }).join(PANEL_TEXT.separator)
+    r.note = chosen.length > 0 ? PANEL_TEXT.omacalChoiceKept : ""
+    return { row: r, beside: true }
+  }
   r.all = chosen.length === 0
   r.display = calText(chosen)
   // Choose starts from the file's calendars, else all of them ticked: unticking is a choice.
@@ -343,7 +410,7 @@ export function playfulCharacters(ctx) {
  */
 export function playfulRow(ctx) {
   /** @param {string} n */
-  var choice = function(n) { return { value: n, emoji: choiceEmoji(n, ctx.emoji), strategy: isStrategy(n) } }
+  var choice = function(n) { return Object.assign(emojiOption(n, ctx.emoji), { strategy: isStrategy(n) }) }
   var groups = [{ kind: "character", title: PANEL_TEXT.characters, options: playfulCharacters(ctx).map(choice) },
                 { kind: "strategy", title: PANEL_TEXT.strategies, options: STRATEGY_NAMES.map(choice) }]
   return { row: { key: "themes.playful", value: ctx.playful, kind: ctx.strategy ? "strategy" : "character",
@@ -367,7 +434,7 @@ export function poolRow(ctx) {
     return { name: n, emoji: choiceEmoji(n, ctx.emoji), excluded: ctx.excluded.indexOf(n) >= 0 }
   })
   return { row: { key: "pool", items: items, caption: PANEL_TEXT.poolCaption,
-                  menu: items.map(function(i) { return { value: i.name, label: i.emoji + " " + i.name } }),
+                  menu: items.map(function(i) { return { value: i.name, label: emojiLabel(i.emoji, i.name) } }),
                   value: items.filter(function(i) { return !i.excluded }).map(function(i) { return i.name }),
                   display: ctx.inPool.length + " / " + items.length },
            beside: true }
@@ -441,7 +508,7 @@ export function nextRow(ctx) {
   if (!ctx.strategy) return null
   var next = isCharacterName(ctx.status.next) ? ctx.status.next : ""
   return { row: { key: "next", value: next, emoji: next ? choiceEmoji(next, ctx.emoji) : "",
-                  options: ctx.inPool.map(function(n) { return { value: n, emoji: choiceEmoji(n, ctx.emoji) } }) },
+                  options: ctx.inPool.map(function(n) { return emojiOption(n, ctx.emoji) }) },
            beside: false }
 }
 
@@ -487,9 +554,10 @@ export function panelRow(ctx, row) {
 /**
  * The panel's content for a status: header, sections with their rows, and buttons. Never a
  * meeting's title, place, calendar or link: the status has none, and of the agenda only
- * `nextStart` and `lastError` are read. With no next start and a `lastError` of "omacal exited
- * with 127" (bash's "command not found", as readAgenda words it), the header line says "OmaCal
- * not found" and `header.tip` says where to get it, as plain text; `header.tip` is "" otherwise.
+ * `nextStart`, `agendaSource` and `agendaSources` are read. With no next start, no source in use
+ * and OmaCal's command not found, the header line says "OmaCal not found" and `header.tip` says
+ * where to get it, as plain text. With the calendar file as the source, `header.tip` and
+ * `header.caption` say its age or its error. `header.tip` is "" otherwise.
  *
  * @param {*} status Service.statusObject(), or the parsed `status` reply; null before any.
  * @param {number} nowMs Now, epoch milliseconds.
@@ -501,13 +569,14 @@ export function panelRow(ctx, row) {
  *
  * @returns {{ready: boolean, header: {title: string, line: string, tip: string}, tooltip: string,
  *     sections: {title: string, rows: Object<string, *>[]}[], buttons: {id: string, label: string, tooltip?: string}[],
- *     moreButtons: {id: string, label: string, tooltip: string}[], moreHint: string, fileLine: string}}
+ *     moreButtons: {id: string, label: string, tooltip: string}[], moreHint: string,
+ *     moreLabels: {open: string, closed: string}, fileLine: string}}
  */
 export function panelModel(status, nowMs) {
   var header = panelHeader(status, nowMs)
   if (!statusReady(status))
     return { ready: false, header: header, tooltip: PANEL_TEXT.title, sections: [], buttons: [], moreButtons: [],
-             moreHint: "", fileLine: "" }
+             moreHint: "", moreLabels: moreLabels(""), fileLine: "" }
   var ctx = panelContext(status)
   var sections = PANEL_ROWS.map(function(sec) {
     var rows = sec.rows.map(function(row) { return panelRow(ctx, row) }).filter(function(r) { return r !== null })
@@ -517,9 +586,34 @@ export function panelModel(status, nowMs) {
     return sec.rows.some(function(r) { return !r.always && r.resettable === true })
   })
   var outsideFile = Object.keys(ctx.sources).some(function(k) { return ctx.sources[k] === "panel" || ctx.sources[k] === "saved" })
+  var moreHint = changedBehind ? PANEL_TEXT.moreHint : ""
   return { ready: true, header: header, tooltip: PANEL_TEXT.title + PANEL_TEXT.separator + header.line,
            sections: sections, buttons: PANEL_BUTTONS, moreButtons: PANEL_MORE_BUTTONS,
-           moreHint: changedBehind ? PANEL_TEXT.moreHint : "", fileLine: outsideFile ? PANEL_TEXT.fileLine : "" }
+           moreHint: moreHint, moreLabels: moreLabels(moreHint), fileLine: outsideFile ? PANEL_TEXT.fileLine : "" }
+}
+
+/** The header's words for each error kind of a calendar file read. */
+export var CALENDAR_FILE_CAPTIONS = { tooLarge: PANEL_TEXT.fileTooLarge, unreadable: PANEL_TEXT.fileUnreadable,
+                                      timedOut: PANEL_TEXT.fileTimedOut }
+
+/**
+ * What the header says of the calendar file as the source: how old its last change is, taken as
+ * its export, in calendar days of local time, or why its last read failed.
+ *
+ * @param {{error: string, changedAt: ?string}} file `status.agendaSources.calendarFile`.
+ * @param {number} nowMs Now, epoch milliseconds.
+ * @returns {{caption: string, tip: string}} The caption under the header line, and the line's
+ *     tooltip.
+ */
+export function calendarFileNote(file, nowMs) {
+  var changed = typeof file.changedAt === "string" ? Date.parse(file.changedAt) : NaN
+  var days = isFinite(changed) ? Math.max(0, Math.round((Date.parse(localDay(nowMs, 0)) - Date.parse(localDay(changed, 0))) / 86400000)) : -1
+  var age = days === 0 ? PANEL_TEXT.fileCaptionToday : days === 1 ? PANEL_TEXT.fileCaptionDay : days + " " + PANEL_TEXT.fileCaptionDays
+  var since = days === 0 ? PANEL_TEXT.fileTipToday : days === 1 ? PANEL_TEXT.fileTipDay : PANEL_TEXT.fileTipExported + " " + days + " " + PANEL_TEXT.fileTipDays
+  var failed = hasOwn(CALENDAR_FILE_CAPTIONS, file.error)
+    ? CALENDAR_FILE_CAPTIONS[/** @type {keyof typeof CALENDAR_FILE_CAPTIONS} */ (file.error)] : ""
+  return { caption: failed || (days < 0 ? PANEL_TEXT.fileCaption : PANEL_TEXT.fileCaption + ", " + age),
+           tip: days < 0 ? PANEL_TEXT.fileTip : PANEL_TEXT.fileTip + ", " + since }
 }
 
 /**
@@ -528,16 +622,22 @@ export function panelModel(status, nowMs) {
  *
  * @param {*} status Service.statusObject(), or the parsed `status` reply; null before any.
  * @param {number} nowMs Now, epoch milliseconds.
- * @returns {{title: string, line: string, tip: string}}
+ * @returns {{title: string, line: string, tip: string, caption: string}} caption "" unless the
+ *     calendar file is the source.
  */
 export function panelHeader(status, nowMs) {
   if (!statusReady(status))
-    return { title: PANEL_TEXT.title, line: PANEL_TEXT.starting, tip: "" }
+    return { title: PANEL_TEXT.title, line: PANEL_TEXT.starting, tip: "", caption: "" }
+  var sources = status.agendaSources || {}
+  var file = status.agendaSource === CALENDAR_FILE_SOURCE.name && sources.calendarFile
+  var note = file ? calendarFileNote(file, nowMs) : { tip: "", caption: "" }
   var startMs = typeof status.nextStart === "string" ? Date.parse(status.nextStart) : NaN
-  if (isFinite(startMs)) return { title: PANEL_TEXT.title, line: PANEL_TEXT.nextMeeting + " " + clockLabel(startMs, nowMs), tip: "" }
-  if (status.lastError === "omacal exited with 127")
-    return { title: PANEL_TEXT.title, line: PANEL_TEXT.omacalMissing, tip: PANEL_TEXT.omacalMissingTip }
-  return { title: PANEL_TEXT.title, line: PANEL_TEXT.noMeeting, tip: "" }
+  if (isFinite(startMs))
+    return { title: PANEL_TEXT.title, line: PANEL_TEXT.nextMeeting + " " + clockLabel(startMs, nowMs),
+             tip: note.tip, caption: note.caption }
+  if (status.agendaSource === "" && sources.omacal && sources.omacal.error === "notFound")
+    return { title: PANEL_TEXT.title, line: PANEL_TEXT.omacalMissing, tip: PANEL_TEXT.omacalMissingTip, caption: "" }
+  return { title: PANEL_TEXT.title, line: PANEL_TEXT.noMeeting, tip: note.tip, caption: note.caption }
 }
 
 /**
@@ -804,15 +904,20 @@ export var DEMO_MAX_SECONDS = HOLD_MAX_SECONDS
  * section ("mode": the Character section). A row, never a number of pixels, so it stays right
  * as the theme's font or the rows change.
  *
+ * `source` is the meetings' source: in `file`, the calendar file, named work@example.com and
+ * changed three days before the demo began.
+ *
  * @type {Object<string, {playful: string, exclude: string[], next: string, overrides: Object<string, *>,
- *     look: {moreOpen: boolean, top: string}}>}
+ *     source: AgendaSourceName, look: {moreOpen: boolean, top: string}}>}
  */
 export var DEMO_SCENES = {
-  basic: { playful: "marine", exclude: [], next: "", overrides: {}, look: { moreOpen: false, top: "" } },
-  more: { playful: "marine", exclude: [], next: "", overrides: {}, look: { moreOpen: true, top: "more" } },
-  strategy: { playful: "shuffle", exclude: ["boss"], next: "shiba", overrides: {}, look: { moreOpen: true, top: "mode" } },
-  changed: { playful: "marine", exclude: [], next: "",
-             overrides: { leadSeconds: 120, calendars: ["work@example.com"], dim: 0.8 }, look: { moreOpen: false, top: "" } }
+  basic: { playful: "marine", exclude: [], next: "", overrides: {}, source: "omacal", look: { moreOpen: false, top: "" } },
+  more: { playful: "marine", exclude: [], next: "", overrides: {}, source: "omacal", look: { moreOpen: true, top: "more" } },
+  strategy: { playful: "shuffle", exclude: ["boss"], next: "shiba", overrides: {}, source: "omacal",
+              look: { moreOpen: true, top: "mode" } },
+  changed: { playful: "marine", exclude: [], next: "", source: "omacal",
+             overrides: { leadSeconds: 120, calendars: ["work@example.com"], dim: 0.8 }, look: { moreOpen: false, top: "" } },
+  file: { playful: "marine", exclude: [], next: "", overrides: {}, source: "calendarFile", look: { moreOpen: false, top: "" } }
 }
 
 /** The shipped characters and their emoji (themes/<name>.json), the only ones a demo lists. */
@@ -851,7 +956,7 @@ export function demoCommand(spec) {
 export var STATUS_KEYS = ["ready", "config", "sources", "overrides", "fileValues", "ignoredOverrides", "unknownKeys",
                           "ignoredValues", "configError", "mode", "themes", "themeError", "defaults", "strategy", "next",
                           "excluded", "characters", "calendarList", "cardCharacter", "events", "upcomingAlertable",
-                          "nextStart", "lastFetch", "lastError", "lastEvent", "lastEventAt", "holdSeconds", "demoScene",
+                          "nextStart", "lastFetch", "lastError", "agendaSource", "agendaSources", "lastEvent", "lastEventAt", "holdSeconds", "demoScene",
                           "demoSeconds", "demoPanel"]
 
 /**
@@ -896,15 +1001,33 @@ export function statusCharacters(c) {
 }
 
 /**
- * The agenda's part of the status: the calendars, the counts and the last fetch.
+ * @typedef {{error: (AgendaError | ""), exitCode?: number, changedMs: number, unreadEvents: number,
+ *             calendars: {name: string, value: string}[]}} CalendarFileState
+ *     The calendar file's last read for `status`: when the file last changed (0 for none), how
+ *     many of its events were not read, and its calendars.
+ */
+
+/**
+ * The agenda's part of the status: the calendars, the counts, the last fetch, the source in use
+ * and each source's state. `calendarList` and `lastError` are those of the source in use, or
+ * OmaCal's when none is.
  *
- * @param {{calendarList: *[], snapshot: {events: number, upcomingAlertable: number, nextStart: (string|null)}, lastFetchMs: number, lastError: string}} a The agenda read; lastFetchMs 0 before the first fetch.
+ * @param {{calendarList: *[], snapshot: {events: number, upcomingAlertable: number, nextStart: (string|null)}, lastFetchMs: number, source: (AgendaSourceName | ""), omacal: ReadResult, calendarFile: CalendarFileState}} a The agenda read;
+ *     lastFetchMs 0 before the first fetch, source "" before the first.
  * @returns {Object<string, *>}
  */
 export function statusAgenda(a) {
-  return { calendarList: a.calendarList, events: a.snapshot.events, upcomingAlertable: a.snapshot.upcomingAlertable,
+  var file = a.calendarFile
+  var inUse = a.source === CALENDAR_FILE_SOURCE.name ? CALENDAR_FILE_SOURCE.name : OMACAL_SOURCE.name
+  return { calendarList: inUse === OMACAL_SOURCE.name ? a.calendarList : file.calendars, events: a.snapshot.events, upcomingAlertable: a.snapshot.upcomingAlertable,
            nextStart: a.snapshot.nextStart, lastFetch: a.lastFetchMs ? new Date(a.lastFetchMs).toISOString() : null,
-           lastError: a.lastError }
+           lastError: agendaErrorText(inUse, inUse === OMACAL_SOURCE.name ? a.omacal : file),
+           agendaSource: a.source,
+           agendaSources: {
+             omacal: { inUse: a.source === OMACAL_SOURCE.name, error: a.omacal.error },
+             calendarFile: { inUse: a.source === CALENDAR_FILE_SOURCE.name, error: file.error,
+                             changedAt: file.changedMs ? new Date(file.changedMs).toISOString() : null,
+                             unreadEvents: file.unreadEvents } } }
 }
 
 /**
@@ -937,6 +1060,10 @@ export function demoStatus(scene, run) {
   var sc = DEMO_SCENES[scene]
   var file = defaultsFor(LATEST_EPOCH)
   var start = new Date(run.demoStartMs)
+  var fromFile = sc.source === CALENDAR_FILE_SOURCE.name
+  // Calendar days, so the caption says "3 days old" across a change of offset too.
+  var changedMs = fromFile ? new Date(start.getFullYear(), start.getMonth(), start.getDate() - 3, 12).getTime() : 0
+  var fileCalendar = DEMO_CALENDARS.filter(function(c) { return fromFile && c.value === "work@example.com" })
   var lastMinute = new Date(start.getFullYear(), start.getMonth(), start.getDate(), 23, 59).getTime()
   var status = statusJoin([
     statusRun({ ready: run.ready, lastEvent: "", lastEventAt: "", holdSeconds: run.holdSeconds, demoScene: scene,
@@ -953,7 +1080,9 @@ export function demoStatus(scene, run) {
     statusAgenda({ calendarList: DEMO_CALENDARS.map(function(c) { return { name: c.name, value: c.value } }),
                    snapshot: { events: 1, upcomingAlertable: 1,
                                nextStart: new Date(Math.min(run.demoStartMs + 30 * 60000, lastMinute)).toISOString() },
-                   lastFetchMs: run.demoStartMs, lastError: "" }),
+                   lastFetchMs: run.demoStartMs, source: sc.source,
+                   omacal: { error: fromFile ? /** @type {const} */ ("notFound") : "" },
+                   calendarFile: { error: "", changedMs: changedMs, unreadEvents: 0, calendars: fileCalendar } }),
   ])
   status.demo = { scene: scene, look: { moreOpen: sc.look.moreOpen, top: sc.look.top } }
   return status

@@ -4,7 +4,7 @@
 // median, the string literals compared with ===, !==, ==, != or after `case`, and the
 // number literals repeated in at least three places.
 //   tools/code-metrics.mjs [file...]
-// With no file it reads logic/*.mjs, the root *.qml and components/*.qml.
+// With no file it reads the modules of logic/ (its subfolders too), the root *.qml and components/*.qml.
 // There is no parser: one pass blanks comments and string, template and regex literals, keeping
 // line breaks (so line numbers stay right) and the quotes around each string literal, and the
 // measures read what is left. Limits: arrow functions are not measured (their code counts in
@@ -35,7 +35,7 @@ const MIN_PLACES = 3
 const REGEX_KEYWORDS = new Set(["return", "typeof", "case", "in", "of", "delete", "void", "throw",
   "new", "instanceof", "else", "do", "yield", "await"])
 const USAGE = "usage: tools/code-metrics.mjs [file...]\n" +
-  "With no file: logic/*.mjs, the root *.qml and components/*.qml."
+  "With no file: the modules of logic/, the root *.qml and components/*.qml."
 
 /**
  * Blanks comments and string, template and regex literals, keeping line breaks and the quotes
@@ -388,13 +388,14 @@ export function report(files) {
 }
 
 /**
- * The files read when none is given: logic/*.mjs, the root *.qml and components/*.qml.
+ * The files read when none is given: the modules of logic/ (its subfolders too), the root *.qml
+ * and components/*.qml.
  *
  * @returns {string[]} Their absolute paths, sorted within each folder.
  */
 function defaultFiles() {
-  const pick = (dir, ext) => readdirSync(ROOT + dir).filter((f) => f.endsWith(ext)).sort().map((f) => ROOT + dir + f)
-  return [...pick("logic/", ".mjs"), ...pick("", ".qml"), ...pick("components/", ".qml")]
+  const pick = (dir, ext, recursive = false) => readdirSync(ROOT + dir, { recursive, encoding: "utf8" }).filter((f) => f.endsWith(ext)).sort().map((f) => ROOT + dir + f)
+  return [...pick("logic/", ".mjs", true), ...pick("", ".qml"), ...pick("components/", ".qml")]
 }
 
 /**

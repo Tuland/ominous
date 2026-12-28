@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Photographs the bar panel in one demo scene, with made-up data only, and nothing else.
-#   tools/shoot-panel.sh <basic|more|strategy|changed> <out.png>
+#   tools/shoot-panel.sh <basic|more|strategy|changed|file> <out.png>
 # e.g. tools/shoot-panel.sh more /tmp/panel-more.png
 #
 # It runs `omarchy-shell ominous demo "<scene> 20"`: the bar widget on the focused monitor opens

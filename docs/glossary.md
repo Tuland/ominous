@@ -14,15 +14,17 @@ thing has one name: when a label and a config key differ, the table says which g
 | **Caption** | The one line under the countdown, from the theme. |
 | **Join**, **Dismiss** | The card's two buttons: open the meeting's link, or close the card. Join shows the service or the host: **Join on …** ("Join on Meet"). |
 | **Set aside** | The card moved to another monitor with **Next monitor** (`N`): no veil, no keyboard. **Back** brings it home. |
+| **Cancelled in your calendar** | The card's note when its meeting is marked cancelled: like a removed meeting, it closes after a countdown. |
 | **Test card** | A synthetic meeting one minute away, with all three phases (`omarchy-shell ominous test`). |
 
 ## Meetings
 
 | Term | Meaning |
 |---|---|
-| **Meeting** | A calendar event that can alert: not all-day, not declined, not quiet. |
+| **Meeting** | A calendar event that can alert: not all-day, not cancelled, not declined, not quiet. |
 | **Quiet** | An event whose title is on OmaCal's Quiet events list; it never alerts. |
-| **Link** | The meeting's `https://` conference link from OmaCal. |
+| **Link** | The meeting's `https://` conference link from OmaCal, or from the calendar file. |
+| **Calendar file** | An export of your calendar saved as `~/.config/omarchy/ominous.ics`, read only while OmaCal is not found. |
 | **Join host** | A meeting host where Join is selected first. |
 | **Alert window** | The time in which a meeting's card may open: from the moment the card appears until two minutes after the start. |
 
@@ -74,7 +76,8 @@ one, with the saved mode and characters.
 | **Reset settings** | Brings every setting back to `ominous.json` or the default, the mode too; the pool stays (`omarchy-shell ominous reset "all"`). |
 | **Terminal commands** | Opens a terminal with the list of commands (`omarchy-shell ominous help`). |
 | **Open config** | Opens `ominous.json` in your editor. |
-| **OmaCal not found** | The panel's header line when the `omacal` command was not found and no meeting is ahead; hovering it says to install OmaCal from omacal.app. |
+| **OmaCal not found** | The panel's header line when the `omacal` command was not found, there is no calendar file and no meeting is ahead; hovering it says to install OmaCal from omacal.app, or to save a calendar file. |
+| **Calendar file, 3 days old** | The panel's caption while the calendar file is the source: the days since the file last changed, or why it cannot be read. |
 
 ## Commands
 

@@ -20,18 +20,18 @@ function clean(e) {
 describe("log lines", () => {
   test("closingLogLine: the quoted id and the closing kind, never calendar text", () => {
     const s = L.shownFor(ev({ title: "Budget review", location: "Room 7", calendar: "work@example.com", eventId: "ev-1" }), cfg)
-    for (const kind of ["removed", "declined", "quiet"])
+    for (const kind of L.CLOSING_KINDS.filter((k) => k !== "moved"))
       assert.equal(L.closingLogLine("ev-1", L.closingFollow(s, kind, 0).payload, now), 'card for event "ev-1" closing: ' + kind)
     const moved = L.closingLogLine("ev-1", L.closingFollow(s, "moved", now + 600_000).payload, now)
     assert.equal(moved, 'card for event "ev-1" closing: moved')
     assert.equal(L.closingLogLine(null, L.closingFollow(s, "removed", 0).payload, now), "card for event none closing: removed")
     assert.equal(L.closingLogLine("ev-1", { title: "Budget review", notice: { kind: "changed", fields: ["title"] } }, now), "")
     assert.equal(L.closingLogLine("ev-1", { title: "Budget review" }, now), "")
-    for (const kind of ["removed", "declined", "quiet", "moved"]) {
+    for (const kind of L.CLOSING_KINDS) {
       const line = L.closingLogLine("ev-1", L.closingFollow(s, kind, now + 600_000).payload, now)
       for (const text of ["Budget review", "Room 7", "work@example.com"]) assert.ok(!line.includes(text), kind + " " + text)
     }
-    // Only the four closing kinds reach the line; anything else gives no line.
+    // Only the closing kinds reach the line; anything else gives no line.
     for (const kind of ["Budget review", "removed\nBudget review", "changed", 3, undefined])
       assert.equal(L.closingLogLine("ev-1", { notice: { kind, closeInSeconds: 15 } }, now), "", String(kind))
     // The id is quoted: a hostile one cannot forge a line; an invalid one reads as none.
@@ -83,6 +83,16 @@ describe("log lines", () => {
     assert.deepEqual(L.saveFailedLine("service.json", "/s"), { line: "could not save /s/service.json", warn: true })
   })
 
+  test("sourceChangeLine: a change of the meetings' source, not OmaCal's first read", () => {
+    assert.deepEqual(L.sourceChangeLine("", "omacal"), L.NO_LOG_LINE)
+    assert.deepEqual(L.sourceChangeLine("calendarFile", "calendarFile"), L.NO_LOG_LINE)
+    assert.deepEqual(L.sourceChangeLine("omacal", "calendarFile"), { line: "meetings from the calendar file", warn: false })
+    assert.deepEqual(L.sourceChangeLine("", "calendarFile"), { line: "meetings from the calendar file", warn: false })
+    assert.deepEqual(L.sourceChangeLine("calendarFile", "omacal"), { line: "meetings from OmaCal", warn: false })
+    assert.deepEqual(L.sourceChangeLine("calendarFile", ""), { line: "no meeting source", warn: false })
+    assert.deepEqual(Object.keys(L.SOURCE_CHANGE_TEXTS).sort(), ["", ...L.AGENDA_SOURCES.map((x) => x.name)].sort())
+  })
+
   test("followLogLine: every outcome but keep, by the quoted id; a refused update is a warning", () => {
     const s = L.shownFor(ev({ title: "Budget review", location: "Room 7", calendar: "work@example.com", eventId: "ev-1" }), cfg)
     assert.deepEqual(L.followLogLine("ev-1", "keep", false, null, now), L.NO_LOG_LINE)
@@ -125,11 +135,16 @@ describe("log lines", () => {
   })
 
   test("errorChangeLine: an error once, its recovery once, nothing when nothing changed", () => {
-    assert.deepEqual(L.errorChangeLine("agenda", "", "agenda too large"), { line: "agenda too large", warn: true })
-    assert.deepEqual(L.errorChangeLine("agenda", "agenda too large", "agenda too large"), L.NO_LOG_LINE)
-    assert.deepEqual(L.errorChangeLine("agenda", "agenda too large", "omacal timed out"), { line: "omacal timed out", warn: true })
-    assert.deepEqual(L.errorChangeLine("agenda", "omacal timed out", ""), { line: "agenda read again", warn: false })
-    assert.deepEqual(L.errorChangeLine("agenda", "", ""), L.NO_LOG_LINE)
-    assert.deepEqual(L.errorChangeLine("calendars", "x", ""), { line: "calendar list read again", warn: false })
+    const ok = { error: "" }, large = { error: "tooLarge" }, timedOut = { error: "timedOut" }
+    const exited = (exitCode) => ({ error: "exited", exitCode })
+    assert.deepEqual(L.errorChangeLine("omacal", ok, large), { line: "agenda too large", warn: true })
+    assert.deepEqual(L.errorChangeLine("omacal", large, large), L.NO_LOG_LINE)
+    assert.deepEqual(L.errorChangeLine("omacal", large, timedOut), { line: "omacal timed out", warn: true })
+    assert.deepEqual(L.errorChangeLine("omacal", timedOut, ok), { line: "agenda read again", warn: false })
+    assert.deepEqual(L.errorChangeLine("omacal", ok, ok), L.NO_LOG_LINE)
+    assert.deepEqual(L.errorChangeLine("omacal", exited(1), exited(2)), { line: "omacal exited with 2", warn: true })
+    assert.deepEqual(L.errorChangeLine("omacal", exited(2), exited(2)), L.NO_LOG_LINE)
+    assert.deepEqual(L.errorChangeLine("calendars", large, ok), { line: "calendar list read again", warn: false })
+    assert.deepEqual(L.errorChangeLine("calendarFile", large, ok), { line: "calendar file read again", warn: false })
   })
 })

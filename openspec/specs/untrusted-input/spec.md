@@ -251,11 +251,12 @@ read before SHALL stay in use until a refresh succeeds.
 - **THEN** `status` shows `lastError` "agenda too large", as before this bound
 
 ### Requirement: An open card follows the calendar
-While a card opened by an agenda alert is on screen, each refresh SHALL compare its meeting with
-the agenda and, when the meeting changed, update the card as the following requirements say. A
-card closed by the user or by the shell SHALL NOT reopen, a card opened by `test` or `preview` SHALL NOT be
-changed or closed by a refresh, and a card counting down to close SHALL NOT be followed any more.
-A change of the user's own config SHALL NOT count as a calendar change.
+While a card opened by an agenda alert is on screen, each refresh from the card's own source
+SHALL compare its meeting with the agenda and, when the meeting changed, update the card as the
+following requirements say. A card closed by the user or by the shell SHALL NOT reopen, a card
+opened by `test` or `preview` SHALL NOT be changed or closed by a refresh, and a card counting
+down to close SHALL NOT be followed any more. A change of the user's own config SHALL NOT count
+as a calendar change.
 
 #### Scenario: Nothing changes
 - **WHEN** a card is open and a refresh brings its meeting unchanged, including right after the card was updated
@@ -297,15 +298,20 @@ new link, and the input guard SHALL restart. The note SHALL hold no text from th
 - **THEN** the card shows them and "Changed in your calendar: title, place"
 
 ### Requirement: A removed or declined meeting counts down and closes
-When the card's meeting is no longer in the agenda or no longer alerts, and has not moved, the card SHALL keep the
-meeting's last values, hide Join, select Dismiss, and show "Declined in your calendar" if declined, else
-"Quiet in OmaCal" if its `quiet` is exactly `true`, else "Removed from your calendar", then
-" - closing in N s", counting down from 15. At zero, or at the meeting's end if sooner, the card SHALL
-close; Esc (while the card has the keyboard) and Dismiss SHALL close it at once.
+When the card's meeting is gone from the agenda or no longer alerts, and has not moved, the
+card SHALL keep its last values, hide Join, select Dismiss, and show the first that holds:
+"Cancelled in your calendar", "Declined in your calendar", "Quiet in OmaCal" (`quiet` exactly
+`true`) and "Removed from your calendar", then " - closing in N s", from 15 down. At zero, or at
+the meeting's end if sooner, the card SHALL close; Esc (while the card has the keyboard) and
+Dismiss SHALL close it at once.
 
 #### Scenario: Cancelled
 - **WHEN** a card is open and a refresh no longer holds its meeting
 - **THEN** the card shows "Removed from your calendar - closing in 15 s", counts down, and closes 15 seconds later
+
+#### Scenario: Marked cancelled
+- **WHEN** a card from the calendar file is open and a new export marks its meeting cancelled
+- **THEN** the card shows "Cancelled in your calendar - closing in 15 s" without a Join button
 
 #### Scenario: Declined
 - **WHEN** a card is open and a refresh holds its meeting declined
@@ -336,8 +342,8 @@ When the card's meeting moved to another start (the same meeting, not of a recur
 and still alerts, the card SHALL keep its last values, hide Join, select Dismiss, and show
 "Moved to HH:MM" (with the weekday when not today), then " - closing in N s", counting down from
 15; at zero, or at the meeting's end if sooner, it SHALL close. The meeting SHALL alert again for
-its new start, if that start is still ahead. Moved but no longer alerting, it closes as declined, quiet or
-removed.
+its new start, if that start is still ahead. Moved but no longer alerting, it closes as
+cancelled, declined, quiet or removed, in that order.
 
 #### Scenario: Moved later
 - **WHEN** a card is open at 9:59:30 for a 10:00 meeting with `leadSeconds` 60 and a refresh moves it to 15:00
@@ -362,6 +368,10 @@ removed.
 #### Scenario: Moved, declined and quiet
 - **WHEN** a refresh moves the meeting, declined and with `"quiet": true`
 - **THEN** the card shows "Declined in your calendar - closing in 15 s"
+
+#### Scenario: Moved and cancelled
+- **WHEN** a new export of the calendar file moves the card's meeting and marks it cancelled
+- **THEN** the card shows "Cancelled in your calendar - closing in 15 s"
 
 #### Scenario: A recurring meeting
 - **WHEN** a card is open for a meeting of a recurring series and a refresh no longer holds that occurrence at its start
@@ -508,9 +518,10 @@ list the panel had SHALL stay when the read also ends in an error.
 - **THEN** the panel offers every calendar in it, up to the list's cap
 
 ### Requirement: A closing card is logged
-When a card starts counting down to close because its meeting was removed, declined, made quiet
-or moved, the service SHALL log one line with the meeting's event id, quoted (`none` without a valid id), and the note's kind
-(removed, declined, quiet or moved), and never the meeting's title or other calendar text.
+When a card starts counting down to close because its meeting was removed, cancelled, declined,
+made quiet or moved, the service SHALL log one line with the meeting's event id, quoted (`none`
+without a valid id), and the note's kind (removed, cancelled, declined, quiet or moved), and
+never the meeting's title or other calendar text.
 
 #### Scenario: The closing is logged
 - **WHEN** a refresh no longer holds the meeting of an open card titled "Budget review"
@@ -520,6 +531,37 @@ or moved, the service SHALL log one line with the meeting's event id, quoted (`n
 - **WHEN** a refresh moves the meeting of an open card to another start
 - **THEN** the log gets one line with the meeting's event id and "moved"
 
+#### Scenario: A cancelled meeting is logged
+- **WHEN** a new export of the calendar file marks the meeting of an open card cancelled
+- **THEN** the log gets one line with the meeting's event id and "cancelled"
+
 #### Scenario: A changed meeting is not a closing
 - **WHEN** a refresh brings the card's meeting with another title
 - **THEN** no closing line is logged
+
+### Requirement: The calendar file is calendar data
+The title, place, calendar name and links read from the calendar file SHALL follow every rule of
+this capability that holds for OmaCal's agenda: plain text, one bounded line, `https://` links
+only, the recognized join hosts, no title, place or link in the log or `status`, and the
+calendar's name in `status` only as OmaCal's calendar names are.
+
+#### Scenario: Markup in a title
+- **WHEN** an event of the calendar file is titled `<b>Budget</b>`
+- **THEN** the card shows those characters literally
+
+#### Scenario: A link that is not https
+- **WHEN** an event's `X-GOOGLE-CONFERENCE` holds `http://example.com/call`
+- **THEN** its card has no Join button
+
+### Requirement: A change of source leaves the open card alone
+When the source in use changes (OmaCal found or lost) while an agenda card is open, the card
+SHALL stay as it is and SHALL NOT be followed any more: no other source's agenda SHALL update it,
+close it or count it down, also when a hold that kept the card ends after the change.
+
+#### Scenario: OmaCal installed while a card is open
+- **WHEN** a card from the calendar file is open and the next agenda read comes from OmaCal
+- **THEN** the card stays as it is, with no closing note
+
+#### Scenario: The source changes during a hold
+- **WHEN** a hold runs while a card from the calendar file is open, OmaCal gets installed, and the hold ends
+- **THEN** the card stays as it is, with no closing note

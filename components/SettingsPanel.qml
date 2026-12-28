@@ -220,7 +220,8 @@ Item {
   spacing: Style.space(12)
 
   // The header, at the scale of the shell's PanelHero: the name, then the next start, quieter;
-  // the line's tooltip is the model's header.tip, "" (none) unless OmaCal was not found.
+  // the line's tooltip is the model's header.tip, "" (none) unless OmaCal was not found or the
+  // calendar file is the source, which the caption under the line says.
   Column {
     width: panel.width
     spacing: Style.space(2)
@@ -249,6 +250,19 @@ Item {
       font.pixelSize: Style.font.caption
 
       HoverTip { tip: panel.model.header.tip }
+    }
+
+    Text {
+      visible: text !== ""
+      width: parent.width
+      text: panel.model.header.caption
+      textFormat: Text.PlainText
+      elide: Text.ElideRight
+      maximumLineCount: 1
+      color: Commons.Color.foreground
+      opacity: 0.7
+      font.family: Style.font.family
+      font.pixelSize: Style.font.caption
     }
   }
 
@@ -300,8 +314,7 @@ Item {
     width: panel.width
     focusable: true
     leftAlign: true
-    text: (panel.moreOpen ? Logic.PANEL_TEXT.moreOpenMark : Logic.PANEL_TEXT.moreClosedMark) + " " + Logic.PANEL_TEXT.more
-      + (!panel.moreOpen && panel.model.moreHint !== "" ? Logic.PANEL_TEXT.separator + panel.model.moreHint : "")
+    text: panel.moreOpen ? panel.model.moreLabels.open : panel.model.moreLabels.closed
     onClicked: panel.moreOpen = !panel.moreOpen
   }
 
@@ -494,9 +507,10 @@ Item {
           // Calendars: all of them, or the ones ticked in a menu of OmaCal's (and the config's).
           Choices {
             id: calendarsChoice
-            readonly property string choice: row.control !== Logic.PANEL_CONTROL.calendars ? ""
+            // "" without a choice to make: not the calendars row, or the calendar file is the source.
+            readonly property string choice: row.control !== Logic.PANEL_CONTROL.calendars || row.modelData.options.length === 0 ? ""
               : panel.calendarsChoose || !row.modelData.all ? "choose" : "all"
-            visible: row.control === Logic.PANEL_CONTROL.calendars
+            visible: calendarsChoice.choice !== ""
             width: row.width
             options: row.control === Logic.PANEL_CONTROL.calendars ? row.modelData.options : []
             value: calendarsChoice.choice
@@ -628,7 +642,7 @@ Item {
             visible: row.control === Logic.PANEL_CONTROL.playful
             width: row.width
             showLabel: false
-            options: group ? group.options.map(function(o) { return { value: o.value, label: o.emoji + " " + o.value } }) : []
+            options: group ? group.options : []
             // Empty until a choice is made when the group shown is not the one in use.
             value: group && kind === row.modelData.kind ? row.modelData.value : ""
             onChanged: function(v) {
@@ -642,8 +656,7 @@ Item {
             visible: row.control === Logic.PANEL_CONTROL.next
             width: row.width
             showLabel: false
-            options: row.control === Logic.PANEL_CONTROL.next
-              ? row.modelData.options.map(function(o) { return { value: o.value, label: o.emoji + " " + o.value } }) : []
+            options: row.control === Logic.PANEL_CONTROL.next ? row.modelData.options : []
             value: row.control === Logic.PANEL_CONTROL.next ? row.modelData.value : ""
             onChanged: function(v) { panel.command("pin", v) }
           }
@@ -671,7 +684,8 @@ Item {
             }
           }
 
-          // A word on how to use a row's menu, where it needs one (the pool).
+          // A word on how to use a row's menu, where it needs one (the pool), or what stands in
+          // for it (the calendar file's calendar).
           Text {
             visible: (row.modelData.caption || "") !== ""
             width: row.width

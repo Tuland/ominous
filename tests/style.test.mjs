@@ -2,13 +2,19 @@
 // (docs/contributing/development.md, "Code style"): JSDoc in logic/ and QML, the Google Shell Style Guide
 // in scripts, Google docstrings in Python. These checks read the source as text: they prove
 // a comment is there and names each parameter, not that it is true.
-import { readdirSync } from "node:fs"
+import { lstatSync, readdirSync } from "node:fs"
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 import { posix } from "node:path"
 import { L, read } from "./helpers.mjs"
 
 const list = (dir, ext) => readdirSync(new URL("../" + dir + "/", import.meta.url)).filter((f) => f.endsWith(ext)).map((f) => dir + "/" + f)
+
+/** Everything under logic/, its subfolders included, by repository path. */
+const logicEntries = () => readdirSync(new URL("../logic/", import.meta.url), { recursive: true }).map((f) => "logic/" + f).sort()
+
+/** Every module of logic/, its subfolders included. */
+const logicModules = () => logicEntries().filter((f) => f.endsWith(".mjs"))
 
 /**
  * The comment block that ends on the line directly above line `i`, or "" when there is none.
@@ -25,13 +31,18 @@ function blockAbove(lines, i) {
 }
 
 describe("logic/", () => {
-  const files = list("logic", ".mjs")
+  const files = logicModules()
   const fns = files.flatMap((file) => {
     const lines = read(file).split("\n")
     return lines.map((l, i) => [file, lines, i, /^(?:export )?function (\w+)\(([^)]*)\)/.exec(l)]).filter(([, , , m]) => m)
   })
 
   test("has its functions", () => assert.ok(fns.length >= 30, "found the functions"))
+
+  // The shell's QML engine has no Intl, and node does: a use would pass the tests and fail live.
+  test("never uses Intl", () => {
+    for (const file of files) assert.doesNotMatch(read(file), /\bIntl\b/, file)
+  })
 
   for (const file of files)
     test(file + " opens with a // comment", () => assert.match(read(file).split("\n")[0], /^\/\/ \S/, file + " has no // comment on its first line"))
@@ -323,7 +334,7 @@ describe("APIs that run or load from a string", () => {
                      "Qt.createComponent", "Qt.include", "FontLoader", "BorderImage", "AnimatedSprite", "MediaPlayer", "Video", "SoundEffect",
                      "Function("]
   // The shipped code: every .js file at the root, every module of logic/, the QML.
-  const files = [...list(".", ".js"), ...list("logic", ".mjs"), ...list(".", ".qml"), ...list("components", ".qml")].map((f) => f.replace(/^\.\//, ""))
+  const files = [...list(".", ".js"), ...logicModules(), ...list(".", ".qml"), ...list("components", ".qml")].map((f) => f.replace(/^\.\//, ""))
 
   for (const file of files)
     test(file + " uses none of them", () => {
@@ -422,6 +433,32 @@ describe("the journal", () => {
     assert.deepEqual(bareEventIdLogs('root.log(Logic.quoted(ev.eventId) + ev.eventId)'), [1])
     assert.deepEqual(bareEventIdLogs('console.log("x " + eventId)'), [1])
     assert.deepEqual(bareEventIdLogs('root.log("alert for event " + Logic.quoted(ev.eventId))'), [])
+  })
+})
+
+// docs/contributing/development.md, "Design": a decision never reads text meant for the user.
+// The part a test can see: no comparison with a string of two words or more.
+const COMPARED = /(?:[!=]==?\s*|\bcase\s+)("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')\s*[!=]==?/g
+
+describe("decisions read kinds, not words", () => {
+  /**
+   * The 1-based lines of a source that compare a value with a string of two words or more.
+   *
+   * @param {string} text The QML or JavaScript source.
+   * @returns {number[]}
+   */
+  const wordComparisons = (text) => blank(text, false).split("\n")
+    .flatMap((l, i) => ([...l.matchAll(COMPARED)].some((m) => /\S \S/.test((m[1] || m[2]).slice(1, -1))) ? [i + 1] : []))
+
+  for (const file of [...logicModules(), "Service.qml", "Alert.qml", "BarWidget.qml", ...list("components", ".qml")])
+    test(file + " compares no value with words", () => assert.deepEqual(wordComparisons(read(file)), [], file))
+
+  test("the check finds a comparison with words", () => {
+    assert.deepEqual(wordComparisons('if (status.lastError === "omacal exited with 127") x()'), [1])
+    assert.deepEqual(wordComparisons("x\ny = 'not ready' != reply"), [2])
+    assert.deepEqual(wordComparisons('case "demo running: nothing changed": return'), [1])
+    assert.deepEqual(wordComparisons('if (line[0] === " " || kind === "notFound") x = "two words"'), [])
+    assert.deepEqual(wordComparisons('if (kind === "notFound") x = "two words" // y === "a b"'), [])
   })
 })
 
@@ -560,10 +597,10 @@ describe("the agenda in the card's link and the status reply", () => {
     const src = read("Service.qml")
     assert.notEqual(statusObjectBody(src), "")
     assert.doesNotMatch(statusObjectBody(src), /^\s*\*/m, "the body leaves out the JSDoc")
-    const fields = src.replace("lastError: root.lastError })", "lastError: root.lastError, events: root.events })")
+    const fields = src.replace("lastFetchMs: root.lastFetchMs,", "lastFetchMs: root.lastFetchMs, events: root.events,")
     assert.notEqual(fields, src)
     assert.deepEqual(statusObjectProblems(fields), ["root.events read outside Logic.statusSnapshot"])
-    const title = src.replace("lastError: root.lastError })", "lastError: root.lastError, first: snapshot.title })")
+    const title = src.replace("lastFetchMs: root.lastFetchMs,", "lastFetchMs: root.lastFetchMs, first: snapshot.title,")
     assert.notEqual(title, src)
     assert.deepEqual(statusObjectProblems(title), ["a title in the status reply"])
   })
@@ -729,26 +766,33 @@ describe("the watched files", () => {
 describe("logic/: the modules behind logic/index.mjs", () => {
   // A name exported by two modules vanishes from `export *` with no error, and QML reads it as
   // undefined; logicAt joins the modules into one script, so even private names must not clash.
-  const modules = list("logic", ".mjs").filter((f) => f !== "logic/index.mjs")
+  const modules = logicModules().filter((f) => f !== "logic/index.mjs")
   const declared = modules.flatMap((f) => [...read(f).matchAll(/^(export )?(?:var|function) (\w+)/gm)]
     .map((m) => ({ file: f, name: m[2], exported: !!m[1] })))
 
   test("index.mjs re-exports exactly the modules in logic/, and holds no code", () => {
     const lines = read("logic/index.mjs").split("\n").filter((l) => l.trim() !== "" && !l.startsWith("//"))
-    const named = lines.map((l) => /^export \* from "\.\/([\w-]+\.mjs)"$/.exec(l))
+    const named = lines.map((l) => /^export \* from "\.\/((?:[\w-]+\/)?[\w-]+\.mjs)"$/.exec(l))
     assert.deepEqual(lines.filter((l, i) => !named[i]), [], "lines in logic/index.mjs that are not `export * from`")
     assert.deepEqual(named.map((m) => "logic/" + m[1]).sort(), [...modules].sort())
   })
 
-  test("logic/ holds only modules side by side, and each imports only its siblings", () => {
-    // The checks, tsc and the release pathspecs read logic/*.mjs, and logicAt follows only
-    // `from "./<module>.mjs"`: a folder, another kind of file or another import would go unread.
-    const entries = readdirSync(new URL("../logic/", import.meta.url), { withFileTypes: true })
-    assert.deepEqual(entries.filter((e) => !e.isFile() || !e.name.endsWith(".mjs")).map((e) => e.name), [], "not a module of logic/")
+  test("logic/ holds only modules, at most one folder deep, each importing modules of logic/", () => {
+    // The checks and tsc read logic/*.mjs and logic/*/*.mjs, and logicAt follows only a relative
+    // `from "<path>.mjs"`: a deeper folder, another kind of file or another import would go unread.
+    // Every module is re-exported by index.mjs (above), so none is left unreached.
+    const odd = logicEntries().filter((f) => {
+      const depth = f.split("/").length - 2
+      return lstatSync(new URL("../" + f, import.meta.url)).isDirectory() ? depth > 0 : depth > 1 || !f.endsWith(".mjs")
+    })
+    assert.deepEqual(odd, [], "not a module of logic/, or too deep")
     for (const f of modules) {
       const text = read(f)
       const imports = text.split("\n").filter((l) => /^(import|export)\b.*\bfrom\s*["']/.test(l) || /^import\b/.test(l))
-      for (const l of imports) assert.match(l, /^import \{ [\w$, ]+ \} from "\.\/[\w-]+\.mjs"$/, f + ": " + l)
+      for (const l of imports) {
+        const m = /^import \{ [\w$, ]+ \} from "(\.\.?\/[\w\/-]+\.mjs)"$/.exec(l)
+        assert.ok(m && modules.includes(posix.join(posix.dirname(f), m[1])), f + ": " + l)
+      }
       assert.doesNotMatch(text, /\bimport\s*\(/, f + " imports at run time")
     }
   })
@@ -927,5 +971,13 @@ describe("the bar panel", () => {
 
   test("the checks find what they look for", () => {
     assert.equal(textBlocks("Text {\n  text: x\n}\n").length, 1)
+  })
+})
+
+describe("the calendar file's read", () => {
+  test("starts in one place, only when OmaCal was not found", () => {
+    const service = read("Service.qml")
+    assert.equal(service.split("calendarFileProc.running = true").length, 2)
+    assert.match(service, /if \(r\.error === "notFound"\) \{\s*if \(!calendarFileProc\.running\) calendarFileProc\.running = true/)
   })
 })

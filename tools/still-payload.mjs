@@ -33,6 +33,7 @@ export const STILL_NOTICES = {
   changed: { kind: "changed", fields: ["title", "link"], closeInSeconds: 0, movedToMs: 0 },
   moved: { kind: "moved", fields: [], closeInSeconds: 60, movedToMs: at(13, 0) },
   removed: { kind: "removed", fields: [], closeInSeconds: 60, movedToMs: 0 },
+  cancelled: { kind: "cancelled", fields: [], closeInSeconds: 60, movedToMs: 0 },
   declined: { kind: "declined", fields: [], closeInSeconds: 60, movedToMs: 0 },
   quiet: { kind: "quiet", fields: [], closeInSeconds: 60, movedToMs: 0 },
 }

@@ -21,4 +21,4 @@ export const shippedCharacters = () => readdirSync(new URL("../tools/art/", impo
 export const cfg = L.normalizeConfig({ calendars: ["Work@Example.com"], leadSeconds: 60 })
 export const now = 1_000_000_000_000
 export const ev = (o) => ({ eventId: 1, calendar: "work@example.com", calendarId: 7, startMs: now + 30_000,
-                            allDay: false, response: "accepted", ...o })
+                            allDay: false, response: "accepted", source: "omacal", ...o })

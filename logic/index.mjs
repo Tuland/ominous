@@ -8,7 +8,8 @@
 //   values ........ the checks of untrusted values, meeting links and hosts
 //   config ........ ominous.json: its keys, defaults, checks, printed form and schema
 //   overrides ..... the panel's settings over the config file, and save
-//   agenda ........ OmaCal's agenda and calendar list: commands, bounds, what alerts
+//   agenda ........ what alerts, OmaCal's calendar list
+//   sources/ ...... one module per meeting source, and what only they import
 //   card .......... the open card: following its meeting, hold, phase timing, notices, keys
 //   payloads ...... what the overlay receives, built and checked again
 //   themes ........ theme files, sprites, the theme a mode shows, theme commands
@@ -20,6 +21,9 @@ export * from "./values.mjs"
 export * from "./config.mjs"
 export * from "./overrides.mjs"
 export * from "./agenda.mjs"
+export * from "./sources/omacal.mjs"
+export * from "./sources/calendar-file.mjs"
+export * from "./sources/ics.mjs"
 export * from "./card.mjs"
 export * from "./payloads.mjs"
 export * from "./themes.mjs"

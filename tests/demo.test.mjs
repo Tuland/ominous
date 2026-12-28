@@ -7,7 +7,7 @@ import { L, plain, rows, row, shippedCharacters } from "./helpers.mjs"
 
 const start = new Date(2026, 11, 9, 10, 0).getTime()   // local time
 const run = (o = {}) => ({ ready: true, holdSeconds: 0, demoStartMs: start, demoSeconds: 20, demoPanel: null, ...o })
-const scenes = ["basic", "more", "strategy", "changed"]
+const scenes = ["basic", "more", "strategy", "changed", "file"]
 
 describe("demo command", () => {
   test("each scene with whole seconds from 1 to 60 starts", () => {
@@ -44,11 +44,30 @@ describe("demo status", () => {
                        savedThemes: {}, unknownKeys: [], ignoredValues: [], configError: "" }),
       L.statusCharacters({ mode: "playful", themes: st.themes, themeError: "", epoch: 1, known: true, strategy: "",
                            next: "", excluded: [], characters: [], cardCharacter: "" }),
-      L.statusAgenda({ calendarList: [], snapshot: { events: 0, upcomingAlertable: 0, nextStart: null }, lastFetchMs: 0, lastError: "" }),
+      L.statusAgenda({ calendarList: [], snapshot: { events: 0, upcomingAlertable: 0, nextStart: null }, lastFetchMs: 0, source: "",
+                       omacal: { error: "" }, calendarFile: { error: "", changedMs: 0, unreadEvents: 0 } }),
     ]
     const keys = parts.flatMap((p) => Object.keys(p))
     assert.deepEqual([...keys].sort(), [...L.STATUS_KEYS].sort())
     assert.deepEqual(Object.keys(L.statusJoin(parts)), [...L.STATUS_KEYS])
+  })
+
+  test("the sources in status: the one in use, its error as lastError, the calendar file's facts", () => {
+    const agenda = (source, omacal, calendarFile) => L.statusAgenda({
+      calendarList: [{ name: "Work", value: "work" }], snapshot: { events: 0, upcomingAlertable: 0, nextStart: null },
+      lastFetchMs: 0, source, omacal,
+      calendarFile: { changedMs: 0, unreadEvents: 0, calendars: [{ name: "File", value: "file" }], ...calendarFile } })
+    const file = agenda("calendarFile", { error: "notFound" }, { error: "tooLarge", changedMs: Date.UTC(2026, 11, 1), unreadEvents: 2 })
+    assert.equal(file.lastError, "calendar file too large")
+    assert.equal(file.agendaSource, "calendarFile")
+    assert.deepEqual(plain(file.agendaSources), {
+      omacal: { inUse: false, error: "notFound" },
+      calendarFile: { inUse: true, error: "tooLarge", changedAt: "2026-12-01T00:00:00.000Z", unreadEvents: 2 } })
+    assert.deepEqual(plain(file.calendarList), [{ name: "File", value: "file" }])
+    const none = agenda("", { error: "notFound" }, { error: "" })
+    assert.equal(none.lastError, "omacal exited with 127")
+    assert.deepEqual(plain(none.calendarList), [{ name: "Work", value: "work" }])
+    assert.deepEqual(plain(none.agendaSources.calendarFile), { inUse: false, error: "", changedAt: null, unreadEvents: 0 })
   })
 
   test("its keys are STATUS_KEYS, then demo; nothing of the user's last line", () => {
@@ -90,7 +109,7 @@ describe("demo status", () => {
     assert.ok(mc.moreHint.length > 0, "the Veil, behind More settings, was set here")
     // marine is not the default playful theme: saved, so "Save to config file" has something to
     // move and the line about the config file shows; strategy keeps the default and sets nothing.
-    assert.deepEqual(scenes.map((s) => L.panelModel(L.demoStatus(s, run()), start).fileLine !== ""), [true, true, false, true])
+    assert.deepEqual(scenes.map((s) => L.panelModel(L.demoStatus(s, run()), start).fileLine !== ""), [true, true, false, true, true])
     for (const s of scenes) {
       assert.equal(L.demoStatus(s, run()).mode, "playful")
       assert.equal(L.demoStatus(s, run()).demo.scene, s)
@@ -98,7 +117,7 @@ describe("demo status", () => {
   })
 
   test("each scene's top: the panel's own, More settings when open, or a row its panel shows", () => {
-    assert.deepEqual(plain(scenes.map((s) => L.DEMO_SCENES[s].look.top)), ["", "more", "mode", ""])
+    assert.deepEqual(plain(scenes.map((s) => L.DEMO_SCENES[s].look.top)), ["", "more", "mode", "", ""])
     for (const s of scenes) {
       const st = L.demoStatus(s, run())
       const { moreOpen, top } = st.demo.look
@@ -115,11 +134,20 @@ describe("demo status", () => {
     assert.deepEqual(plain(character.rows.filter((r) => r.always).map((r) => r.key)), ["mode", "themes.playful", "next"])
   })
 
+  test("file: the calendar file as the source, named work@example.com, three days old", () => {
+    const st = L.demoStatus("file", run())
+    assert.deepEqual([st.agendaSource, st.lastError, st.agendaSources.omacal.error], ["calendarFile", "", "notFound"])
+    const m = L.panelModel(st, start)
+    assert.equal(m.header.caption, "Calendar file, 3 days old")
+    assert.deepEqual([row(m, "calendars").display, row(m, "calendars").caption], ["All calendars", "work@example.com"])
+  })
+
   test("only fixed values: same arguments, same object; fixed calendars, hosts and characters", () => {
     for (const s of scenes) {
       const a = L.demoStatus(s, run()), b = L.demoStatus(s, run())
       assert.deepEqual(plain(a), plain(b))
-      assert.deepEqual(plain(a.calendarList.map((c) => c.value)), ["personal", "work@example.com"])
+      assert.deepEqual(plain(a.calendarList.map((c) => c.value)),
+                       s === "file" ? ["work@example.com"] : ["personal", "work@example.com"])
       for (const c of a.config.calendars) assert.ok(["personal", "work@example.com"].includes(c))
       assert.deepEqual(plain(a.config.joinHosts), plain(L.DEFAULT_JOIN_HOSTS))
       for (const k of ["joinServicesRemove", "joinHostsAdd", "joinHostsRemove"]) assert.deepEqual(plain(a.config[k]), [])

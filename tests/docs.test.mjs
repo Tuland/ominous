@@ -32,6 +32,12 @@ describe("docs", () => {
       for (const p of localLinks(read(f))) assert.ok(exists(folder(f) + p), f + " links a missing " + p)
   })
 
+  test("usage.md names the calendar file's link properties, in the order they are read", () => {
+    const at = L.LINK_PROPERTIES.map((p) => read("docs/usage.md").indexOf("`" + p + "`"))
+    assert.ok(at.every((i) => i >= 0), "each is named")
+    assert.deepEqual(at, [...at].sort((a, b) => a - b))
+  })
+
   test("configuration.md documents every config key", () => {
     const md = read("docs/configuration.md")
     for (const key of Object.keys(L.normalizeConfig(null)))

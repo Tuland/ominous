@@ -41,8 +41,9 @@ goes is under [Design](#design).
 
 | Path | What it is |
 |---|---|
-| `logic/` | The pure functions, with no QML types, so node can run them: ES modules by area (`values`, `config`, `overrides`, `agenda`, `card`, `payloads`, `themes`, `characters`, `panel`, `log`), each opening with a comment that says what it holds. `index.mjs` re-exports them all, and it is the only file QML imports (`import "logic/index.mjs" as Logic`). |
-| `Service.qml` | Polls `omacal agenda --json` every 60 s, checks the alert window every 5 s, summons the overlay through the injected `shell.summon(id, payloadJson)`, watches the config, state and theme files; IPC target `ominous` (`test`, `preview`, `status`, `config`, `themes`, `theme`, `set`, `reset`, `mode`...), and `command()` / `statusObject()` for the bar panel, sharing the IPC handlers' functions. The mode lives in `~/.local/state/ominous/state.json` (written by the overlay and the service, each replacing it whole), the `theme` choice in `themes.json` and the panel's settings in `overrides.json` beside it (both written only by the service); `ominous.json` is written only by `save` (the panel's "Save to config file"), with a backup beside it (`config` only prints it). |
+| `logic/` | The pure functions, with no QML types, so node can run them: ES modules by area (`values`, `config`, `overrides`, `agenda`, `card`, `payloads`, `themes`, `characters`, `panel`, `log`; and `sources/`, below), each opening with a comment that says what it holds. `index.mjs` re-exports them all, and it is the only file QML imports (`import "logic/index.mjs" as Logic`). |
+| `logic/sources/` | The meeting sources: `omacal.mjs` (OmaCal's bounded commands and agenda read), `calendar-file.mjs` (the calendar file) and `ics.mjs` (the iCalendar reader it uses). |
+| `Service.qml` | Polls `omacal agenda --json` (or the calendar file without OmaCal) every 60 s, checks the alert window every 5 s, summons the overlay through the injected `shell.summon(id, payloadJson)`, watches the config, state and theme files; IPC target `ominous` (`test`, `preview`, `status`, `config`, `themes`, `theme`, `set`, `reset`, `mode`...), and `command()` / `statusObject()` for the bar panel, sharing the IPC handlers' functions. The mode lives in `~/.local/state/ominous/state.json` (written by the overlay and the service, each replacing it whole), the `theme` choice in `themes.json` and the panel's settings in `overrides.json` beside it (both written only by the service); `ominous.json` is written only by `save` (the panel's "Save to config file"), with a backup beside it (`config` only prints it). |
 | `BarWidget.qml` | The bar icon (`md-bomb`) and its settings panel (`components/SettingsPanel.qml`): reaches the service through `shell.serviceFor`, else through the same IPC commands. |
 | `Alert.qml` | The card: window, layout, keys, the mode's state file. `open(payloadJson)` / `close()`, a `PanelWindow` on `WlrLayer.Overlay`, theme tokens from `qs.Commons` (`Style`, `Util`, `Border`). |
 | `components/` | QML pieces: `ActionButton`, `ModeSwitch`, `LinkNotice` (the "?" and its tooltip), `ProgressLine`, `PixelSprite`, `PhaseSprite` (frames and the angry jolt) for the card; `ThemeSlot` / `ThemeFile` (one mode's theme, watched) for the service; `SettingsPanel` (the bar panel's content) for `BarWidget.qml`. |
@@ -276,6 +277,12 @@ A diff that breaks one of these is a should-fix in the Review.
   number or time formats meant to be read come from a function in `logic/`, as the panel's
   labels come from `logic/panel.mjs`; QML only places them. Icon names, layout values and ids
   are not user text. One place per string also prepares the translations.
+- **A decision never reads text meant for the user.** Code decides on a kind from a closed set,
+  never by comparing, matching or parsing an error message, a reply, a label or a note, and the
+  text of a kind comes from a table keyed by it, as `agendaErrorText` gives `lastError`. Testing
+  whether a text is empty is not reading it. Known exception, until the card texts move: the bar
+  widget compares a reply with `Logic.DEMO_REFUSAL` (`BarWidget.qml`); a diff that adds another
+  such comparison is a should-fix.
 - **A log line is written when something changes, never on every poll or tick.** It names keys,
   ids and fixed words, never a value read from outside (calendar data, config or file
   contents), and it is built by a function in `logic/log.mjs` with a unit test, as
@@ -367,6 +374,8 @@ repeats none of its conditions, numbers, lists or commands.
   Anything with a decision in it goes there, with a unit test; the QML files stay glue.
 - `components/` holds QML pieces with explicit properties in and signals out, never reaching
   into the file that uses them.
+- A subfolder of `logic/` only for an extension point with a table. It holds the table's modules
+  and the modules only those import; `logic/index.mjs` still re-exports every module.
 
 ## Security
 

@@ -34,9 +34,10 @@ While the card is open, it follows your calendar (read once a minute):
 - If the title, end, place, calendar or link changes, the card shows the new values and a line
   such as "Changed in your calendar: link". The usual rule picks the selected button for the
   new link, and input is ignored again for a second.
-- If the meeting is removed, declined, made quiet in OmaCal or moved to another time, the card
-  keeps what it showed, hides Join, and says so ("Removed from your calendar", "Declined in your
-  calendar", "Quiet in OmaCal", "Moved to 15:00") with a countdown: it closes after 15 seconds
+- If the meeting is removed, cancelled, declined, made quiet in OmaCal or moved to another time,
+  the card keeps what it showed, hides Join, and says so ("Removed from your calendar",
+  "Cancelled in your calendar", "Declined in your calendar", "Quiet in OmaCal", "Moved to
+  15:00") with a countdown: it closes after 15 seconds
   (or when the meeting ends, if sooner), or at once with `Esc` or Dismiss. A moved meeting alerts again for its new start while that start is still in its alert window.
   While the countdown runs, a new alert waits for it to end (or for you to close the card).
   OmaCal 6.8 and later leave declined meetings out of the agenda, so a meeting you decline while
@@ -48,12 +49,14 @@ While the card is open, it follows your calendar (read once a minute):
 Which meetings alert:
 
 - Only calendars listed in `calendars` (all of them when the list is empty); see
-  [configuration](configuration.md).
-- All-day events and declined invitations never alert.
+  [configuration](configuration.md). The list names OmaCal's calendars: it never hides a meeting
+  of the [calendar file](#the-calendar-file).
+- All-day events, cancelled meetings and declined invitations never alert.
 - Meetings OmaCal marks quiet never alert: the titles listed under Settings → Menu bar → Quiet
   events (OmaCal 6.10.0 or later). To get a card for one, remove its title from that list.
 - When a meeting reaches its alert window without a card, the shell's log says why, once, by
-  event id and rule (`declined`, `quiet`, `allDay`, `noLink`, `calendar`), never by title:
+  event id and rule (`cancelled`, `declined`, `quiet`, `allDay`, `noLink`, `calendar`), never by
+  title:
   `journalctl --user -t omarchy-shell --grep "ominous: no alert"`.
 - With `onlyWithLink`, only meetings with an `https://` join link alert.
 - A meeting that started less than two minutes ago still alerts, to cover a suspend, a shell
@@ -125,6 +128,31 @@ alert opens on the focused monitor.
 The bomb in the bar opens a panel with the settings used most; it has its own page:
 [Bar panel](panel.md).
 
+## The calendar file
+
+When the `omacal` command is not found, the meetings come from
+`~/.config/omarchy/ominous.ics`; how to export it is in the [README](../README.md#without-omacal).
+While the command exists the file is not read: an OmaCal error or timeout keeps the meetings
+already in use. A changed file is read again at the next poll.
+
+- **Join link:** the first of `X-GOOGLE-CONFERENCE`, `X-MICROSOFT-SKYPETEAMSMEETINGURL` and
+  `CONFERENCE` that the event holds, then checked as OmaCal's links are. A link in the location,
+  the description or `URL` is not one. No setting changes this list.
+- **Your answer:** when the calendar's name (`X-WR-CALNAME`) is an e-mail address, the attendee
+  with that address is you: a meeting you declined gets no card. Without it, every meeting counts
+  as an invitation not yet answered.
+- **Cancelled** events never alert. OmaCal's quiet events do not apply.
+- **Times:** a time zone is read from the file's own definition; a time without a zone is local
+  time. An end or a duration more than 100 years after the start reads as none.
+- **Recurring meetings:** daily, weekly, monthly and yearly rules, with removed and moved
+  occurrences.
+- **Not read**, and counted in `status` as `unreadEvents`: events in a time zone the file does
+  not define, series with added dates (`RDATE`), "this and all following" changes or another
+  rule part, and series too long to walk.
+- **Limits:** 8 MiB, 20,000 events, 20,000 excluded dates, and fixed bounds on the work a
+  recurrence or a time zone may take (an interval of at most 1,000). A file over the size, event
+  or excluded-date limit, or cut short, never replaces the meetings in use.
+
 ## Commands
 
 ```bash
@@ -162,10 +190,11 @@ if its alert window is still open. `status` shows the seconds left as `holdSecon
 
 `demo` is for development too: `demo "<scene> <seconds>"` opens the bar panel on the focused
 monitor with made-up settings (calendars `work@example.com` and `Personal`, the built-in join
-hosts, the shipped characters, a start 30 minutes away) and one of four looks: `basic` (the rows
+hosts, the shipped characters, a start 30 minutes away) and one of five looks: `basic` (the rows
 always shown), `more` ("More settings" open), `strategy` (a strategy, the next character and
-"Picked from" with one character left out) or `changed` (settings changed here, with their
-Reset). The panel takes the keyboard while it is open. The demo ends by itself after at most
+"Picked from" with one character left out), `changed` (settings changed here, with their
+Reset) or `file` (as `basic`, with a calendar file named `work@example.com`, three days old, as
+the source). The panel takes the keyboard while it is open. The demo ends by itself after at most
 60 seconds, with `demo 0`, when you close the panel (Close all windows included), or with a shell restart; meanwhile `status`
 shows the made-up settings (with `demoScene`, `demoSeconds` and `demoPanel`, where the panel is
 in a capture of its monitor), and every command that would change a setting or a file, open a
@@ -176,12 +205,19 @@ opens the panel only on Omarchy's own bar.
 
 `status` never prints meeting titles.
 
+`status` names where the meetings come from in `agendaSource` (`omacal`, `calendarFile`, or ""
+before the first read), and gives each source's state in `agendaSources`: `inUse` and `error`,
+the kind of its last failed read ("" when it worked), and for the calendar file `changedAt` (when
+it last changed) and `unreadEvents` (events it could not read). `lastError` is the text of the
+error of the source in use, or of OmaCal's when none is.
+
 ## The shell's log
 
 The service writes one line to the shell's log each time something changes, never on every
 poll: a card opened or the reason a meeting got none, what happened to the card on screen after
 a refresh (forgotten, closed, updated), a state file applied, a hold or a demo started and
-ended, and the agenda or calendar-list error once, with one more line when reads work again.
+ended, a change of meeting source, and the error of the agenda, the calendar file or the calendar
+list once, with one more line when reads work again.
 What failed or was refused is a warning. A line names keys, event ids and fixed words only:
 never a title, place or calendar name, and a refused value of `ominous.json` or `overrides.json`
 by its key (`status` shows the value). The card adds one line when it ignores input in the

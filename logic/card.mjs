@@ -1,10 +1,10 @@
 // The open card: following its meeting after a refresh, the hold, the timing of its phases,
 // its notices and their lines, its keys and the screen it opens on.
 
-import { alertRefusal, eventKey, isDateMs } from "./agenda.mjs"
+import { alertRefusal, eventKey } from "./agenda.mjs"
 import { eventPayload } from "./payloads.mjs"
-import { hasOwn, pad2, valuesByName } from "./values.mjs"
-/** @import { AgendaEvent } from "./agenda.mjs" */
+import { hasOwn, isDateMs, pad2, valuesByName } from "./values.mjs"
+/** @import { AgendaEvent, AgendaSourceName } from "./agenda.mjs" */
 /** @import { Config } from "./config.mjs" */
 /** @import { Phase, PhaseLook } from "./themes.mjs" */
 
@@ -16,7 +16,8 @@ export var MAX_STRETCH_INTRO_MS = 15000
 // With fullTenseIntro, a relaxed phase shorter than this is skipped: the card opens in tense.
 export var MIN_RELAXED_MS = 1000
 
-// How long a card that follows a removed, declined, quiet or moved meeting stays before closing.
+// How long a card that follows a removed, cancelled, declined, quiet or moved meeting stays before
+// closing.
 export var CLOSING_SECONDS = 15
 // The longest any wait for new alerts lasts: a hold (the `hold` command) or a closing card's
 // countdown (normalizeNotice). A wait further away than this counts as over, so a
@@ -36,6 +37,7 @@ export var NOTICES = {
   changed: function(n) { return "Changed in your calendar: " + n.fields.join(", ") },
   moved: function(n, nowMs) { return "Moved to " + clockLabel(n.movedToMs, nowMs) },
   removed: function() { return "Removed from your calendar" },
+  cancelled: function() { return "Cancelled in your calendar" },
   declined: function() { return "Declined in your calendar" },
   quiet: function() { return "Quiet in OmaCal" }
 }
@@ -44,7 +46,7 @@ export var NOTICE_KINDS = Object.keys(NOTICES)
  * The notice kinds of a card that counts down to close (closingFollow): every kind of NOTICES
  * but "changed". A test ties the two lists.
  */
-export var CLOSING_KINDS = /** @type {const} */ (["moved", "removed", "declined", "quiet"])
+export var CLOSING_KINDS = /** @type {const} */ (["moved", "removed", "cancelled", "declined", "quiet"])
 /** What the card on screen does after a refresh: Follow.action. */
 export var FOLLOW_ACTIONS = /** @type {const} */ (["keep", "forget", "close", "update"])
 export var FOLLOW_ACTION = valuesByName(FOLLOW_ACTIONS)
@@ -60,7 +62,7 @@ export var WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
  */
 
 /**
- * @typedef {"changed"|"moved"|"removed"|"declined"|"quiet"} NoticeKind
+ * @typedef {"changed"|"moved"|"removed"|"cancelled"|"declined"|"quiet"} NoticeKind
  */
 
 /**
@@ -86,6 +88,7 @@ export var WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
  * @property {boolean} single  Whether the event is known not to recur (`recurring === false`).
  * @property {Object<string, *>} fields  eventPayload of its event: what the card shows.
  * @property {Config} cfg  The config when the card first opened: alertability is judged with it.
+ * @property {AgendaSourceName} source  The source of its event.
  */
 
 /**
@@ -115,7 +118,8 @@ export function validEventId(id) {
  * @returns {Shown}
  */
 export function shownFor(ev, cfg) {
-  return { key: eventKey(ev), eventId: validEventId(ev.eventId), single: ev.recurring === false, fields: eventPayload(ev), cfg: cfg }
+  return { key: eventKey(ev), eventId: validEventId(ev.eventId), single: ev.recurring === false, fields: eventPayload(ev), cfg: cfg,
+           source: ev.source }
 }
 
 /**
@@ -130,21 +134,23 @@ export function changedFields(a, b) {
 }
 
 /**
- * Why a meeting that no longer alerts closes its card, from alertRefusal: "declined" and
- * "quiet" name themselves (in ALERT_RULES order), any other refusal reads as removed; "" for a
- * meeting that still alerts.
+ * Why a meeting that no longer alerts closes its card, from alertRefusal: a refusal that
+ * CLOSING_KINDS names ("cancelled", "declined", "quiet", in ALERT_RULES order) names itself, any
+ * other reads as removed; "" for a meeting that still alerts.
  *
  * @param {AgendaEvent} ev The meeting as the new agenda holds it.
  * @param {Config} cfg The config the card opened with.
- * @returns {ClosingKind | ""} "declined", "quiet", "removed", or "".
+ * @returns {ClosingKind | ""} A closing kind, or "".
  */
 export function closingKind(ev, cfg) {
   var refusal = alertRefusal(ev, cfg)
-  return refusal === "" || refusal === "declined" || refusal === "quiet" ? refusal : "removed"
+  if (refusal === "") return ""
+  var named = CLOSING_KINDS.filter(function(k) { return k === refusal })[0]
+  return named || "removed"
 }
 
 /**
- * The card that says the meeting is gone, declined, quiet or moved: the values the user has been
+ * The card that says the meeting is gone, cancelled, declined, quiet or moved: the values the user has been
  * reading, no link, and a note that closes the card after CLOSING_SECONDS.
  *
  * @param {Shown} shown The card on screen.
@@ -213,19 +219,25 @@ export function calendarFollow(shown, events, nowMs) {
  * or the shell cannot say whether it is open); "update" summons `payload` and remembers `next`.
  *
  * While alerts are held (the `hold` command), the card is left as it is: only "forget" or
- * "keep"; the service follows it once more when the hold ends.
+ * "keep"; the service follows it once more when the hold ends. A card of another source than the
+ * agenda's is forgotten as it is: its ids mean nothing there. An incomplete agenda (a series of
+ * the calendar file past its bounds) keeps the card: a missing meeting may only be unread.
  *
  * @param {?Shown} shown The card the service opened from the agenda, or null.
  * @param {?boolean} isOpen Whether the card is on screen; null when the shell cannot tell.
  * @param {AgendaEvent[]} events The new agenda.
+ * @param {{source: (AgendaSourceName | ""), complete: boolean}} agenda Where `events` come from, and
+ *     whether they are all of them.
  * @param {number} nowMs Now, epoch milliseconds.
  * @param {boolean=} held Whether alerts are held (default no).
  * @returns {Follow}
  */
-export function followShown(shown, isOpen, events, nowMs, held) {
+export function followShown(shown, isOpen, events, agenda, nowMs, held) {
   if (!shown) return { action: "keep" }
   if (isOpen === false) return { action: "forget" }
   if (held === true) return { action: "keep" }
+  if (shown.source !== agenda.source) return { action: "forget" }
+  if (!agenda.complete) return { action: "keep" }
   var r = calendarFollow(shown, events, nowMs)
   // Unknown: never leave old values on screen, never reopen a card the user dismissed.
   return isOpen !== true && r.action !== "keep" ? { action: "close" } : r

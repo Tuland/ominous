@@ -1,8 +1,75 @@
-// The agenda and the calendar list: the OmaCal commands and their bounds, reading their
-// output, which events alert and when, and the status snapshot.
+// The agenda and the calendar list: which events alert and when, OmaCal's calendar list, and
+// the status snapshot. Each meeting source reads its own data: logic/sources/.
 
-import { CALENDAR_TEXT_MAX, MAX_CALENDARS, calendarKey, cleanText, safeUrl } from "./values.mjs"
+import { CALENDAR_TEXT_MAX, MAX_CALENDARS, calendarKey, cleanText, isDateMs, safeUrl, utf8Over, valuesByName } from "./values.mjs"
+import { OMACAL_SOURCE, boundedCommand, omacalScript } from "./sources/omacal.mjs"
+import { CALENDAR_FILE_SOURCE, calendarFileWindow } from "./sources/calendar-file.mjs"
+/** @import { CalendarFile } from "./sources/calendar-file.mjs" */
 /** @import { Config } from "./config.mjs" */
+
+// ---------------------------------------------------------------- Read errors
+
+/** The kinds of a failed read of a meeting source, or of OmaCal's calendar list. */
+export var AGENDA_ERRORS = /** @type {const} */ (["notFound", "timedOut", "exited", "tooLarge", "unreadable", "missing"])
+
+/** @typedef {typeof AGENDA_ERRORS[number]} AgendaError */
+
+/** @typedef {typeof OMACAL_SOURCE.name | typeof CALENDAR_FILE_SOURCE.name} AgendaSourceName */
+
+/** @typedef {AgendaSourceName | "calendars"} ReadName  What was read. */
+
+/**
+ * @typedef {{error: (AgendaError | ""), exitCode?: number}} ReadResult  A read's error kind, ""
+ *     when it worked, and the exit code of a command that exited with another.
+ */
+
+/**
+ * For each kind, the text `lastError` and the log give it, by what was read; "{code}" is the exit
+ * code.
+ *
+ * @type {Record<AgendaError, Object<string, string>>}
+ */
+export var AGENDA_ERROR_TEXTS = {
+  notFound: { omacal: "omacal exited with 127" },
+  timedOut: { omacal: "omacal timed out", calendarFile: "calendar file timed out" },
+  exited: { omacal: "omacal exited with {code}", calendars: "omacal calendars exited with {code}" },
+  tooLarge: { omacal: "agenda too large", calendarFile: "calendar file too large", calendars: "calendar list too large" },
+  unreadable: { omacal: "unreadable omacal output", calendarFile: "unreadable calendar file", calendars: "calendar list not readable" },
+  missing: { calendarFile: "no calendar file" }
+}
+
+/**
+ * The text of a read's error, "" when it worked.
+ *
+ * @param {ReadName} read What was read.
+ * @param {ReadResult} result The read.
+ * @returns {string}
+ */
+export function agendaErrorText(read, result) {
+  if (result.error === "") return ""
+  return AGENDA_ERROR_TEXTS[result.error][read].replace("{code}", String(result.exitCode))
+}
+
+// ---------------------------------------------------------------- Source
+
+// How far ahead the calendar file's meetings are read, as `omacal agenda --days 2` reads.
+export var AGENDA_AHEAD_SECONDS = 172800
+
+/**
+ * The source of the meetings in use, the only place that picks it. OmaCal whenever its command
+ * runs; the calendar file only when the command is not found and the file is there; after any
+ * other OmaCal failure, the source before.
+ *
+ * @param {AgendaSourceName | ""} previous The source before, "" for none yet.
+ * @param {AgendaError | ""} omacalError The last OmaCal read's error.
+ * @param {boolean} fileThere Whether the calendar file is there.
+ * @returns {AgendaSourceName | ""}
+ */
+export function chooseSource(previous, omacalError, fileThere) {
+  if (omacalError === "") return OMACAL_SOURCE.name
+  if (omacalError !== "notFound") return previous
+  return fileThere ? CALENDAR_FILE_SOURCE.name : ""
+}
 
 // ---------------------------------------------------------------- Agenda
 
@@ -13,45 +80,24 @@ export var GRACE_SECONDS = 120
 // so a flood of them gives at most one card per minute of start times (not of wall clock).
 export var GROUP_SECONDS = 60
 
-// The most of OmaCal's output one agenda refresh accepts. The command reads one byte more, so a
-// cut output is always over the limit and the shell never holds more than that.
-export var AGENDA_MAX_BYTES = 1048576
-// OmaCal builds the agenda from subscribed calendars whose publishers are untrusted, so a
-// hostile feed could make it grow without end or never finish. Its private writable memory
-// (heap and private anonymous mappings, not shared ones; `ulimit -d`, in KiB) and its wall clock
-// are bounded.
-export var AGENDA_DATA_LIMIT_KIB = 524288
-// Seconds before the read gets SIGTERM, and seconds after that before SIGKILL: 35 s at most,
-// under the 60 s poll, so a hung OmaCal does not block the next read while the signals can take
-// effect.
-export var AGENDA_TIMEOUT_SECONDS = 30
-export var AGENDA_KILL_AFTER_SECONDS = 5
-// What the service runs for the agenda: fixed strings with no outside data in them. `timeout` is
-// outermost, so the deadline covers the whole read: GNU `timeout` (Omarchy's; uutils `timeout -k`
-// kills only its direct child) signals the process group of the `bash` below, OmaCal and `head`
-// and any descendant that keeps the pipe open, which would otherwise hold the read past OmaCal's
-// own exit. Inside, `set -e` stops the read when `ulimit` fails, so OmaCal never runs unbounded;
-// the memory limit covers OmaCal and `head`. The TERM trap keeps `bash`, the process `timeout`
-// waits on, alive until the pipeline is gone, so a part that ignores SIGTERM still gets GNU
-// `timeout`'s SIGKILL 5 s later (which ends `timeout` too); children get the default TERM action,
-// as a trap with a command is not inherited. `head` bounds the bytes that reach the shell, and
-// OmaCal gets SIGPIPE. See docs/contributing/security.md.
-export var AGENDA_COMMAND = omacalCommand("agenda --days 2 --json", AGENDA_TIMEOUT_SECONDS, AGENDA_MAX_BYTES)
-
 /**
- * The argument list that runs one OmaCal command within the agenda's bounds (AGENDA_COMMAND's
- * comment): `timeout` outermost with the 5 s kill, the memory limit, the TERM trap, and at most
- * `maxBytes` and one byte of output.
+ * The meetings in use after a read of the calendar file, which is read only while OmaCal is not
+ * found. A removed file takes its meetings with it; with no file ever, OmaCal's read before
+ * stay.
  *
- * @param {string} args OmaCal's arguments: fixed words, never outside data.
- * @param {number} timeoutSeconds The deadline.
- * @param {number} maxBytes The most bytes read; one more marks the output as cut.
- * @returns {string[]}
+ * @param {AgendaSourceName | ""} source The source before.
+ * @param {AgendaEvent[]} events The meetings in use before.
+ * @param {CalendarFile} file The file as just read.
+ * @param {number} nowMs Now, epoch milliseconds.
+ * @returns {{source: (AgendaSourceName | ""), events: AgendaEvent[], unread: number, complete: boolean}}
+ *     unread and complete as calendarFileWindow.
  */
-export function omacalCommand(args, timeoutSeconds, maxBytes) {
-  return ["timeout", "-k", String(AGENDA_KILL_AFTER_SECONDS), String(timeoutSeconds),
-          "bash", "-c", "set -e -o pipefail; ulimit -d " + AGENDA_DATA_LIMIT_KIB +
-          "; trap 'wait; exit 143' TERM; omacal " + args + " | head -c " + (maxBytes + 1)]
+export function afterCalendarFile(source, events, file, nowMs) {
+  var next = chooseSource(source, "notFound", file.present)
+  if (next !== CALENDAR_FILE_SOURCE.name)
+    return { source: next, events: source === CALENDAR_FILE_SOURCE.name ? [] : events, unread: 0, complete: true }
+  var found = calendarFileWindow(file, nowMs - GRACE_SECONDS * 1000, nowMs + AGENDA_AHEAD_SECONDS * 1000)
+  return { source: next, events: found.events, unread: found.unread, complete: found.complete }
 }
 
 /**
@@ -69,6 +115,8 @@ export function omacalCommand(args, timeoutSeconds, maxBytes) {
  * @property {boolean} [quiet]  Whether the title is on the user's OmaCal quiet list.
  * @property {boolean} organizer  Whether the user organizes it.
  * @property {boolean} recurring  Whether it is an occurrence of a recurring series.
+ * @property {boolean} [cancelled]  Whether the calendar marks it cancelled.
+ * @property {AgendaSourceName} source  The source it was read from.
  */
 
 /**
@@ -76,17 +124,6 @@ export function omacalCommand(args, timeoutSeconds, maxBytes) {
  * @property {string} refuses  The rule's name, as alertRefusal gives it.
  * @property {(ev: AgendaEvent, cfg: Config) => boolean} test  True when the rule refuses the event.
  */
-
-/**
- * Whether a time is one a Date can hold, after the epoch: a number in (0, 8.64e15]. Only the
- * bound: each caller reads its value its own way first.
- *
- * @param {number} ms A time, epoch milliseconds.
- * @returns {boolean}
- */
-export function isDateMs(ms) {
-  return ms > 0 && ms <= 8.64e15
-}
 
 /**
  * Whether an event's start is one a Date can hold: status prints it with toISOString, which
@@ -102,27 +139,45 @@ export function hasDateStart(ev) {
 
 /**
  * Whether an event is in a calendar `calendars` lists, by name or id; every calendar when the
- * list is empty.
+ * list is empty. The list names OmaCal's calendars: the events of another source all pass.
  *
  * @param {AgendaEvent} ev The event.
  * @param {Config} cfg The config.
  * @returns {boolean}
  */
 export function inChosenCalendars(ev, cfg) {
-  if (cfg.calendars.length === 0) return true
+  if (cfg.calendars.length === 0 || ev.source !== OMACAL_SOURCE.name) return true
   var name = calendarKey(String(ev.calendar || ""))
   var id = calendarKey(String(ev.calendarId))
   return cfg.calendars.indexOf(name) >= 0 || cfg.calendars.indexOf(id) >= 0
 }
 
+/** What a source answers to a rule of ALERT_RULES: applied to its events, or not at all. */
+export var RULE_ANSWERS = /** @type {const} */ (["applies", "notImplemented"])
+export var RULE_ANSWER = valuesByName(RULE_ANSWERS)
+
+/** @typedef {typeof RULE_ANSWERS[number]} RuleAnswer */
+
+/** The meeting sources, in order of priority. Each answers every rule of ALERT_RULES. */
+export var AGENDA_SOURCES = [OMACAL_SOURCE, CALENDAR_FILE_SOURCE]
+
+/** Each source's rule answers by its name, with no prototype, so no name reads Object's. */
+export var SOURCE_RULES = AGENDA_SOURCES.reduce(function(all, source) {
+  all[source.name] = source.rules
+  return all
+}, /** @type {Record<string, Record<string, RuleAnswer>>} */ (Object.create(null)))
+
 /**
  * The reasons an event does not alert, in order: the first rule whose test is true refuses it.
- * The order is also the precedence of a closing card's line (closingKind): the reasons the card
- * names, declined then quiet, come first.
+ * A source whose data does not give a rule's fact skips it. The order is also the precedence of
+ * a closing card's line (closingKind): the reasons the card names, cancelled, declined then
+ * quiet, come first.
  *
  * @type {AlertRule[]}
  */
 export var ALERT_RULES = [
+  // A cancelled meeting is the stronger fact than the answer the user gave it.
+  { refuses: "cancelled", test: function(ev, cfg) { return ev.cancelled === true } },
   { refuses: "declined", test: function(ev, cfg) { return ev.response === "declined" } },
   // OmaCal sets it for the titles on the user's Quiet events list; only the boolean true counts.
   { refuses: "quiet", test: function(ev, cfg) { return ev.quiet === true } },
@@ -134,8 +189,9 @@ export var ALERT_RULES = [
 ]
 
 /**
- * Why an agenda event does not alert: the name of the first rule of ALERT_RULES that refuses
- * it, "notEvent" for an entry that is not an object, or "" when it alerts.
+ * Why an agenda event does not alert: the name of the first rule of ALERT_RULES that its source
+ * applies and that refuses it, "notEvent" for an entry that is not an object, "unknownSource"
+ * for an event of no source of AGENDA_SOURCES, or "" when it alerts.
  *
  * @param {*} ev The event (untrusted).
  * @param {Config} cfg The config.
@@ -143,8 +199,10 @@ export var ALERT_RULES = [
  */
 export function alertRefusal(ev, cfg) {
   if (!ev || typeof ev !== "object") return "notEvent"
+  var rules = SOURCE_RULES[ev.source]
+  if (!rules) return "unknownSource"
   for (var i = 0; i < ALERT_RULES.length; i++)
-    if (ALERT_RULES[i].test(ev, cfg)) return ALERT_RULES[i].refuses
+    if (rules[ALERT_RULES[i].refuses] === RULE_ANSWER.applies && ALERT_RULES[i].test(ev, cfg)) return ALERT_RULES[i].refuses
   return ""
 }
 
@@ -325,26 +383,6 @@ export function statusSnapshot(events, cfg, nowMs) {
            nextStart: starts.length ? new Date(starts.reduce(function(a, b) { return Math.min(a, b) })).toISOString() : null }
 }
 
-/**
- * Whether a text takes more than `max` bytes in UTF-8. A lone surrogate counts as the three
- * bytes of the U+FFFD it is written as.
- *
- * @param {string} text The text.
- * @param {number} max The limit, in bytes.
- * @returns {boolean}
- */
-export function utf8Over(text, max) {
-  var bytes = 0
-  for (var i = 0; i < text.length && bytes <= max; i++) {
-    var c = text.charCodeAt(i)
-    if (c < 0x80) bytes += 1
-    else if (c < 0x800) bytes += 2
-    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < text.length && text.charCodeAt(i + 1) >= 0xdc00 && text.charCodeAt(i + 1) <= 0xdfff) { bytes += 4; i++ }
-    else bytes += 3
-  }
-  return bytes > max
-}
-
 /** The most OmaCal calendar-list output read, in bytes: far more than any real list. */
 export var CALENDARS_MAX_BYTES = 65536
 
@@ -352,34 +390,35 @@ export var CALENDARS_MAX_BYTES = 65536
 export var CALENDARS_TIMEOUT_SECONDS = 10
 
 /**
- * OmaCal's calendar list for the bar panel, within the agenda's bounds (omacalCommand): stopped
+ * OmaCal's calendar list for the bar panel, within the agenda's bounds (boundedCommand): stopped
  * after CALENDARS_TIMEOUT_SECONDS, and at most CALENDARS_MAX_BYTES and one byte of output reach
  * the shell.
  */
-export var CALENDARS_COMMAND = omacalCommand("calendars --json", CALENDARS_TIMEOUT_SECONDS, CALENDARS_MAX_BYTES)
+export var CALENDARS_COMMAND = boundedCommand(omacalScript("calendars --json", CALENDARS_MAX_BYTES), [],
+                                              CALENDARS_TIMEOUT_SECONDS)
 
 /**
  * The calendars the panel offers, from `omacal calendars --json`: untrusted, so each name is one
  * cleaned line (cleanText), names are compared case-insensitively as checkConfig keeps them, and
  * the list is capped. A command that failed gives no list (the panel keeps the one it had);
  * anything unreadable, or over CALENDARS_MAX_BYTES in UTF-8, gives an empty list. Each failure
- * has a fixed reason, for the log.
+ * has its error kind, for the log.
  *
  * @param {string} text What the command printed.
  * @param {number=} exitCode Its exit code; 0 when left out.
- * @returns {{list: ?{name: string, value: string}[], error: string}} list: name as shown, value as
- *     `calendars` holds it (lowercase), sorted by name; null when the command failed. error is ""
- *     when the list was read.
+ * @returns {{list: ?{name: string, value: string}[], error: (AgendaError | ""), exitCode?: number}} list: name
+ *     as shown, value as `calendars` holds it (lowercase), sorted by name; null when the command
+ *     failed. error is "" when the list was read.
  */
 export function parseCalendars(text, exitCode) {
-  if (exitCode) return { list: null, error: "omacal calendars exited with " + exitCode }
+  if (exitCode) return { list: null, error: "exited", exitCode: exitCode }
   var s = String(text || "")
   // Bytes, as the command's `head` counts them and as readAgenda checks its own.
-  if (utf8Over(s, CALENDARS_MAX_BYTES)) return { list: [], error: "calendar list too large" }
+  if (utf8Over(s, CALENDARS_MAX_BYTES)) return { list: [], error: "tooLarge" }
   /** @type {*} */
   var raw
-  try { raw = JSON.parse(s) } catch (e) { return { list: [], error: "calendar list not readable" } }
-  if (!raw || !Array.isArray(raw.data)) return { list: [], error: "calendar list not readable" }
+  try { raw = JSON.parse(s) } catch (e) { return { list: [], error: "unreadable" } }
+  if (!raw || !Array.isArray(raw.data)) return { list: [], error: "unreadable" }
   var list = raw.data
   /** @type {{name: string, value: string}[]} */
   var out = []
@@ -392,30 +431,4 @@ export function parseCalendars(text, exitCode) {
     out.push({ name: name, value: value })
   })
   return { list: out.sort(function(a, b) { return a.name.localeCompare(b.name) }), error: "" }
-}
-
-/**
- * What an agenda refresh yields, from the command's output and exit code. The size is checked
- * first: a cut output usually makes the command exit with 141 (SIGPIPE), but not everywhere. A
- * UTF-8 sequence cut by the limit is read as U+FFFD, three bytes, so a cut output always counts
- * as over the limit. Exit 124 is `timeout` stopping the read at the deadline; the kill 5 s later
- * (9: Quickshell reports a process killed by a signal with its number) and an OOM kill keep the
- * generic message. On any error the previous events stay in use.
- *
- * @param {AgendaEvent[]} previous The events in use before this refresh.
- * @param {string} text What the command printed.
- * @param {number} exitCode Its exit code.
- * @returns {{events: AgendaEvent[], error: string}} error is "" on success.
- */
-export function readAgenda(previous, text, exitCode) {
-  text = String(text || "")
-  if (utf8Over(text, AGENDA_MAX_BYTES)) return { events: previous, error: "agenda too large" }
-  if (exitCode === 124) return { events: previous, error: "omacal timed out" }
-  if (exitCode !== 0) return { events: previous, error: "omacal exited with " + exitCode }
-  try {
-    var parsed = JSON.parse(text)
-    return { events: parsed && Array.isArray(parsed.data) ? parsed.data : [], error: "" }
-  } catch (e) {
-    return { events: previous, error: "unreadable omacal output" }
-  }
 }

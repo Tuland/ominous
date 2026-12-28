@@ -4,10 +4,17 @@
 
 A click on the bomb in the bar opens the panel. Its header shows the next meeting's start
 ("Next meeting 14:30", the weekday first when it is not today), never its title; the same line
-is the icon's tooltip. When no meeting is ahead because the `omacal` command was not found, the
-line reads **OmaCal not found** instead, and so does the icon's tooltip; hovering the line says
-that Ominous reads your meetings from OmaCal and that you install OmaCal from omacal.app, as
-Ominous does not install it.
+is the icon's tooltip. When no meeting is ahead because the `omacal` command was not found and
+there is no calendar file, the line reads **OmaCal not found** instead, and so does the icon's
+tooltip; hovering the line says that Ominous reads your meetings from OmaCal, that you install
+OmaCal from omacal.app, as Ominous does not install it, or that you can save an export of your
+calendar as `~/.config/omarchy/ominous.ics`.
+
+While the calendar file is the source (without OmaCal), a caption under the header line says how
+old the file is, "Calendar file, 3 days old", or why it cannot be read ("Calendar file too
+large"), and hovering the line says "From your calendar file, exported 3 days ago". The age
+counts calendar days from the file's last change, so a copy made after its export reads as
+younger than the export.
 Under it, while something is set here and not yet in `ominous.json` (a setting, or the mode or
 a theme chosen on the card, in the panel or with `theme`), a short line
 says so; its tooltip says that these win over the file until you save them with **Save to config
@@ -25,7 +32,9 @@ them was changed here or the pool leaves a character out.
   services added to the defaults later still arrive. The ticks apply as the menu closes. **Choose**
   starts from the calendars in `ominous.json`, else all of them ticked; a host you added and
   untick is removed. While a list set here hides the one in `ominous.json`, a note under it says
-  what **Reset** gives back.
+  what **Reset** gives back. With the calendar file as the source, **Calendars** shows "All
+  calendars" and the file's calendar name, with nothing to choose; a choice of OmaCal's calendars
+  says "Your OmaCal calendar choice is kept", and counts again once OmaCal is back.
 - **Character:** **Mode** (Professional or Playful) and the **Playful character**, a character or
   a strategy (🎲 for the random ones): a switch picks Characters or Strategies, and a menu lists that group. With a strategy, also the **Next character** and **Picked from**, the pool, with how many characters are in play: a menu where a tick keeps a
   character in and no tick leaves it out (two always stay in).

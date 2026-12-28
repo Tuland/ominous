@@ -1,16 +1,17 @@
 # Ominous
 
-> **Requires [OmaCal](https://omacal.app)** ([source](https://github.com/x3me/omacal)), the native
-> desktop calendar for Google Calendar, iCloud and CalDAV. Ominous reads OmaCal's offline agenda
-> and has no calendar access of its own: no OmaCal, no alerts.
-> Ominous does not install it.
+> **Reads your meetings from [OmaCal](https://omacal.app)** (or, without it, from a calendar file
+> you export: see [Without OmaCal](#without-omacal)). OmaCal
+> ([source](https://github.com/x3me/omacal)) is the native desktop calendar for Google Calendar,
+> iCloud and CalDAV; Ominous has no calendar access of its own. Ominous does not install OmaCal.
 
 *The ominous meeting.* An [Omarchy](https://omarchy.org) shell plugin that puts a big card in
 the middle of the focused monitor shortly before a meeting starts, over a dimmed screen. It
 stays until you dismiss it or the meeting ends — a corner toast is exactly what gets missed.
 It can be professional, or it can get angry at you.
 
-It reads `omacal agenda --json` once a minute. No Google login, no token of its own.
+It reads `omacal agenda --json` once a minute, or your calendar file when the `omacal` command is
+not found. No Google login, no token of its own.
 
 ## The card
 
@@ -69,6 +70,41 @@ character, and **More settings** for the rest, **Save to config file**, **Reset 
 - [OmaCal](https://omacal.app) ([install](https://omacal.app/download)), with the `omacal`
   command on your `PATH` and at least one calendar synced.
   Installing Ominous does not install OmaCal: install it first, from its own site.
+  Or, without OmaCal, a calendar file you export: see [Without OmaCal](#without-omacal).
+
+## Without OmaCal
+
+When the `omacal` command is not found, Ominous reads one calendar file that you export and save
+as `~/.config/omarchy/ominous.ics`. With OmaCal installed, the file is never read. Ominous opens
+no network connection for it: you decide how the file gets there.
+
+To export it:
+
+- **Google Calendar**, on a computer: under "My calendars", point to the calendar, then **More**,
+  **Settings and sharing**, **Export calendar**. **Settings**, **Import & export**, **Export**
+  gives a `.zip` with one file per calendar. A work or school account may not allow it.
+- **Outlook** (classic, for Windows): open **Calendar**, select the calendar, then **File**,
+  **Save Calendar**. Under **More Options**, pick a date range that covers the weeks ahead, and
+  full detail.
+- Any other calendar app that saves iCalendar (`.ics`) files.
+
+The file gives each meeting's time, title, place and calendar name, recurring meetings, cancelled
+meetings, and, when the calendar's name is your e-mail address (as in a Google export), the ones
+you declined. The **Join** button comes from a Google Meet or Teams export, or from the event's
+conference link; a link written only in the place or the description is not used.
+
+It does not give:
+
+- anything added, moved or cancelled after the export: export again, or automate it, and the new
+  file is read within a minute, with no restart. The [bar panel](docs/panel.md) shows the file's
+  age;
+- OmaCal's quiet events: every meeting alerts;
+- a choice of calendars: one file, one calendar;
+- series that add single dates, change "this and all following" occurrences, repeat more often
+  than daily, or use a time zone the file does not define: they are skipped, and
+  `omarchy-shell ominous status` counts them.
+
+The file can hold up to 8 MiB and 20,000 events.
 
 ## Install
 
@@ -112,6 +148,7 @@ Delete these too if you are done with it:
 rm -f  ~/.config/omarchy/ominous.json ~/.config/omarchy/ominous.json.bak   # your config and its backup, if any
 rm -rf ~/.config/omarchy/ominous        # your own themes (Ominous creates the folder, empty)
 rm -rf ~/.local/state/ominous           # the remembered mode, theme choice, panel settings and defaults (a reinstall then starts with the latest defaults)
+rm -f  ~/.config/omarchy/ominous.ics    # your calendar file, if you saved one
 ```
 
 ## Documentation

@@ -64,7 +64,7 @@ lint_shell() {
 }
 
 #######################################
-# Checks the JSDoc types of the modules in logic/ with TypeScript, strict, on the files
+# Checks the JSDoc types of the modules in logic/ (its subfolders too) with TypeScript, strict, on the files
 # themselves: they are ES modules, so tsc follows their imports.
 # Outputs:
 #   The findings of tsc.
@@ -77,7 +77,7 @@ lint_js_types() {
     return 1
   fi
   if tsc --noEmit --allowJs --checkJs --strict --target es2017 --lib es2017 \
-    --module nodenext --moduleResolution nodenext logic/*.mjs; then
+    --module nodenext --moduleResolution nodenext logic/*.mjs logic/*/*.mjs; then
     echo "tsc: clean"
     return 0
   fi

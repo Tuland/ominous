@@ -16,7 +16,7 @@ UNIT=1; LIVE=1; LIVE_ARGS=(); ONLY=""; NO_WRITES=0; LIVE_ASKED=0
 # The test files --no-writes skips: each one imports node:child_process or a function of node:fs
 # that writes (tests/tools.test.mjs keeps this list true). The permission model stops any other
 # file that writes, so a missing name fails the run loudly instead of writing.
-WRITING_TESTS=(agenda grid-inspect packaging scripts)
+WRITING_TESTS=(agenda calendar-file grid-inspect packaging scripts)
 # Prints the usage line and exits 2.
 usage() { echo "usage: $0 [--unit|--live|--no-writes] [--restart] [--keys] [--refresh] [--only <block,...>]" >&2; exit 2; }
 while (($#)); do

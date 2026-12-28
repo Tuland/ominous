@@ -7,14 +7,22 @@ All notable changes to Ominous are listed here. The format follows
 ## [Unreleased]
 
 ### Added
-- When a card starts counting down to close because its meeting was removed, declined, made
-  quiet or moved, the shell's log says so by event id and kind, never by title, place or calendar:
-  `journalctl --user -t omarchy-shell --grep "ominous: card for event"`.
+- Without OmaCal, meetings come from a calendar file you export and save as
+  `~/.config/omarchy/ominous.ics` (Google Calendar, Outlook or any iCalendar export), with fewer
+  features; with OmaCal installed nothing changes. See [Without OmaCal](README.md#without-omacal).
+  The bar panel shows the file's age, and `status` names the source in use (`agendaSource`,
+  `agendaSources`).
+- With the calendar file, a card whose meeting is marked cancelled says "Cancelled in your
+  calendar" and closes after a countdown.
+- When a card starts counting down to close because its meeting was removed, cancelled, declined,
+  made quiet or moved, the shell's log says so by event id and kind, never by title, place or
+  calendar: `journalctl --user -t omarchy-shell --grep "ominous: card for event"`.
 - The shell's log gets one line each time something changes: what happened to the card on screen
-  after a refresh, a state file applied, a hold or a demo started and ended, a calendar list
-  that could not be read (with its reason), and input the card ignored right after it opened,
-  moved or got the keyboard back. Failures are warnings. `status` shows the last line as
-  `lastEvent`, with its time as `lastEventAt`. See [the shell's log](docs/usage.md#the-shells-log).
+  after a refresh, a state file applied, a hold or a demo started and ended, a change of meeting
+  source, a calendar file or calendar list that could not be read (with its reason), and input the
+  card ignored right after it opened, moved or got the keyboard back. Failures are warnings.
+  `status` shows the last line as `lastEvent`, with its time as `lastEventAt`. See
+  [the shell's log](docs/usage.md#the-shells-log).
 
 ### Fixed
 - `preview relaxed` stays relaxed whatever `tenseSeconds` you set; with 600 or more it used to
@@ -26,6 +34,7 @@ All notable changes to Ominous are listed here. The format follows
   minute (1440 lines a day without OmaCal).
 
 ### Changed
+- The "OmaCal not found" tooltip in the bar panel also names the calendar file.
 - OmaCal 6.8 and later leave declined meetings out of the agenda, so a meeting declined while
   its card is open reads as "Removed from your calendar". See [the open card](docs/usage.md).
 - On Omarchy 4.6.2 and later, Close all windows closes the card, which does not reopen, and the

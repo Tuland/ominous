@@ -188,6 +188,10 @@ describe("status with a huge agenda", () => {
   })
 })
 
+/** The text of a read's error, as `lastError` and the log give it. */
+const lastError = (r) => L.agendaErrorText("omacal", r)
+const listError = (r) => L.agendaErrorText("calendars", r)
+
 describe("agenda read", () => {
   const MAX = L.AGENDA_MAX_BYTES
   // A valid agenda JSON padded with spaces to exactly n bytes.
@@ -202,28 +206,29 @@ describe("agenda read", () => {
 
   test("one byte more is too large, whatever the exit code", () => {
     const r = L.readAgenda(prev, padded(MAX + 1), 141)
-    assert.equal(r.error, "agenda too large")
+    assert.equal(lastError(r), "agenda too large")
     assert.equal(r.events, prev)
   })
 
   test("multi-byte text under the limit in characters but over it in bytes is too large", () => {
     const text = "è".repeat(MAX / 2 + 1)          // 524289 characters, 1048578 bytes
     assert.ok(text.length < MAX)
-    assert.equal(L.readAgenda(prev, text, 0).error, "agenda too large")
-    assert.equal(L.readAgenda(prev, "\u{1F600}".repeat(MAX / 4 + 1), 0).error, "agenda too large")   // 4-byte characters
+    assert.equal(lastError(L.readAgenda(prev, text, 0)), "agenda too large")
+    assert.equal(lastError(L.readAgenda(prev, "\u{1F600}".repeat(MAX / 4 + 1), 0)), "agenda too large")   // 4-byte characters
   })
 
   test("a sequence cut by the limit (U+FFFD) counts as over it", () => {
     const text = "a".repeat(MAX - 2) + "�"          // 1048574 + 3 bytes
-    assert.equal(L.readAgenda(prev, text, 141).error, "agenda too large")
+    assert.equal(lastError(L.readAgenda(prev, text, 141)), "agenda too large")
   })
 
   test("a failed command, broken JSON and an odd shape", () => {
     const failed = L.readAgenda(prev, "", 127)
-    assert.equal(failed.error, "omacal exited with 127")
+    assert.equal(failed.error, "notFound")
+    assert.equal(lastError(failed), "omacal exited with 127")
     assert.equal(failed.events, prev)
     const broken = L.readAgenda(prev, "{nope", 0)
-    assert.equal(broken.error, "unreadable omacal output")
+    assert.equal(lastError(broken), "unreadable omacal output")
     assert.equal(broken.events, prev)
     assert.equal(JSON.stringify(L.readAgenda(prev, '{"data": 3}', 0)), '{"events":[],"error":""}')
     assert.equal(JSON.stringify(L.readAgenda(prev, "null", 0)), '{"events":[],"error":""}')
@@ -234,7 +239,7 @@ describe("agenda read", () => {
     let r = L.readAgenda([], JSON.stringify({ data: [meeting] }), 0)
     assert.equal(r.error, "")
     r = L.readAgenda(r.events, "x".repeat(MAX + 1), 141)
-    assert.equal(r.error, "agenda too large")
+    assert.equal(lastError(r), "agenda too large")
     assert.equal(L.claimDue(r.events, now, cfg, {})?.eventId, 5)
     r = L.readAgenda(r.events, JSON.stringify({ data: [] }), 0)
     assert.equal(JSON.stringify(r), '{"events":[],"error":""}')
@@ -244,17 +249,43 @@ describe("agenda read", () => {
 describe("a stopped agenda read", () => {
   const prev = [{ eventId: 1 }]
   test("124 (the deadline) keeps the previous events as timed out", () => {
-    assert.equal(JSON.stringify(L.readAgenda(prev, "", 124)), '{"events":[{"eventId":1}],"error":"omacal timed out"}')
+    const r = L.readAgenda(prev, "", 124)
+    assert.equal(JSON.stringify(r), '{"events":[{"eventId":1}],"error":"timedOut"}')
+    assert.equal(lastError(r), "omacal timed out")
   })
   test("more than 1 MiB is too large, even at the deadline", () => {
-    assert.equal(L.readAgenda(prev, "x".repeat(1048577), 124).error, "agenda too large")
+    assert.equal(lastError(L.readAgenda(prev, "x".repeat(1048577), 124)), "agenda too large")
   })
   test("137 and 134 keep the generic message", () => {
-    assert.equal(JSON.stringify(L.readAgenda(prev, "", 137)), '{"events":[{"eventId":1}],"error":"omacal exited with 137"}')
-    assert.equal(L.readAgenda(prev, "", 134).error, "omacal exited with 134")
+    const r = L.readAgenda(prev, "", 137)
+    assert.equal(JSON.stringify(r), '{"events":[{"eventId":1}],"error":"exited","exitCode":137}')
+    assert.equal(lastError(r), "omacal exited with 137")
+    assert.equal(lastError(L.readAgenda(prev, "", 134)), "omacal exited with 134")
   })
   test("0 with valid JSON is read as usual", () => {
     assert.equal(JSON.stringify(L.readAgenda(prev, '{"data":[]}', 0)), '{"events":[],"error":""}')
+  })
+})
+
+describe("read errors", () => {
+  test("every kind has its texts, and only the kinds", () => {
+    assert.deepEqual(Object.keys(L.AGENDA_ERROR_TEXTS), [...L.AGENDA_ERRORS])
+    for (const [kind, texts] of Object.entries(L.AGENDA_ERROR_TEXTS)) {
+      for (const [read, text] of Object.entries(texts)) {
+        assert.ok(Object.keys(L.READ_AGAIN_TEXTS).includes(read), kind + ": " + read + " is no read")
+        assert.ok(text !== "", kind + ": " + read)
+      }
+    }
+  })
+
+  test("a read that worked has no text", () => {
+    assert.equal(L.agendaErrorText("omacal", { error: "" }), "")
+  })
+
+  test("the calendar file's texts", () => {
+    const text = (error) => L.agendaErrorText("calendarFile", { error })
+    assert.deepEqual(["tooLarge", "unreadable", "missing", "timedOut"].map(text),
+                     ["calendar file too large", "unreadable calendar file", "no calendar file", "calendar file timed out"])
   })
 })
 
@@ -306,7 +337,7 @@ describe("agenda command", () => {
     assert.equal(r.bytes, 1048577)
     // Usually 141 (OmaCal killed by SIGPIPE); where SIGPIPE is handled otherwise, as on the CI
     // runner, it can be 0. The size decides either way.
-    assert.equal(L.readAgenda([], "x".repeat(r.bytes), r.code).error, "agenda too large")
+    assert.equal(lastError(L.readAgenda([], "x".repeat(r.bytes), r.code)), "agenda too large")
   })
 
   test("exactly 1 MiB: all of it, exit 0", () => {
@@ -388,9 +419,11 @@ describe("agenda command", () => {
     assert.ok(from >= 0 && to > from, "no onExited before the list is set")
     const exited = proc.slice(from, to + 30)
     assert.match(exited, /const r = Logic\.parseCalendars\(calendarsOut\.text, exitCode\)/)
-    assert.match(exited, /root\.event\(Logic\.errorChangeLine\("calendars", root\.calendarsError, r\.error\)\)/)
+    assert.match(exited, /root\.event\(Logic\.errorChangeLine\("calendars", root\.calendarsRead, r\)\)/)
     assert.match(exited, /if \(r\.list !== null\) root\.calendarList = r\.list/)
-    assert.deepEqual(plain(L.parseCalendars("", 9)), { list: null, error: "omacal calendars exited with 9" })
+    const failed = L.parseCalendars("", 9)
+    assert.deepEqual(plain(failed), { list: null, error: "exited", exitCode: 9 })
+    assert.equal(listError(failed), "omacal calendars exited with 9")
   })
 })
 
@@ -425,6 +458,76 @@ describe("quiet meetings", () => {
   })
 })
 
+describe("the meeting sources", () => {
+  // Lists that must agree: each source answers every rule, so a new rule makes every source say.
+  test("each answers every rule of ALERT_RULES, and only those, with a known answer", () => {
+    const rules = L.ALERT_RULES.map((r) => r.refuses)
+    for (const source of L.AGENDA_SOURCES) {
+      assert.deepEqual(Object.keys(source.rules), rules, source.name)
+      for (const a of Object.values(source.rules)) assert.ok(L.RULE_ANSWERS.includes(a), source.name + ": " + a)
+    }
+  })
+
+  // The config and the event's common data are every source's: no source skips them.
+  test("the policy rules apply to every source", () => {
+    for (const source of L.AGENDA_SOURCES)
+      for (const rule of ["allDay", "badStart", "noLink", "calendar"]) assert.equal(source.rules[rule], "applies", source.name + ": " + rule)
+  })
+
+  test("OmaCal's events come first; a rule its data does not give is skipped", () => {
+    assert.deepEqual(L.AGENDA_SOURCES.map((s) => s.name), ["omacal", "calendarFile"])
+    assert.equal(L.alertRefusal(ev({ cancelled: true }), cfg), "")
+    assert.equal(L.alertRefusal(ev({ cancelled: true, source: "calendarFile" }), cfg), "cancelled")
+    assert.equal(L.alertRefusal(ev({ cancelled: true, response: "declined", source: "calendarFile" }), cfg), "cancelled")
+    assert.equal(L.alertRefusal(ev({ quiet: true, source: "calendarFile" }), cfg), "")
+  })
+
+  test("calendars names OmaCal's calendars: a calendar file event passes with any list", () => {
+    const listed = L.normalizeConfig({ calendars: ["Work@Example.com"] })
+    assert.equal(L.inChosenCalendars(ev({ calendar: "Personal", calendarId: undefined, source: "calendarFile" }), listed), true)
+    assert.equal(L.alertRefusal(ev({ calendar: "Personal", calendarId: undefined, source: "calendarFile" }), listed), "")
+    assert.equal(L.alertRefusal(ev({ calendar: "Personal", calendarId: 1 }), listed), "calendar")
+  })
+
+  test("OmaCal first, the calendar file only when its command is not found and the file is there", () => {
+    for (const previous of ["", "omacal", "calendarFile"]) {
+      assert.equal(L.chooseSource(previous, "", true), "omacal", previous)
+      assert.equal(L.chooseSource(previous, "notFound", true), "calendarFile", previous)
+      assert.equal(L.chooseSource(previous, "notFound", false), "", previous)
+      for (const error of ["timedOut", "exited", "tooLarge", "unreadable"])
+        assert.equal(L.chooseSource(previous, error, true), previous, previous + " " + error)
+    }
+  })
+
+  test("after a read of the calendar file: its meetings, none once removed, OmaCal's with no file ever", () => {
+    const text = "BEGIN:VCALENDAR\nX-WR-CALNAME:work@example.com\nBEGIN:VEVENT\nUID:a\nDTSTART:" +
+      new Date(now + 60_000).toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z\nEND:VEVENT\nEND:VCALENDAR\n"
+    const file = L.readCalendarFile(L.NO_CALENDAR_FILE, "1.5 9 7\n" + text, 0, now)
+    const omacalEvents = [ev({})]
+    const read = L.afterCalendarFile("omacal", omacalEvents, file, now)
+    assert.deepEqual([read.source, read.events.map((e) => [e.eventId, e.source]), read.complete, read.unread],
+                     ["calendarFile", [["file:a", "calendarFile"]], true, 0])
+    const removed = L.readCalendarFile(file, "", 3, now)
+    assert.deepEqual(L.afterCalendarFile("calendarFile", read.events, removed, now),
+                     { source: "", events: [], unread: 0, complete: true })
+    assert.deepEqual(L.afterCalendarFile("omacal", omacalEvents, removed, now),
+                     { source: "", events: omacalEvents, unread: 0, complete: true })
+    assert.deepEqual(L.afterCalendarFile("", [], L.NO_CALENDAR_FILE, now), { source: "", events: [], unread: 0, complete: true })
+  })
+
+  test("an event of no source is not alertable, a prototype's name included", () => {
+    for (const source of [undefined, "", "other", "__proto__", "constructor", "toString"])
+      assert.equal(L.alertRefusal(ev({ source }), cfg), "unknownSource", String(source))
+  })
+
+  test("readAgenda stamps every event, so OmaCal's stay alertable", () => {
+    const r = L.readAgenda([], JSON.stringify({ data: [ev({ source: undefined }), null, 7] }), 0)
+    assert.equal(r.events[0].source, "omacal")
+    assert.equal(L.isAlertable(r.events[0], cfg), true)
+    assert.deepEqual(r.events.slice(1), [null, 7])
+  })
+})
+
 describe("the rules that refuse an alert", () => {
   test("each rule by name, an entry that is not an event, and an event that alerts", () => {
     const cases = [[{ response: "declined" }, cfg, "declined"], [{ quiet: true }, cfg, "quiet"], [{ allDay: true }, cfg, "allDay"],
@@ -436,7 +539,7 @@ describe("the rules that refuse an alert", () => {
     // Pinned before the date bound became a shared helper: a numeric string is a valid start,
     // and a list passes the event test and fails on its start.
     assert.equal(L.alertRefusal(ev({ startMs: String(now + 30_000) }), cfg), "")
-    assert.equal(L.alertRefusal([], cfg), "badStart")
+    assert.equal(L.alertRefusal(Object.assign([], { source: "omacal" }), cfg), "badStart")
   })
 
   test("the first rule wins: declined, then quiet, then the others", () => {
@@ -465,7 +568,8 @@ describe("the open card follows its meeting", () => {
   const base = (o) => ev({ title: "Sync", endMs: now + 1_800_000, location: "Room 4", conference: "https://meet.google.com/abc",
                            recurring: false, ...o })
   const shown = (o, c = cfg) => L.shownFor(base(o), c)
-  const follow = (s, events, open = true) => L.followShown(s, open, events, now)
+  const omacal = { source: "omacal", complete: true }
+  const follow = (s, events, open = true) => L.followShown(s, open, events, omacal, now)
 
   test("nothing to follow, a dismissed card, an unchanged meeting", () => {
     assert.equal(follow(null, [base({})]).action, "keep")
@@ -533,6 +637,42 @@ describe("the open card follows its meeting", () => {
     assert.equal(follow(shown({}), [base({ quiet: true, response: "declined" })]).payload.notice.kind, "declined")
     assert.equal(follow(shown({}), [base({ quiet: true, title: "Unavailable" })]).payload.notice.kind, "quiet")
     assert.equal(follow(shown({}), [base({ quiet: true, allDay: true })]).payload.notice.kind, "quiet")
+  })
+
+  test("cancelled: it does not alert or count, and the card says so, moved or not", () => {
+    const file = (o) => base({ source: "calendarFile", ...o })
+    const s = L.shownFor(file({}), cfg)
+    const follow = (shownCard, events) => L.followShown(shownCard, true, events, { source: "calendarFile", complete: true }, now)
+    assert.equal(L.isAlertable(file({ cancelled: true }), cfg), false)
+    assert.equal(L.statusSnapshot([file({ cancelled: true, startMs: now + 30_000 })], cfg, now).upcomingAlertable, 0)
+    const gone = follow(s, [file({ cancelled: true, response: "declined" })])
+    assert.equal(gone.payload.notice.kind, "cancelled")
+    assert.equal(gone.payload.notice.closeInSeconds, 15)
+    assert.equal(gone.payload.url, "")
+    assert.equal(follow(s, [file({ cancelled: true, startMs: now + 3_600_000 })]).payload.notice.kind, "cancelled")
+    assert.equal(L.closingLogLine("ev-1", gone.payload, now), 'card for event "ev-1" closing: cancelled')
+  })
+
+  test("a cancelled meeting does not group invitations: the invitation gets its card", () => {
+    const cancelled = ev({ eventId: "gone", cancelled: true, source: "calendarFile" })
+    const invite = ev({ eventId: "invite", response: "needsAction", organizer: false, source: "calendarFile" })
+    assert.equal(L.claimDue([cancelled, invite], now, cfg, {})?.eventId, "invite")
+  })
+
+  test("another source, or an incomplete agenda, leaves the card as it is", () => {
+    const s = shown({})
+    const at = (source, complete, events, open = true, held = false) =>
+      L.followShown(s, open, events, { source, complete }, now, held).action
+    for (const source of ["calendarFile", ""]) {
+      assert.equal(at(source, true, []), "forget", source)
+      assert.equal(at(source, true, [base({ title: "Other" })]), "forget", source)
+      // During a hold the card keeps what it shows; after it, the change of source forgets it.
+      assert.equal(at(source, true, [], true, true), "keep", source)
+      assert.equal(at(source, true, [], true, false), "forget", source)
+    }
+    assert.equal(at("omacal", false, []), "keep")
+    assert.equal(at("omacal", false, [], false), "forget")
+    assert.equal(at("omacal", true, []), "update")
   })
 
   test("moved: the same meeting at another start counts down with the old values", () => {
@@ -616,7 +756,7 @@ describe("a closing card holds new alerts", () => {
     const moved = { ...old, startMs: now + 40_000 }                   // leadSeconds 60: already due
     const fired = {}
     assert.equal(L.claimDue([old], now - 20_000, cfg, fired).startMs, old.startMs)
-    const r = L.followShown(L.shownFor(old, cfg), true, [moved], now)
+    const r = L.followShown(L.shownFor(old, cfg), true, [moved], { source: "omacal", complete: true }, now)
     assert.equal(r.payload.notice.kind, "moved")
     const until = L.closingUntil(r.payload, now)
     // The service skips claimDue while held, so nothing is marked and the alert comes after.
@@ -659,12 +799,13 @@ describe("holding alerts", () => {
     const base = ev({ title: "Sync", endMs: now + 1_800_000, conference: "https://meet.google.com/abc", recurring: false })
     const s = L.shownFor(base, cfg)
     const changed = [{ ...base, conference: "https://meet.google.com/xyz" }]
-    assert.equal(L.followShown(s, true, changed, now, true).action, "keep")
-    assert.equal(L.followShown(s, true, [], now, true).action, "keep")
-    assert.equal(L.followShown(s, null, changed, now, true).action, "keep")
-    assert.equal(L.followShown(s, false, changed, now, true).action, "forget")
-    assert.equal(L.followShown(s, true, changed, now, false).action, "update")
-    assert.equal(L.followShown(s, true, changed, now).action, "update")
+    const omacal = { source: "omacal", complete: true }
+    assert.equal(L.followShown(s, true, changed, omacal, now, true).action, "keep")
+    assert.equal(L.followShown(s, true, [], omacal, now, true).action, "keep")
+    assert.equal(L.followShown(s, null, changed, omacal, now, true).action, "keep")
+    assert.equal(L.followShown(s, false, changed, omacal, now, true).action, "forget")
+    assert.equal(L.followShown(s, true, changed, omacal, now, false).action, "update")
+    assert.equal(L.followShown(s, true, changed, omacal, now).action, "update")
   })
 
   test("a meeting due during a hold alerts after it; one whose window closed does not", () => {
@@ -714,8 +855,10 @@ describe("calendars for the bar panel", () => {
 
   test("unreadable or oversized output gives no list, with its reason; the list is capped", () => {
     for (const t of ["", "{", "[]", '{"data": 5}'])
-      assert.deepEqual(plain(L.parseCalendars(t, 0)), { list: [], error: "calendar list not readable" }, t.slice(0, 10))
-    assert.deepEqual(plain(L.parseCalendars("x".repeat(L.CALENDARS_MAX_BYTES + 1))), { list: [], error: "calendar list too large" })
+      assert.deepEqual(plain(L.parseCalendars(t, 0)), { list: [], error: "unreadable" }, t.slice(0, 10))
+    assert.equal(listError(L.parseCalendars("{", 0)), "calendar list not readable")
+    assert.deepEqual(plain(L.parseCalendars("x".repeat(L.CALENDARS_MAX_BYTES + 1))), { list: [], error: "tooLarge" })
+    assert.equal(listError(L.parseCalendars("x".repeat(L.CALENDARS_MAX_BYTES + 1))), "calendar list too large")
     assert.deepEqual(plain(L.parseCalendars(list([]))), { list: [], error: "" })
     const many = Array.from({ length: 100 }, (_, i) => ({ id: i, summary: "cal" + i }))
     assert.equal(L.parseCalendars(list(many)).list.length, L.MAX_CALENDARS)
@@ -739,7 +882,7 @@ describe("calendars for the bar panel", () => {
     while (Buffer.byteLength(calendars(wide)) < max - 300) wide.push("日本語のカレンダー".repeat(10).slice(0, 70) + wide.length)
     const over = sized(wide, max + 1)
     assert.ok(over.length < max / 2)
-    assert.deepEqual(plain(L.parseCalendars(over)), { list: [], error: "calendar list too large" })
+    assert.deepEqual(plain(L.parseCalendars(over)), { list: [], error: "tooLarge" })
     const under = sized(wide.slice(0, 20), max)
     assert.equal(L.parseCalendars(under).list.length, 20)
   })

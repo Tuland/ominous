@@ -1,6 +1,6 @@
 // Values and links: the checks that every other module runs on untrusted values (plain objects,
-// numbers, cleaned text, theme names), the meeting links and hosts Join recognizes, and the
-// calendar key.
+// numbers, cleaned text, theme names), the meeting links and hosts Join recognizes, the
+// calendar key, and a text's size in bytes.
 
 /** @import { Config } from "./config.mjs" */
 
@@ -426,3 +426,34 @@ export function calendarKey(name) {
 
 /** The most calendars the panel offers. */
 export var MAX_CALENDARS = 64
+
+/**
+ * Whether a text takes more than `max` bytes in UTF-8. A lone surrogate counts as the three
+ * bytes of the U+FFFD it is written as.
+ *
+ * @param {string} text The text.
+ * @param {number} max The limit, in bytes.
+ * @returns {boolean}
+ */
+export function utf8Over(text, max) {
+  var bytes = 0
+  for (var i = 0; i < text.length && bytes <= max; i++) {
+    var c = text.charCodeAt(i)
+    if (c < 0x80) bytes += 1
+    else if (c < 0x800) bytes += 2
+    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < text.length && text.charCodeAt(i + 1) >= 0xdc00 && text.charCodeAt(i + 1) <= 0xdfff) { bytes += 4; i++ }
+    else bytes += 3
+  }
+  return bytes > max
+}
+
+/**
+ * Whether a time is one a Date can hold, after the epoch: a number in (0, 8.64e15]. Only the
+ * bound: each caller reads its value its own way first.
+ *
+ * @param {number} ms A time, epoch milliseconds.
+ * @returns {boolean}
+ */
+export function isDateMs(ms) {
+  return ms > 0 && ms <= 8.64e15
+}

@@ -753,7 +753,7 @@ describe("review caps", () => {
     const many = Array.from({ length: 100 }, (_, i) => "cal" + i)
     assert.equal(L.normalizeConfig({ calendars: many }).calendars.length, L.MAX_CALENDARS)
     const cfg = L.normalizeConfig({ calendars: ["Te\u202eam\nX"] })
-    const ev = { calendar: "Te\u202eam\nX", calendarId: 3, startMs: 1, endMs: 2, title: "t" }
+    const ev = { calendar: "Te\u202eam\nX", calendarId: 3, startMs: 1, endMs: 2, title: "t", source: "omacal" }
     assert.equal(cfg.calendars[0], L.calendarKey("Te\u202eam\nX"))
     assert.ok(!/[\u202e\n]/.test(cfg.calendars[0]))
     assert.equal(L.isAlertable(ev, cfg), true)

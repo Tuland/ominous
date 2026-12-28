@@ -54,7 +54,7 @@ describe("what the marketplace search reads", () => {
   })
 
   test("the description names OmaCal and the calendar words people search", () => {
-    for (const word of ["Meeting", "alert", "OmaCal", "calendar", "Google Calendar"])
+    for (const word of ["Meeting", "alert", "OmaCal", "calendar"])
       assert.ok(manifest.description.includes(word), "description mentions " + word)
     assert.doesNotMatch(manifest.description, /meetingbar/i, "no other product's name as a search hook")
   })
@@ -78,11 +78,19 @@ describe("README for the marketplace", () => {
       assert.ok(s.includes(p), "Uninstall names " + p)
   })
 
-  test("says it needs OmaCal before anything else, with links", () => {
+  test("says it reads from OmaCal before anything else, with links", () => {
     const top = readme.slice(0, readme.indexOf("\n## "))
     const firstBlock = top.split(/\n\s*\n/).find((b) => !b.startsWith("#"))
-    assert.match(firstBlock, /Requires \[OmaCal\]\(https:\/\/omacal\.app\)/)
+    assert.match(firstBlock, /Reads your meetings from \[OmaCal\]\(https:\/\/omacal\.app\)/)
     assert.match(firstBlock, /https:\/\/github\.com\/x3me\/omacal/)
+  })
+
+  test("the box links the way without OmaCal, and its section names the file", () => {
+    const top = readme.slice(0, readme.indexOf("\n## "))
+    assert.match(top, /calendar file[\s>]+you export/)
+    assert.ok(top.includes("](#without-omacal)"), "the box links the section")
+    assert.ok(section("Without OmaCal").includes("~/.config/omarchy/ominous.ics"))
+    assert.ok(section("Uninstall").includes("~/.config/omarchy/ominous.ics"))
   })
 
   test("states its requirements, OmaCal among them", () => {
@@ -97,7 +105,7 @@ describe("README for the marketplace", () => {
     const flat = (text) => text.replace(/\n>?\s*/g, " ")
     const top = readme.slice(0, readme.indexOf("\n## "))
     const firstBlock = top.split(/\n\s*\n/).find((b) => !b.startsWith("#")) || ""
-    assert.ok(flat(firstBlock).includes("no OmaCal, no alerts. Ominous does not install it."), "top box")
+    assert.ok(flat(firstBlock).includes("Ominous does not install OmaCal."), "top box")
     const item = flat(section("Requirements")).split(" - ").find((i) => i.includes("[OmaCal](https://omacal.app)")) || ""
     assert.ok(item.includes("Installing Ominous does not install OmaCal: install it first, from its own site."),
               "the OmaCal requirement says so")

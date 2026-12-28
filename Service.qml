@@ -7,9 +7,10 @@ import "components"
 import "logic/index.mjs" as Logic
 
 /**
- * The background service: polls OmaCal's offline agenda and summons the Alert overlay when a
- * meeting enters its alert window. No calendar access of its own: OmaCal has already synced
- * everything into its database, and `omacal agenda --json` reads it.
+ * The background service: polls the meetings and summons the Alert overlay when one enters its
+ * alert window. No calendar access of its own: OmaCal has already synced everything into its
+ * database, and `omacal agenda --json` reads it; without OmaCal, the user's calendar file is
+ * read (Logic.CALENDAR_FILE_PATH).
  *
  * In: `shell`, `manifest` and `pluginRegistry` from the plugin host; ominous.json, the state
  * files and the theme folders, all watched; `notePanelRect()` from the bar widget during a demo.
@@ -29,6 +30,7 @@ Item {
 
   readonly property string pluginId: (root.manifest && root.manifest.id) || "io.github.tuland.ominous"
   readonly property string configPath: Quickshell.env("HOME") + "/.config/omarchy/ominous.json"
+  readonly property string calendarFilePath: Quickshell.env("HOME") + "/" + Logic.CALENDAR_FILE_PATH
 
   readonly property string userThemesDir: Quickshell.env("HOME") + "/.config/omarchy/ominous/themes"
   readonly property string shippedThemesDir: decodeURIComponent(Qt.resolvedUrl("themes").toString().replace(/^file:\/\//, ""))
@@ -137,9 +139,10 @@ Item {
   // The timing and veil the agenda card on screen opened with (Logic.cardTiming), which its
   // updates keep; null without one.
   property var shownTiming: null
-  // The last calendar-list read's error, "" when it worked: its line is logged on change.
-  property string calendarsError: ""
+  // The last calendar-list read (Logic.parseCalendars): its error is logged on change.
+  property var calendarsRead: ({ error: "" })
   // OmaCal's calendars for the panel (Logic.parseCalendars): cleaned names, never read by an alert.
+  // The calendar file's own come from the file (Logic.calendarFileCalendars).
   property var calendarList: []
   // When the countdown of the card on screen ends (epoch ms), 0 without one; set by summon().
   property real closingUntilMs: 0
@@ -153,7 +156,16 @@ Item {
   property real demoStartMs: 0
   property real demoUntilMs: 0
   property var demoPanel: null
-  property string lastError: ""
+  // The last agenda read (Logic.readAgenda): its error is logged on change and shown by status.
+  property var omacalRead: ({ error: "" })
+  // The source of the events in use (Logic.chooseSource), "" for none, and whether they are all
+  // the source holds (Logic.icsWindow): an open card is not followed on a part of them.
+  property string agendaSource: ""
+  property bool agendaComplete: true
+  // The calendar file as last read (Logic.readCalendarFile), and how many of its events the last
+  // window left unread.
+  property var calendarFile: Logic.NO_CALENDAR_FILE
+  property int calendarFileUnread: 0
   property real lastFetchMs: 0
 
   // The last line written to the shell's log, and when (ISO time, "" before the first): `status`
@@ -615,7 +627,9 @@ Item {
    */
   function follow(): void {
     const now = Date.now()
-    const r = Logic.followShown(root.shown, root.overlayOpen(), root.events, now, Logic.holdsAlerts(root.holdUntilMs, null, now))
+    const agenda = { source: root.agendaSource, complete: root.agendaComplete }
+    const r = Logic.followShown(root.shown, root.overlayOpen(), root.events, agenda, now,
+                                Logic.holdsAlerts(root.holdUntilMs, null, now))
     if (r.action === Logic.FOLLOW_ACTION.keep) return
     const id = root.shown ? root.shown.eventId : null
     const ok = r.action === Logic.FOLLOW_ACTION.update && root.summon(root.withLook(r.payload, root.shownPlayful, root.shownTiming))
@@ -1060,14 +1074,61 @@ Item {
     onExited: function(exitCode) {
       if (!root) return
       const r = Logic.readAgenda(root.events, agendaOut.text, exitCode)
-      root.event(Logic.errorChangeLine("agenda", root.lastError, r.error))
-      root.events = r.events
-      root.lastError = r.error
-      if (r.error !== "") return
-      root.lastFetchMs = Date.now()
-      root.follow()
-      root.tick()
+      root.event(Logic.errorChangeLine(Logic.OMACAL_SOURCE.name, root.omacalRead, r))
+      root.omacalRead = r
+      // Only with no `omacal` command is the calendar file read.
+      if (r.error === "notFound") {
+        if (!calendarFileProc.running) calendarFileProc.running = true
+      } else if (r.error === "") {
+        root.lastFetchMs = Date.now()
+        root.useAgenda(Logic.chooseSource(root.agendaSource, r.error, root.calendarFile.present), r.events, true)
+      }
     }
+  }
+
+  Process {
+    id: calendarFileProc
+    // The file is read bounded in memory, time and bytes, and only when it changed (Logic.calendarFileCommand).
+    command: Logic.calendarFileCommand(root.calendarFilePath, root.calendarFile.stamp)
+    stdout: StdioCollector { id: calendarFileOut; waitForEnd: true }
+    onExited: function(exitCode) {
+      if (!root) return
+      // OmaCal may have come back while the file was read.
+      if (root.omacalRead.error !== "notFound") return
+      const now = Date.now()
+      const file = Logic.readCalendarFile(root.calendarFile, calendarFileOut.text, exitCode, now)
+      root.event(Logic.errorChangeLine(Logic.CALENDAR_FILE_SOURCE.name, root.calendarFile, file))
+      root.calendarFile = file
+      const r = Logic.afterCalendarFile(root.agendaSource, root.events, file, now)
+      root.calendarFileUnread = r.unread
+      if (r.source === Logic.CALENDAR_FILE_SOURCE.name && file.error === "") root.lastFetchMs = now
+      root.useAgenda(r.source, r.events, r.complete)
+    }
+  }
+
+  /**
+   * Takes the meetings of a read as the ones in use, then follows the open card and checks the
+   * alert window. Back on OmaCal, the calendar file is forgotten and OmaCal's calendars are
+   * read again.
+   *
+   * @param source Where they come from (Logic.chooseSource), "" for none.
+   * @param events The meetings.
+   * @param complete Whether they are all the source holds.
+   */
+  function useAgenda(source: string, events: var, complete: bool): void {
+    const before = root.agendaSource
+    root.event(Logic.sourceChangeLine(before, source))
+    if (source === Logic.OMACAL_SOURCE.name && before === Logic.CALENDAR_FILE_SOURCE.name) {
+      root.calendarFile = Logic.NO_CALENDAR_FILE
+      root.calendarFileUnread = 0
+      root.calendarList = []
+      if (!calendarsProc.running) calendarsProc.running = true
+    }
+    root.agendaSource = source
+    root.agendaComplete = complete
+    root.events = events
+    root.follow()
+    root.tick()
   }
 
   // OmaCal's calendars, for the panel's Calendars menu: read at start and when the panel asks.
@@ -1079,8 +1140,8 @@ Item {
     onExited: function(exitCode) {
       if (!root) return
       const r = Logic.parseCalendars(calendarsOut.text, exitCode)
-      root.event(Logic.errorChangeLine("calendars", root.calendarsError, r.error))
-      root.calendarsError = r.error
+      root.event(Logic.errorChangeLine("calendars", root.calendarsRead, r))
+      root.calendarsRead = r
       // A command that failed keeps the list the panel had.
       if (r.list !== null) root.calendarList = r.list
     }
@@ -1371,7 +1432,10 @@ Item {
                                excluded: root.serviceState.exclude, characters: root.characters,
                                cardCharacter: root.cardCharacter }),
       Logic.statusAgenda({ calendarList: root.calendarList, snapshot: Logic.statusSnapshot(root.events, root.effectiveConfig, now),
-                           lastFetchMs: root.lastFetchMs, lastError: root.lastError })
+                           lastFetchMs: root.lastFetchMs, source: root.agendaSource, omacal: root.omacalRead,
+                           calendarFile: { error: root.calendarFile.error, changedMs: root.calendarFile.changedMs,
+                                           unreadEvents: root.calendarFileUnread,
+                                           calendars: Logic.calendarFileCalendars(root.calendarFile) } })
     ])
   }
 

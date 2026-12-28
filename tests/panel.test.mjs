@@ -197,12 +197,14 @@ describe("bar panel model", () => {
     assert.equal(L.panelModel(status({ nextStart: null }), now).header.line, "No meeting ahead")
   })
 
-  describe("OmaCal not found: the last agenda read could not run omacal (exit 127)", () => {
-    // The status text comes from readAgenda, so a reworded error fails here instead of hiding the notice.
-    const missing = L.readAgenda([], "", 127).error
+  describe("OmaCal not found: no source in use, and the last agenda read could not run omacal", () => {
+    // The kind comes from readAgenda, so a renamed one fails here instead of hiding the notice.
+    const read = (code) => L.readAgenda([], "", code).error
+    const sources = (error) => ({ agendaSource: "", agendaSources: { omacal: { inUse: false, error } } })
+    const missing = sources(read(127))
 
     test("no next start: the notice, its tooltip and the icon's tooltip", () => {
-      const m = L.panelModel(status({ nextStart: null, lastError: missing }), now)
+      const m = L.panelModel(status({ nextStart: null, ...missing }), now)
       assert.equal(m.header.line, "OmaCal not found")
       assert.match(m.header.tip, /reads your meetings from OmaCal/)
       assert.match(m.header.tip, /omacal\.app/)
@@ -211,24 +213,46 @@ describe("bar panel model", () => {
     })
 
     test("a next start read before keeps its time, with no tip", () => {
-      const m = L.panelModel(status({ lastError: missing }), now)
+      const m = L.panelModel(status(missing), now)
       assert.equal(m.header.line, "Next meeting 14:30")
       assert.equal(m.header.tip, "")
     })
 
+    test("a source in use keeps No meeting ahead, with no tip", () => {
+      // The calendar file as the source has its own tooltip: "the calendar file's caption".
+      const m = L.panelModel(status({ nextStart: null, ...missing, agendaSource: "omacal" }), now)
+      assert.equal(m.header.line, "No meeting ahead")
+      assert.equal(m.header.tip, "")
+    })
+
     test("another error, or none, keeps No meeting ahead, with no tip", () => {
-      for (const lastError of [L.readAgenda([], "", 124).error, L.readAgenda([], "", 137).error, ""]) {
-        const m = L.panelModel(status({ nextStart: null, lastError }), now)
-        assert.equal(m.header.line, "No meeting ahead", lastError)
-        assert.equal(m.header.tip, "", lastError)
+      for (const error of [read(124), read(137), ""]) {
+        const m = L.panelModel(status({ nextStart: null, ...sources(error) }), now)
+        assert.equal(m.header.line, "No meeting ahead", error)
+        assert.equal(m.header.tip, "", error)
       }
     })
 
     test("not ready yet: the starting line, with no tip", () => {
-      const m = L.panelModel({ ready: false, lastError: missing, nextStart: null }, now)
+      const m = L.panelModel({ ready: false, nextStart: null, ...missing }, now)
       assert.equal(m.header.line, "Ominous is starting")
       assert.equal(m.header.tip, "")
     })
+  })
+
+  test("the More settings button's text: the mark, the label and, closed, the hint", () => {
+    const plainModel = L.panelModel(status({ sources: {} }), now)
+    assert.deepEqual(plain(plainModel.moreLabels), { open: "\u25be More settings", closed: "\u25b8 More settings" })
+    const changed = L.panelModel(status({ sources: {}, excluded: ["boss"] }), now)
+    assert.equal(changed.moreLabels.closed, "\u25b8 More settings \u00b7 some changed here")
+    assert.equal(changed.moreLabels.open, "\u25be More settings")
+  })
+
+  test("a playful menu names each choice with its emoji", () => {
+    const m = L.panelModel(status(), now)
+    const label = (options) => options.find((o) => o.value === "shiba").label
+    assert.equal(label(row(m, "themes.playful").groups[0].options), "\u{1F415} shiba")
+    assert.equal(label(row(m, "next").options), "\u{1F415} shiba")
   })
 
   test("not ready: the starting line, no rows, no buttons", () => {
@@ -255,6 +279,49 @@ describe("bar panel model", () => {
     assert.equal(all.display, "All calendars")
   })
 
+  const fileStatus = (o = {}, file = {}) => status({
+    agendaSource: "calendarFile", calendarList: [{ name: "work@example.com", value: "work@example.com" }],
+    agendaSources: { omacal: { inUse: false, error: "notFound" },
+                     calendarFile: { inUse: true, error: "", changedAt: new Date(2026, 11, 6, 23, 0).toISOString(), ...file } }, ...o })
+
+  test("the calendar file's caption and tooltip: its age in calendar days, or the error", () => {
+    const header = (changedAt, error = "") => {
+      const h = L.panelModel(fileStatus({}, { changedAt, error }), now).header
+      return [h.caption, h.tip]
+    }
+    const changed = (day, hour) => new Date(2026, 11, day, hour, 0).toISOString()
+    assert.deepEqual(header(changed(9, 0)), ["Calendar file, from today", "From your calendar file, exported today"])
+    assert.deepEqual(header(changed(8, 23)), ["Calendar file, 1 day old", "From your calendar file, exported 1 day ago"])
+    assert.deepEqual(header(changed(6, 23)), ["Calendar file, 3 days old", "From your calendar file, exported 3 days ago"])
+    assert.deepEqual(header(changed(10, 9)), ["Calendar file, from today", "From your calendar file, exported today"])
+    for (const [error, caption] of [["tooLarge", "Calendar file too large"], ["unreadable", "Calendar file unreadable"],
+                                    ["timedOut", "Calendar file timed out"]])
+      assert.equal(header(changed(6, 23), error)[0], caption)
+    assert.deepEqual(header(null, "unreadable"), ["Calendar file unreadable", "From your calendar file"])
+    const none = L.panelModel(fileStatus({ nextStart: null }), now).header
+    assert.deepEqual([none.line, none.caption, none.tip],
+                     ["No meeting ahead", "Calendar file, 3 days old", "From your calendar file, exported 3 days ago"])
+    // OmaCal as the source: neither, whatever the file says.
+    const omacal = L.panelModel(fileStatus({ agendaSource: "omacal" }), now).header
+    assert.deepEqual([omacal.caption, omacal.tip], ["", ""])
+  })
+
+  test("the Calendars row with the calendar file: nothing to choose, the name as plain text", () => {
+    const cals = row(L.panelModel(fileStatus({ config: L.normalizeConfig({}) }), now), "calendars")
+    assert.deepEqual([cals.display, cals.labelValue.endsWith("All calendars"), cals.resettable], ["All calendars", true, false])
+    assert.deepEqual(plain([cals.options, cals.menu, cals.chooseStart]), [[], [], []])
+    assert.deepEqual([cals.caption, cals.note], ["work@example.com", ""])
+    // A choice of OmaCal's calendars, set here: kept, not shown, and no Reset.
+    const kept = row(L.panelModel(fileStatus({ config: L.normalizeConfig({ calendars: ["Personal"] }), sources: { calendars: "panel" } }), now), "calendars")
+    assert.deepEqual([kept.display, kept.note, kept.resettable], ["All calendars", "Your OmaCal calendar choice is kept", false])
+    assert.equal(row(L.panelModel(status(), now), "calendars").options.length, 2)
+  })
+
+  test("the OmaCal not found tooltip names omacal.app and the calendar file, as plain text", () => {
+    assert.match(L.PANEL_TEXT.omacalMissingTip, /omacal\.app.*~\/\.config\/omarchy\/ominous\.ics\.$/)
+    assert.doesNotMatch(L.PANEL_TEXT.omacalMissingTip, /https?:|www\.|\b(?:pacman|yay|paru|omarchy-pkg-add)\b/)
+  })
+
   test("odd status values are dropped, not shown", () => {
     const m = L.panelModel(status({ characters: [{ name: "Bad Name" }, { name: "ok", emoji: "<b>" }, null], next: "<x>", excluded: [5] }), now)
     assert.deepEqual(plain(row(m, "themes.playful").options.map((o) => o.value)), ["ok", "shuffle", "daily"])
@@ -265,8 +332,8 @@ describe("bar panel model", () => {
   test("no meeting title can reach the model", () => {
     const m = L.panelModel(status({ title: "SECRET_TITLE", events: [{ title: "SECRET_TITLE" }] }), now)
     assert.ok(!JSON.stringify(m).includes("SECRET_TITLE"))
-    // lastError is only compared, never shown: not even a title planted in it.
-    for (const lastError of ["SECRET_TITLE", "omacal exited with 127 SECRET_TITLE", L.readAgenda([], "", 127).error]) {
+    // lastError is never read by the model, not even a title planted in it.
+    for (const lastError of ["SECRET_TITLE", "omacal exited with 127 SECRET_TITLE"]) {
       const e = L.panelModel(status({ nextStart: null, lastError, title: "SECRET_TITLE" }), now)
       assert.ok(!JSON.stringify(e).includes("SECRET_TITLE"), lastError)
     }
@@ -362,7 +429,9 @@ const SCENE_LABELS = {
              "Next character", "Picked from · 2 / 3", "Card appears", "Turns tense", "Full tense intro", "Veil",
              "Back from another monitor at start"],
   changed: ["Only meetings with a link", "Calendars · 1 / 2", "Join hosts · Built-in list", "Mode", "Playful character",
-            "Card appears", "Turns tense", "Full tense intro", "Veil · 80 %", "Back from another monitor at start"]
+            "Card appears", "Turns tense", "Full tense intro", "Veil · 80 %", "Back from another monitor at start"],
+  file: ["Only meetings with a link", "Calendars · All calendars", "Join hosts · Built-in list", "Mode", "Playful character",
+         "Card appears", "Turns tense", "Full tense intro", "Veil", "Back from another monitor at start"]
 }
 const sceneRows = (scene) => {
   const run = { ready: true, holdSeconds: 0, demoStartMs: now, demoSeconds: 20, demoPanel: null }
