@@ -373,18 +373,18 @@ export function checkThemes(v) {
 
 /**
  * The keys a parsed file sets to a value that was kept: the file has the key and it was not
- * refused as a whole; `themes.<mode>` for a theme.
+ * refused as a whole; `themes.<mode>` for a theme. A list with a refused entry is still set.
  *
  * @param {Object<string, *>} raw The parsed file, an object.
- * @param {string[]} ignored The refusals checkConfig reported.
+ * @param {{key: string, value: *}[]} refusals What checkConfig refused.
  * @returns {string[]} In DEFAULTS order.
  */
-export function keysSet(raw, ignored) {
+export function keysSet(raw, refusals) {
   /** @type {string[]} */
   var out = []
   SETTING_KEYS.forEach(function(k) {
     var v = settingValue(raw, k)
-    if (v !== undefined && ignored.indexOf(k + ": " + quoted(v)) < 0) out.push(k)
+    if (v !== undefined && !refusals.some(function(r) { return r.key === k && r.value === v })) out.push(k)
   })
   return out
 }
@@ -404,25 +404,25 @@ export function keysSet(raw, ignored) {
  */
 export function checkConfig(raw, epoch) {
   var cfg = /** @type {Object<string, *>} */ (/** @type {*} */ (defaultsFor(epoch)))
-  /** @type {string[]} */
-  var ignored = []
-  /** @type {string[]} */
-  var ignoredKeys = []
+  /** @type {{key: string, value: *}[]} */
+  var refusals = []
   /**
-   * Lists a refused value, and its key once.
+   * The result, with the report made from the refusals.
    *
-   * @param {string} key The key as written in the report.
-   * @param {*} value The refused value.
+   * @param {string[]} setKeys The keys the file sets.
+   * @returns {{config: Config, ignored: string[], ignoredKeys: string[], setKeys: string[]}}
    */
-  function refuse(key, value) {
-    ignored.push(key + ": " + quoted(value))
-    if (ignoredKeys.indexOf(key) < 0) ignoredKeys.push(key)
+  function checked(setKeys) {
+    var keys = refusals.map(function(r) { return r.key })
+    return { config: /** @type {Config} */ (/** @type {*} */ (cfg)),
+             ignored: refusals.map(function(r) { return r.key + ": " + quoted(r.value) }),
+             ignoredKeys: keys.filter(function(k, i) { return keys.indexOf(k) === i }), setKeys: setKeys }
   }
   if (!isPlainObject(raw)) {
     // undefined is what a file that could not be parsed leaves; anything else parsed but is no
     // object.
-    if (raw !== undefined) refuse("file", raw)
-    return { config: /** @type {Config} */ (/** @type {*} */ (cfg)), ignored: ignored, ignoredKeys: ignoredKeys, setKeys: [] }
+    if (raw !== undefined) refusals.push({ key: "file", value: raw })
+    return checked([])
   }
   // The order of the reports.
   /** @type {Array<[string, (v: *) => *]>} */
@@ -436,13 +436,13 @@ export function checkConfig(raw, epoch) {
     var r = c[1](raw[key])
     if (key === "themes") {
       Object.assign(cfg.themes, r.value)
-      r.refused.forEach(function(/** @type {{key: string, value: *}} */ x) { refuse(x.key, x.value) })
+      refusals.push(...r.refused)
       return
     }
     if (r.value !== undefined) cfg[key] = r.value
-    r.refused.forEach(function(/** @type {*} */ v) { refuse(key, v) })
+    r.refused.forEach(function(/** @type {*} */ v) { refusals.push({ key: key, value: v }) })
   })
-  return { config: /** @type {Config} */ (/** @type {*} */ (cfg)), ignored: ignored, ignoredKeys: ignoredKeys, setKeys: keysSet(raw, ignored) }
+  return checked(keysSet(raw, refusals))
 }
 
 /**

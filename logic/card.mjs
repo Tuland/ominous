@@ -1,12 +1,13 @@
 // The open card: following its meeting after a refresh, the hold, the timing of its phases,
-// its notices and their lines, its keys and the screen it opens on.
+// the kinds of its notices, its keys and the screen it opens on. What it says is in view/card.mjs.
 
 import { alertRefusal, eventKey } from "./agenda.mjs"
 import { eventPayload } from "./payloads.mjs"
-import { isDateMs, pad2 } from "./dates.mjs"
-import { commandText, hasOwn, valuesByName } from "./values.mjs"
+import { isDateMs } from "./dates.mjs"
+import { commandText, valuesByName } from "./values.mjs"
 /** @import { AgendaEvent, AgendaSourceName } from "./agenda.mjs" */
 /** @import { Config } from "./config.mjs" */
+/** @import { OUTCOMES } from "./panel.mjs" */
 /** @import { Phase, PhaseLook } from "./themes.mjs" */
 
 // ---------------------------------------------------------------- The open card
@@ -24,34 +25,19 @@ export var CLOSING_SECONDS = 15
 // countdown (normalizeNotice). A wait further away than this counts as over, so a
 // wall clock stepped back cannot stretch it.
 export var HOLD_MAX_SECONDS = 60
-// The card fields a "changed" note can name, in the order it names them, with the payload key
-// each one stands for.
+// The card fields a "changed" note can name, by id, in the order it names them, with the payload
+// key each one stands for. The id travels in the payload; its word is view/card.mjs's.
 export var NOTICE_FIELDS = [["title", "title"], ["end", "endMs"], ["place", "location"], ["calendar", "calendar"], ["link", "url"]]
+/** Each kind of notice; view/card.mjs has the line each one shows. */
+export var NOTICE_KINDS = /** @type {const} */ (["changed", "moved", "removed", "cancelled", "declined", "quiet"])
 /**
- * Each kind of notice, and the card line it shows (before the closing countdown): only a fixed
- * vocabulary, field names and a time, never text from the calendar or from the payload's sender.
- * Read only by own keys (NOTICE_KINDS, noticeText), so `__proto__` or `toString` is no kind.
- *
- * @type {Object<string, (n: Notice, nowMs: number) => string>}
- */
-export var NOTICES = {
-  changed: function(n) { return "Changed in your calendar: " + n.fields.join(", ") },
-  moved: function(n, nowMs) { return "Moved to " + clockLabel(n.movedToMs, nowMs) },
-  removed: function() { return "Removed from your calendar" },
-  cancelled: function() { return "Cancelled in your calendar" },
-  declined: function() { return "Declined in your calendar" },
-  quiet: function() { return "Quiet in OmaCal" }
-}
-export var NOTICE_KINDS = Object.keys(NOTICES)
-/**
- * The notice kinds of a card that counts down to close (closingFollow): every kind of NOTICES
+ * The notice kinds of a card that counts down to close (closingFollow): every kind of NOTICE_KINDS
  * but "changed". A test ties the two lists.
  */
 export var CLOSING_KINDS = /** @type {const} */ (["moved", "removed", "cancelled", "declined", "quiet"])
 /** What the card on screen does after a refresh: Follow.action. */
 export var FOLLOW_ACTIONS = /** @type {const} */ (["keep", "forget", "close", "update"])
 export var FOLLOW_ACTION = valuesByName(FOLLOW_ACTIONS)
-export var WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
 /**
  * @typedef {Object} ScreenInfo  A screen the shell lists: its name, position and logical size.
@@ -63,7 +49,7 @@ export var WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
  */
 
 /**
- * @typedef {"changed"|"moved"|"removed"|"cancelled"|"declined"|"quiet"} NoticeKind
+ * @typedef {typeof NOTICE_KINDS[number]} NoticeKind
  */
 
 /**
@@ -77,7 +63,7 @@ export var WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 /**
  * @typedef {Object} Notice  A note on the card about a change in the calendar (normalizeNotice).
  * @property {NoticeKind} kind
- * @property {string[]} fields  For "changed": the names of the changed card fields, in order.
+ * @property {string[]} fields  For "changed": the ids of the changed card fields, in order.
  * @property {number} closeInSeconds  Seconds until the card closes by itself, or 0 for never.
  * @property {number} movedToMs  For "moved": the new start, epoch milliseconds; else 0.
  */
@@ -124,7 +110,7 @@ export function shownFor(ev, cfg) {
 }
 
 /**
- * The names of the card fields that differ between two meeting payloads, in NOTICE_FIELDS order.
+ * The ids of the card fields that differ between two meeting payloads, in NOTICE_FIELDS order.
  *
  * @param {Object<string, *>} a One payload's meeting part.
  * @param {Object<string, *>} b The other's.
@@ -281,14 +267,14 @@ export function holdsAlerts(closingUntilMs, isOpen, nowMs) {
  *
  * @param {string} arg The argument, as typed.
  * @param {number} nowMs Now, epoch milliseconds.
- * @returns {{untilMs: number, message: string}|{error: string}} When the hold ends (0 for none)
- *     and what to print, or why the argument is refused.
+ * @returns {{kind: typeof OUTCOMES.hold[number], untilMs?: number}} untilMs is when the hold ends (0 for
+ *     none), absent for "usage".
  */
 export function holdCommand(arg, nowMs) {
   var t = commandText(arg)
   var s = /^[0-9]{1,3}$/.test(t) ? Number(t) : NaN
-  if (!(s >= 0 && s <= HOLD_MAX_SECONDS)) return { error: "hold takes whole seconds from 0 to " + HOLD_MAX_SECONDS + " (0 ends the hold)" }
-  return s === 0 ? { untilMs: 0, message: "hold ended" } : { untilMs: nowMs + s * 1000, message: "ok" }
+  if (!(s >= 0 && s <= HOLD_MAX_SECONDS)) return { kind: "usage" }
+  return s === 0 ? { kind: "ended", untilMs: 0 } : { kind: "held", untilMs: nowMs + s * 1000 }
 }
 
 /**
@@ -430,35 +416,6 @@ export function progress(startMs, endMs, nowMs, leadSeconds) {
 }
 
 /**
- * The countdown text: "in 0:42", "now", "started 1:05 ago". Minutes are not capped at 59
- * because the lead time can be up to an hour.
- *
- * @param {number} startMs Meeting start, epoch milliseconds.
- * @param {number} nowMs Now, epoch milliseconds.
- * @returns {string}
- */
-export function countdown(startMs, nowMs) {
-  var diff = Math.round((Number(startMs) - nowMs) / 1000)
-  if (diff === 0) return "now"
-  var abs = Math.abs(diff)
-  var text = Math.floor(abs / 60) + ":" + pad2(abs % 60)
-  return diff > 0 ? "in " + text : "started " + text + " ago"
-}
-
-/**
- * A countdown text with the same letters the card shows in this part of the meeting, for
- * measuring how far its ink reaches below the line: "in 0:01" before the start, "started 0:01
- * ago" after it. Taken from the phase, not from the live text, so the layout changes in the same
- * instant as the phase, not a second later when "now" turns into "started 0:01 ago".
- *
- * @param {boolean} started Whether the meeting has started (the angry phase).
- * @returns {string}
- */
-export function countdownSample(started) {
-  return countdown(0, started ? 1000 : -1000)
-}
-
-/**
  * The part of a line's descent that its ink does not use, in whole pixels: the room under a
  * text that the next line can take. The ink reaches `inkBelow` pixels below the baseline (0 or
  * less when nothing hangs below it).
@@ -493,36 +450,6 @@ export function isOver(endMs, nowMs) {
  */
 export function shouldClose(endMs, closesAtMs, nowMs) {
   return isOver(endMs, nowMs) || (closesAtMs > 0 && nowMs >= closesAtMs)
-}
-
-/**
- * A time as the card shows it, "HH:mm" in local time, with the weekday first ("Tue 09:00")
- * when it is not today.
- *
- * @param {number} ms The time, epoch milliseconds.
- * @param {number} nowMs Now, epoch milliseconds.
- * @returns {string}
- */
-export function clockLabel(ms, nowMs) {
-  var d = new Date(ms), today = new Date(nowMs)
-  var hhmm = pad2(d.getHours()) + ":" + pad2(d.getMinutes())
-  return d.toDateString() === today.toDateString() ? hhmm : WEEKDAYS[d.getDay()] + " " + hhmm
-}
-
-/**
- * The note line on the card, built only from a fixed vocabulary, field names and a time: no
- * text from the calendar or from the payload's sender.
- *
- * @param {?Notice} notice The normalized notice, or null.
- * @param {number} nowMs Now, epoch milliseconds.
- * @param {number} closesAtMs When the card closes by itself, or 0.
- * @returns {string} "" without a notice, or for a kind NOTICES lacks.
- */
-export function noticeText(notice, nowMs, closesAtMs) {
-  if (!notice || typeof notice.kind !== "string" || !hasOwn(NOTICES, notice.kind)) return ""
-  var text = NOTICES[notice.kind](notice, nowMs)
-  if (closesAtMs > 0) text += " - closing in " + Math.max(0, Math.ceil((closesAtMs - nowMs) / 1000)) + " s"
-  return text
 }
 
 // ---------------------------------------------------------------- Card input

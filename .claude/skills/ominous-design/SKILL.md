@@ -1,6 +1,6 @@
 ---
 name: ominous-design
-description: Steps, pitfalls and past patterns for keeping Ominous one-rule-one-place. Use when writing or changing logic/ or the QML files, when a change adds a key, command, notice kind, character, list, table or helper, refactors, edits contributor docs, or answers a Review finding citing Design.
+description: Steps, pitfalls and past patterns for keeping Ominous one-rule-one-place. Use when writing or changing logic/, view/ or the QML files, when a change adds a key, command, notice kind, character, list, table or helper, refactors, edits contributor docs, or answers a Review finding citing Design.
 ---
 
 # Designing a change in Ominous
@@ -26,6 +26,9 @@ Read it first; this skill states no rule of its own, only how to apply them safe
 5. **Put docs in one home** and point from the other places (Design, "Docs"). The one-home test in
    `tests/docs.test.mjs` holds a few anchors of rules that live in one file: a rule you move
    moves its anchor too.
+6. **Look at the screen** when a text, a button or a layout of the card or the panel changes:
+   `screen-checks.md`, beside this file, says which pictures to take, what to look for in them and
+   in the words, and who looks.
 
 ## Patterns from past changes
 

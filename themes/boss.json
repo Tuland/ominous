@@ -150,7 +150,7 @@
     },
     "angry": {
       "color": "urgent",
-      "caption": "Again? The whole team is waiting.",
+      "caption": "Late again? The whole team is waiting.",
       "frameMs": 120,
       "shake": true,
       "loopFrom": 10,

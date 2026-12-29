@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Static checks: qmllint on the QML files, shellcheck on the scripts, tsc on the JSDoc types
-# of the modules in logic/, mypy on the Python script.
+# of the modules in logic/ and view/, mypy on the Python script.
 #   tools/lint.sh
 #
 # qmllint resolves `qs.Commons` and `qs.Ui` through a temporary `qs` link to the Omarchy shell,
@@ -64,8 +64,8 @@ lint_shell() {
 }
 
 #######################################
-# Checks the JSDoc types of the modules in logic/ (its subfolders too) with TypeScript, strict, on the files
-# themselves: they are ES modules, so tsc follows their imports.
+# Checks the JSDoc types of the modules in logic/ (its subfolders too) and view/ with TypeScript, strict, on
+# the files themselves: they are ES modules, so tsc follows their imports.
 # Outputs:
 #   The findings of tsc.
 # Returns:
@@ -77,7 +77,7 @@ lint_js_types() {
     return 1
   fi
   if tsc --noEmit --allowJs --checkJs --strict --target es2017 --lib es2017 \
-    --module nodenext --moduleResolution nodenext logic/*.mjs logic/*/*.mjs; then
+    --module nodenext --moduleResolution nodenext logic/*.mjs logic/*/*.mjs view/*.mjs; then
     echo "tsc: clean"
     return 0
   fi

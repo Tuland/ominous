@@ -7,7 +7,7 @@ The plugin SHALL ship four themes:
 - `classic`: professional; no sprite and no captions; colors from the Omarchy palette roles;
   progress bar enabled.
 - `marine`: playful; an original pixel face in the spirit of 90s FPS status bars.
-- `shiba`: playful; an original pixel shiba with doge-style captions.
+- `shiba`: playful; an original pixel shiba with captions in a dog's broken English.
 - `boss`: playful; an original pixel office manager in a suit, with office-jargon captions.
 
 Each playful theme SHALL have three distinct expressions, one per phase, and a caption per

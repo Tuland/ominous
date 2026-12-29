@@ -5,6 +5,7 @@ import QtQuick
 import Qt.labs.folderlistmodel
 import "components"
 import "logic/index.mjs" as Logic
+import "view/index.mjs" as View
 
 /**
  * The background service: polls the meetings and summons the Alert overlay when one enters its
@@ -320,44 +321,38 @@ Item {
    * keeping the file as it was in ominous.json.bak, and clears them only once the file reads
    * back with the same settings (design decision 3).
    *
-   * @returns What was saved, or why nothing was.
+   * @returns The outcome (Logic.OUTCOMES): what was saved, or why nothing was.
    */
-  function cmdSave(): string {
-    const no = root.guard("save"); if (no !== "") return no
+  function cmdSave(): var {
+    const no = root.guard("save"); if (no !== "") return { kind: no }
     const plan = root.savePlan()
-    if (plan.refusal !== "") return plan.refusal
-    if (plan.doc.changed.length === 0) {
-      const none = root.clearSaved()
-      return "nothing to save: ominous.json already gives the settings in use" + (none.length > 0 ? "; could not clear " + none.join(", ") : "")
-    }
-    const written = root.saveWrite(plan.now, plan.doc)
-    if (written !== "") return written
-    const back = root.saveReadBack(plan.now, plan.inUse)
-    if (back !== "") return back
-    const failed = root.clearSaved()
-    return "saved to ominous.json: " + plan.doc.changed.join(", ") + (plan.now.exists ? "; the file as it was is in ominous.json.bak" : "")
-      + (failed.length > 0 ? "; could not clear " + failed.join(", ") : "")
+    if (plan.refusal) return plan.refusal
+    if (plan.doc.changed.length === 0) return { kind: "nothing", failed: root.clearSaved() }
+    const failure = root.saveWrite(plan.now, plan.doc) || root.saveReadBack(plan.now, plan.inUse)
+    if (failure) return failure
+    return { kind: "saved", keys: plan.doc.changed, backup: plan.now.exists, failed: root.clearSaved() }
   }
 
   /**
    * The first step of `save`: ominous.json read now, unchanged since Ominous read it, small and
    * valid enough to save into, and the document to write.
    *
-   * @returns The refusal ("" when none), the file read now, the settings in use and the document.
+   * @returns The refusal (an outcome, null when none), the file read now, the settings in use and
+   *   the document.
    */
   function savePlan(): var {
     const now = root.readNow(root.configPath)
-    const refused = (text) => ({ refusal: text, now: now, inUse: null, doc: null })
-    if (!now.ok) return refused("nothing saved: ominous.json cannot be read")
-    if (now.text !== root.configText) return refused("nothing saved: ominous.json changed since Ominous read it; try again")
+    const refused = (outcome) => ({ refusal: outcome, now: now, inUse: null, doc: null })
+    if (!now.ok) return refused({ kind: "unreadable" })
+    if (now.text !== root.configText) return refused({ kind: "changed" })
     // Too big to parse on the shell's thread: refused before parsing.
     const big = Logic.sizeRefusal(now.text.length)
-    if (big !== "") return refused(big)
+    if (big) return refused(big)
     const parsed = Logic.parseConfig(now.text, root.epoch)
     const refusal = Logic.saveRefusal(parsed, now.text.length)
-    if (refusal !== "") return refused(refusal)
+    if (refusal) return refused(refusal)
     const inUse = Logic.inUseConfig(parsed.config, root.overrides.values, root.stateText, root.themesStateText)
-    return { refusal: "", now: now, inUse: inUse, doc: Logic.saveDocument(now.text, parsed.config, inUse) }
+    return { refusal: null, now: now, inUse: inUse, doc: Logic.saveDocument(now.text, parsed.config, inUse) }
   }
 
   /**
@@ -365,13 +360,13 @@ Item {
    *
    * @param now The file as read by savePlan.
    * @param doc The document to write (Logic.saveDocument).
-   * @returns Why nothing was saved, or "".
+   * @returns The outcome when nothing was saved, or null.
    */
-  function saveWrite(now: var, doc: var): string {
-    if (now.exists && !root.writeNow(root.configPath + ".bak", now.text)) return "nothing saved: could not write ominous.json.bak"
+  function saveWrite(now: var, doc: var): var {
+    if (now.exists && !root.writeNow(root.configPath + ".bak", now.text)) return { kind: "not-written", file: "ominous.json.bak" }
     // An atomic write that fails leaves the old file in place (task 1.1).
-    if (!root.putConfig(Logic.savedConfigText(doc.object))) return "nothing saved: could not write ominous.json"
-    return ""
+    if (!root.putConfig(Logic.savedConfigText(doc.object))) return { kind: "not-written", file: "ominous.json" }
+    return null
   }
 
   /**
@@ -380,21 +375,20 @@ Item {
    *
    * @param now The file as read by savePlan.
    * @param inUse The settings in use (Logic.inUseConfig).
-   * @returns Why nothing was saved, or "" when the file read back is loaded.
+   * @returns The outcome when nothing was saved, or null when the file read back is loaded.
    */
-  function saveReadBack(now: var, inUse: var): string {
+  function saveReadBack(now: var, inUse: var): var {
     const back = root.readNow(root.configPath)
     const backParsed = Logic.parseConfig(back.text, root.epoch)
     // A file gone, broken or with ignored values does not count as read back.
-    const diff = back.exists && Logic.saveRefusal(backParsed, back.text.length) === ""
-      ? Logic.settingsDiff(Logic.inUseConfig(backParsed.config, {}, "", ""), inUse) : ["the file"]
-    if (diff.length === 0) {
+    const readable = back.exists && Logic.saveRefusal(backParsed, back.text.length) === null
+    const diff = readable ? Logic.settingsDiff(Logic.inUseConfig(backParsed.config, {}, "", ""), inUse) : []
+    if (readable && diff.length === 0) {
       root.loadConfig(back.text)
-      return ""
+      return null
     }
     const restored = root.putConfig(now.exists ? now.text : "{}\n")
-    return "nothing saved: ominous.json read back different (" + diff.join(", ") + "); "
-      + (restored ? "the old file is back" : "could not put the old file back: it is in ominous.json.bak")
+    return { kind: restored ? "restored" : "not-restored", keys: diff }
   }
 
   /**
@@ -1041,7 +1035,7 @@ Item {
     delegate: ThemeFile {
       id: emojiFile
       required property var modelData
-      path: (emojiFile.modelData.source.indexOf("user") === 0 ? root.userThemesDir : root.shippedThemesDir)
+      path: (emojiFile.modelData.folder === "user" ? root.userThemesDir : root.shippedThemesDir)
             + "/" + emojiFile.modelData.name + ".json"
       onEmojiChanged: root.setEmoji(emojiFile.modelData.name, emojiFile.emoji)
     }
@@ -1169,11 +1163,13 @@ Item {
   }
 
   // ---- Commands: the IPC handlers below and the bar panel (command()) call the same functions.
+  // Each returns its outcome, a `kind` of Logic.OUTCOMES or Logic.COMMAND_REFUSALS with its values
+  // (or a result with an `action`); View.replyText words it.
 
   /** `test`: a synthetic meeting 60 s out, no calendar needed; shows the next character without using it up. */
-  function cmdTest(): string {
-    const no = root.guard("test"); if (no !== "") return no
-    return root.summonSynthetic(root.withLook(Logic.testPayload(Date.now()), null, null))
+  function cmdTest(): var {
+    const no = root.guard("test"); if (no !== "") return { kind: no }
+    return root.summonSynthetic(root.withLook(Logic.testPayload(Date.now(), View.testMeeting()), null, null))
   }
 
   /**
@@ -1182,13 +1178,13 @@ Item {
    *
    * @param p The full payload.
    */
-  function summonSynthetic(p: var): string {
+  function summonSynthetic(p: var): var {
     const ok = root.summon(p)
     if (ok) {
       root.shown = null
       root.cardCharacter = root.shownName()
     }
-    return ok ? "ok" : "failed"
+    return { kind: ok ? "ok" : "failed" }
   }
 
   /**
@@ -1196,24 +1192,25 @@ Item {
    *
    * @param spec "<phase> [mode] [title...]".
    */
-  function cmdPreview(spec: string): string {
-    const no = root.guard("preview"); if (no !== "") return no
-    var r = Logic.previewPayload(spec, Date.now())
-    if (r.error) return r.error
+  function cmdPreview(spec: string): var {
+    const no = root.guard("preview"); if (no !== "") return { kind: no }
+    var r = Logic.previewPayload(spec, Date.now(), View.previewMeeting())
+    if (!r.payload) return r
     return root.summonSynthetic(Object.assign(root.withLook(r.payload, null, null), r.overrides))
   }
 
   /** `themes`: every theme on disk, where it comes from, which mode uses it, and the pool. */
-  function cmdThemes(): string {
-    const no = root.guard("themes"); if (no !== "") return no
-    return Logic.formatThemeList(root.themeCatalog(), root.themeNames, { exclude: root.serviceState.exclude, next: root.nextName })
+  function cmdThemes(): var {
+    const no = root.guard("themes"); if (no !== "") return { kind: no }
+    return { kind: "list", catalog: root.themeCatalog(), effective: root.themeNames,
+             rotation: { exclude: root.serviceState.exclude, next: root.nextName } }
   }
 
   /** `next`: the playful character the next real card will show (with a strategy). */
-  function cmdNext(): string {
-    const no = root.guard("next"); if (no !== "") return no
+  function cmdNext(): var {
+    const no = root.guard("next"); if (no !== "") return { kind: no }
     root.refreshNext()
-    return Logic.formatNext(Logic.nextCommand("next", "", root.rotationContext()), root.themeNames.playful)
+    return Object.assign({ playful: root.themeNames.playful }, Logic.nextCommand("next", "", root.rotationContext()))
   }
 
   /**
@@ -1221,15 +1218,15 @@ Item {
    *
    * @param spec A theme name.
    */
-  function cmdPin(spec: string): string {
-    const no = root.guard("pin"); if (no !== "") return no
+  function cmdPin(spec: string): var {
+    const no = root.guard("pin"); if (no !== "") return { kind: no }
     root.refreshNext()
     const d = Logic.nextCommand("pin", spec, root.rotationContext())
     if (d.state) {
       root.saveService(d.state)
       root.refreshNext()
     }
-    return Logic.formatNext(d, root.themeNames.playful)
+    return Object.assign({ playful: root.themeNames.playful }, d)
   }
 
   /**
@@ -1238,11 +1235,11 @@ Item {
    * @param verb "excluded", "exclude" or "include".
    * @param spec A theme name, or "" for `excluded`.
    */
-  function cmdExclude(verb: string, spec: string): string {
-    const no = root.guard(verb); if (no !== "") return no
+  function cmdExclude(verb: string, spec: string): var {
+    const no = root.guard(verb); if (no !== "") return { kind: no }
     const d = Logic.excludeCommand(verb, spec, root.rotationContext())
     if (d.state) root.saveService(d.state)
-    return Logic.formatExclude(d)
+    return d
   }
 
   /**
@@ -1251,11 +1248,11 @@ Item {
    * @param verb "defaults" or "adopt".
    * @param spec For "adopt": "latest" or an epoch number.
    */
-  function cmdDefaults(verb: string, spec: string): string {
-    const no = root.guard(verb); if (no !== "") return no
+  function cmdDefaults(verb: string, spec: string): var {
+    const no = root.guard(verb); if (no !== "") return { kind: no }
     const d = Logic.defaultsCommand(verb, spec, root.defaultsContext())
     if (d.state) root.saveService(d.state)
-    return Logic.formatDefaults(d)
+    return d
   }
 
   /**
@@ -1263,16 +1260,15 @@ Item {
    *
    * @param spec "<name> [mode]" or "reset [mode]".
    */
-  function cmdTheme(spec: string): string {
+  function cmdTheme(spec: string): var {
     // Before the folders are ready the state file has no path, so a write would be lost, and
     // the theme folders may not be listed yet, so a theme would be "not found". A folder that
     // does not exist ends Ready too, so this never waits forever.
-    const no = root.guard("theme"); if (no !== "") return no
+    const no = root.guard("theme"); if (no !== "") return { kind: no }
     var names = root.themeCatalog().map(function(t) { return t.name })
     var r = Logic.themeCommand(spec, root.savedThemes, names, root.mode)
-    if (r.error) return r.error
-    root.saveThemesText(JSON.stringify(r.overrides) + "\n")
-    return r.message
+    if (r.overrides) root.saveThemesText(JSON.stringify(r.overrides) + "\n")
+    return r
   }
 
   /**
@@ -1280,11 +1276,11 @@ Item {
    *
    * @param spec "<key> <value>".
    */
-  function cmdSet(spec: string): string {
-    const no = root.guard("set"); if (no !== "") return no
+  function cmdSet(spec: string): var {
+    const no = root.guard("set"); if (no !== "") return { kind: no }
     const r = Logic.setCommand(spec, root.overrides.values, root.config)
     if (r.values) root.saveOverrides(r.values)
-    return r.message
+    return r
   }
 
   /**
@@ -1293,15 +1289,12 @@ Item {
    *
    * @param spec The key, or "all".
    */
-  function cmdReset(spec: string): string {
-    const no = root.guard("reset"); if (no !== "") return no
+  function cmdReset(spec: string): var {
+    const no = root.guard("reset"); if (no !== "") return { kind: no }
     const r = Logic.resetCommand(spec, root.overrides.values)
-    if (r.all) {
-      const failed = root.clearSaved()
-      return failed.length > 0 ? "could not clear " + failed.join(", ") + "; the rest is " + r.message : r.message
-    }
+    if (r.all) return Object.assign({ failed: root.clearSaved() }, r)
     if (r.values) root.saveOverrides(r.values)
-    return r.message
+    return r
   }
 
   /**
@@ -1309,12 +1302,11 @@ Item {
    *
    * @param spec "professional" or "playful".
    */
-  function cmdMode(spec: string): string {
-    const no = root.guard("mode"); if (no !== "") return no
+  function cmdMode(spec: string): var {
+    const no = root.guard("mode"); if (no !== "") return { kind: no }
     const r = Logic.modeCommand(spec)
-    if (r.error) return r.error
-    if (r.mode !== root.mode || root.savedMode !== r.mode) root.saveMode(r.mode)
-    return "mode: " + r.mode + "; applies from the next alert"
+    if (r.mode && (r.mode !== root.mode || root.savedMode !== r.mode)) root.saveMode(r.mode)
+    return r
   }
 
   /**
@@ -1322,15 +1314,15 @@ Item {
    *
    * @param spec The seconds.
    */
-  function cmdHold(spec: string): string {
-    const no = root.guard("hold"); if (no !== "") return no
+  function cmdHold(spec: string): var {
+    const no = root.guard("hold"); if (no !== "") return { kind: no }
     const now = Date.now()
     const r = Logic.holdCommand(spec, now)
-    if (r.error) return r.error
+    if (r.untilMs === undefined) return r
     root.event(Logic.holdLine(root.holdUntilMs, r.untilMs, now))
     root.holdUntilMs = r.untilMs
     if (r.untilMs === 0) root.follow()
-    return r.message
+    return r
   }
 
   /**
@@ -1340,20 +1332,20 @@ Item {
    * @param spec "<scene> <seconds>" or "0".
    * @returns What happens, or why the argument is refused.
    */
-  function cmdDemo(spec: string): string {
-    const no = root.guard("demo"); if (no !== "") return no
+  function cmdDemo(spec: string): var {
+    const no = root.guard("demo"); if (no !== "") return { kind: no }
     const r = Logic.demoCommand(spec)
-    if (r.error) return r.error
+    if (r.scene === undefined) return r
     if (r.scene === "") {
       root.endDemo()
-      return "demo ended"
+      return r
     }
     const now = Date.now()
     root.event(Logic.demoLine(root.demoScene, r.scene))
     root.demoStartMs = now
     root.demoUntilMs = now + r.seconds * 1000
     root.demoScene = r.scene
-    return "ok"
+    return r
   }
 
   /** Ends the demo, if one runs: the bar widget that holds it closes its panel. */
@@ -1370,7 +1362,7 @@ Item {
    * something, or it waits for the service, or the card, and they are not ready.
    *
    * @param verb The command.
-   * @returns The reply that refuses it, or "".
+   * @returns A kind of Logic.COMMAND_REFUSALS, or "".
    */
   function guard(verb: string): string {
     return Logic.commandRefusal(verb, { demo: root.demoScene !== "", ready: root.ready, cardReady: root.cardReady() })
@@ -1390,9 +1382,9 @@ Item {
   }
 
   /** `config`: ominous.json's values with the defaults filled in; panel values named at the top. */
-  function cmdConfig(): string {
-    const no = root.guard("config"); if (no !== "") return no
-    return Logic.formatConfig(root.config, root.unknownKeys, root.ignoredValues, root.overrides.values)
+  function cmdConfig(): var {
+    const no = root.guard("config"); if (no !== "") return { kind: no }
+    return { kind: "text", text: Logic.formatConfig(root.config, root.unknownKeys, root.ignoredValues, root.overrides.values) }
   }
 
   /**
@@ -1400,10 +1392,10 @@ Item {
    *
    * @returns What happens.
    */
-  function cmdCalendars(): string {
-    const no = root.guard("calendars"); if (no !== "") return no
+  function cmdCalendars(): var {
+    const no = root.guard("calendars"); if (no !== "") return { kind: no }
     if (!calendarsProc.running) calendarsProc.running = true
-    return "reading the calendars"
+    return { kind: "reading" }
   }
 
 
@@ -1444,11 +1436,11 @@ Item {
    *
    * @param verb A command Logic.COMMANDS marks `panel`; any other is refused.
    * @param spec Its argument.
-   * @returns The command's reply.
+   * @returns The command's outcome.
    */
-  function command(verb: string, spec: string): string {
+  function command(verb: string, spec: string): var {
     const c = Logic.commandOf(verb)
-    if (!c || !c.panel) return "unknown command " + Logic.quoted(verb)
+    if (!c || !c.panel) return { kind: "unknown-command", verb: verb }
     switch (verb) {
     case "set": return root.cmdSet(spec)
     case "reset": return root.cmdReset(spec)
@@ -1461,14 +1453,14 @@ Item {
     case "test": return root.cmdTest()
     case "calendars": return root.cmdCalendars()
     }
-    return "unknown command " + Logic.quoted(verb)
+    return { kind: "unknown-command", verb: verb }
   }
 
   IpcHandler {
     target: "ominous"
 
     /** IPC: a synthetic meeting 60 s out, no calendar needed; shows the next character without using it up. */
-    function test(): string { return root.cmdTest() }
+    function test(): string { return View.replyText("test", root.cmdTest()) }
 
     /**
      * IPC: holds the card in one phase, to look at a theme: `preview "angry playful"`. Without a
@@ -1477,40 +1469,40 @@ Item {
      *
      * @param spec "<phase> [mode] [title...]".
      */
-    function preview(spec: string): string { return root.cmdPreview(spec) }
+    function preview(spec: string): string { return View.replyText("preview", root.cmdPreview(spec)) }
 
     /** IPC: every theme on disk, where it comes from, which mode uses it, and the pool with a strategy. */
-    function themes(): string { return root.cmdThemes() }
+    function themes(): string { return View.replyText("themes", root.cmdThemes()) }
 
     /** IPC: the playful character the next real card will show (with a strategy). */
-    function next(): string { return root.cmdNext() }
+    function next(): string { return View.replyText("next", root.cmdNext()) }
 
     /**
      * IPC: pins a character for the next real card, e.g. `pin "boss"`; a repeat is allowed.
      *
      * @param spec A theme name.
      */
-    function pin(spec: string): string { return root.cmdPin(spec) }
+    function pin(spec: string): string { return View.replyText("pin", root.cmdPin(spec)) }
 
     /** IPC: the themes kept out of the pool, and the pool. */
-    function excluded(): string { return root.cmdExclude("excluded", "") }
+    function excluded(): string { return View.replyText("excluded", root.cmdExclude("excluded", "")) }
 
     /**
      * IPC: keeps a theme out of the pool, e.g. `exclude "boss"`; at least two stay in.
      *
      * @param spec A theme name.
      */
-    function exclude(spec: string): string { return root.cmdExclude("exclude", spec) }
+    function exclude(spec: string): string { return View.replyText("exclude", root.cmdExclude("exclude", spec)) }
 
     /**
      * IPC: puts an excluded theme back in the pool, e.g. `include "boss"`.
      *
      * @param spec A theme name.
      */
-    function include(spec: string): string { return root.cmdExclude("include", spec) }
+    function include(spec: string): string { return View.replyText("include", root.cmdExclude("include", spec)) }
 
     /** IPC: what moving to the latest defaults would change, and what stays because you chose it. Changes nothing. */
-    function defaults(): string { return root.cmdDefaults("defaults", "") }
+    function defaults(): string { return View.replyText("defaults", root.cmdDefaults("defaults", "")) }
 
     /**
      * IPC: moves to a set of defaults: `adopt "latest"` or `adopt "1"`. Choices made in
@@ -1518,7 +1510,7 @@ Item {
      *
      * @param spec "latest" or an epoch number.
      */
-    function adopt(spec: string): string { return root.cmdDefaults("adopt", spec) }
+    function adopt(spec: string): string { return View.replyText("adopt", root.cmdDefaults("adopt", spec)) }
 
     /**
      * IPC: chooses a theme, e.g. `theme "shiba"`, `theme "marine professional"`,
@@ -1527,7 +1519,7 @@ Item {
      *
      * @param spec "<name> [mode]" or "reset [mode]".
      */
-    function theme(spec: string): string { return root.cmdTheme(spec) }
+    function theme(spec: string): string { return View.replyText("theme", root.cmdTheme(spec)) }
 
     /**
      * IPC: saves one setting as the bar panel does, e.g. `set "leadSeconds 90"`, `set "dim theme"`.
@@ -1535,7 +1527,7 @@ Item {
      *
      * @param spec "<key> <value>".
      */
-    function set(spec: string): string { return root.cmdSet(spec) }
+    function set(spec: string): string { return View.replyText("set", root.cmdSet(spec)) }
 
     /**
      * IPC: drops a setting saved from the panel, e.g. `reset "leadSeconds"`; `reset "all"` drops
@@ -1543,14 +1535,14 @@ Item {
      *
      * @param spec The key, or "all".
      */
-    function reset(spec: string): string { return root.cmdReset(spec) }
+    function reset(spec: string): string { return View.replyText("reset", root.cmdReset(spec)) }
 
     /**
      * IPC: the mode for the next alerts, e.g. `mode "professional"`, saved as the card's switch saves it.
      *
      * @param spec "professional" or "playful".
      */
-    function mode(spec: string): string { return root.cmdMode(spec) }
+    function mode(spec: string): string { return View.replyText("mode", root.cmdMode(spec)) }
 
     /**
      * IPC: holds real alerts for a while, for development captures: `hold 30` (whole seconds, at
@@ -1558,7 +1550,7 @@ Item {
      *
      * @param spec The seconds.
      */
-    function hold(spec: string): string { return root.cmdHold(spec) }
+    function hold(spec: string): string { return View.replyText("hold", root.cmdHold(spec)) }
 
     /**
      * IPC: shows the bar panel with synthetic data for a while, to capture it: `demo "more 20"`
@@ -1567,26 +1559,26 @@ Item {
      *
      * @param spec "<scene> <seconds>" or "0".
      */
-    function demo(spec: string): string { return root.cmdDemo(spec) }
+    function demo(spec: string): string { return View.replyText("demo", root.cmdDemo(spec)) }
 
     /**
      * IPC: the complete config as text for ominous.json: your values, the defaults for the rest,
      * each key under a one-line comment, and at the top the unknown keys and refused values of
      * your file and the keys set from the panel. Prints only; `save` writes the file.
      */
-    function config(): string { return root.cmdConfig() }
+    function config(): string { return View.replyText("config", root.cmdConfig()) }
 
     /**
      * IPC: moves the panel's settings, the saved mode and the saved characters into ominous.json,
      * keeping the file as it was in ominous.json.bak.
      */
-    function save(): string { return root.cmdSave() }
+    function save(): string { return View.replyText("save", root.cmdSave()) }
 
     /** IPC: the terminal commands, one line each. */
-    function help(): string { return Logic.HELP_TEXT }
+    function help(): string { return View.replyText("help", { kind: "text" }) }
 
     /** IPC: reads OmaCal's calendar list again, for the bar panel's Calendars menu. */
-    function calendars(): string { return root.cmdCalendars() }
+    function calendars(): string { return View.replyText("calendars", root.cmdCalendars()) }
 
 
     /** IPC: the config in use and where each key comes from, counts and times, and the last error; never titles. */

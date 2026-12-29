@@ -510,7 +510,7 @@ describe("grid-inspect: the script", () => {
 
   test("in a copy of the repository: frames not compared exit 0, and the stale check warns", () => {
     const copy = join(scratch, "repo")
-    for (const p of ["logic", "tools/grid-inspect.mjs", "tools/logic.mjs", "tools/draw-themes.py", "tools/art", "themes"]) cpSync(ROOT + p, join(copy, p), { recursive: true })
+    for (const p of ["logic", "view", "tools/grid-inspect.mjs", "tools/logic.mjs", "tools/draw-themes.py", "tools/art", "themes"]) cpSync(ROOT + p, join(copy, p), { recursive: true })
     const git = (...args) => execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: copy, env: noGit, encoding: "utf8" })
     git("init", "-q")
     git("add", ".")
@@ -544,7 +544,7 @@ describe("grid-inspect: the script", () => {
 describe("grid-inspect: a whole theme against a revision", () => {
   test("in a copy of the repository: frames, fields, palette and other keys", () => {
     const copy = join(scratch, "whole")
-    for (const p of ["logic", "tools/grid-inspect.mjs", "tools/logic.mjs", "tools/draw-themes.py", "tools/art", "themes"]) cpSync(ROOT + p, join(copy, p), { recursive: true })
+    for (const p of ["logic", "view", "tools/grid-inspect.mjs", "tools/logic.mjs", "tools/draw-themes.py", "tools/art", "themes"]) cpSync(ROOT + p, join(copy, p), { recursive: true })
     const git = (...args) => execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: copy, env: noGit, encoding: "utf8" })
     git("init", "-q")
     git("add", ".")

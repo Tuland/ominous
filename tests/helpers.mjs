@@ -1,9 +1,9 @@
-// Shares the logic (logic/, through tools/logic.mjs) and the fixtures and helpers every test file
-// uses.
+// Shares the logic and the texts (logic/ and view/, through tools/logic.mjs) and the fixtures and
+// helpers every test file uses.
 // Run all tests: node --test tests/      (tests/run.sh also runs the live checks)
 import { readFileSync, readdirSync } from "node:fs"
-import { L } from "../tools/logic.mjs"
-export { L }
+import { L, V } from "../tools/logic.mjs"
+export { L, V }
 
 /** A file's text, by its path from the repository root. */
 export const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8")

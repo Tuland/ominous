@@ -13,9 +13,10 @@ A diff that breaks one of these is a should-fix in the Review.
   and the payload check read. A diff that adds a copy of a rule is graded as "Grading a copy"
   below says.
 - **Every list that must agree with another has an invariant test**, proven by a deliberate
-  break: the test fails when the list is broken, and passes again once it is restored. `NOTICES`
-  in `logic/card.mjs` is the notice kinds and their card lines; a test in `tests/payload.test.mjs`
-  checks that every kind has its own text and that only the table's kinds pass.
+  break: the test fails when the list is broken, and passes again once it is restored.
+  `NOTICE_KINDS` in `logic/card.mjs` is the notice kinds and `NOTICES` in `view/card.mjs` their
+  card lines; a test in `tests/payload.test.mjs` checks that every kind has its own text and that
+  only the listed kinds pass.
 - **New structure only with a named reason**: a table, a helper, a fixture or a file comes with
   a bug it fixes, a rule already copied for the third time, a planned change it makes easier,
   a check of untrusted input, or a function that answers more than one question at or over a
@@ -28,16 +29,24 @@ A diff that breaks one of these is a should-fix in the Review.
   value through the list or the typed value, never against a loose string literal written
   somewhere else. A table keyed by the set falls under the invariant-test rule above; an
   expected value written in a test is not a loose literal ("Grading a copy").
-- **QML builds no user-visible text.** Words, sentences, the joining of fields into a line, and
-  number or time formats meant to be read come from a function in `logic/`, as the panel's
-  labels come from `logic/panel.mjs`; QML only places them. Icon names, layout values and ids
-  are not user text. One place per string also prepares the translations.
+- **User-visible text is built only in `view/`.** Words, sentences, the joining of fields into a
+  line, and number or time formats meant to be read come from a function in `view/`, as the
+  panel's labels come from `view/panel.mjs`; QML only places them, and `logic/` returns kinds and
+  values. Icon names, layout values and ids are not user text. The words that programs, the log
+  or a file's format read stay in `logic/`: `tests/view.test.mjs` lists where they are and why. A
+  text is looked up when it is shown, never copied when a module loads. One place per string also
+  prepares the translations.
 - **A decision never reads text meant for the user.** Code decides on a kind from a closed set,
   never by comparing, matching or parsing an error message, a reply, a label or a note, and the
-  text of a kind comes from a table keyed by it, as `agendaErrorText` gives `lastError`. Testing
-  whether a text is empty is not reading it. Known exception, until the card texts move: the bar
-  widget compares a reply with `Logic.DEMO_REFUSAL` (`BarWidget.qml`); a diff that adds another
-  such comparison is a should-fix.
+  text of a kind comes from a table keyed by it, as `replyText` in `view/terminal.mjs` words the
+  outcome of a command. Testing whether a text is empty is not reading it.
+- **What the user has to know or do is on screen, whole.** A warning, a failure and its remedy, or
+  something still to save shows without the mouse and without a selection, wraps instead of being
+  cut, and covers no other text. A tooltip only says more: what a control does, or why. The card's
+  `View.linkWarning` and the panel's `Note` lines are that text; `tests/style.test.mjs` checks that
+  they wrap. In the panel a text about something still to do takes two lines at most
+  (`tests/panel.test.mjs`) and cannot be closed: it goes once it is done. Only the result of an
+  action, such as a save, can be closed.
 - **A log line is written when something changes, never on every poll or tick.** It names keys,
   ids and fixed words, never a value read from outside (calendar data, config or file
   contents), and it is built by a function in `logic/log.mjs` with a unit test, as
@@ -85,7 +94,7 @@ returns; the numbers live in the tool, and it measures only functions written wi
 - **A question** is one decision the caller needs: keep or close the card, this payload or
   null. Checking the next field of the same input, or the next step of one documented
   precedence, is the same question. `normalizeNotice` in `logic/payloads.mjs` checks one payload
-  field by field: one question, kept whole. `panelRow` in `logic/panel.mjs`, before its split,
+  field by field: one question, kept whole. `panelRow` in `view/panel.mjs`, before its split,
   built nine kinds of row in one switch: nine questions; it now only looks up `ROW_BUILDERS`,
   which has one builder per control, and fills the fields every row has.
 - **Should-fix:** a listed function that answers more than one question, and that the diff adds
@@ -127,6 +136,9 @@ repeats none of its conditions, numbers, lists or commands.
 
 - Every decision goes in `logic/`, as pure functions with no QML types, so node can run them.
   Anything with a decision in it goes there, with a unit test; the QML files stay glue.
+- Every text a person reads on the card, in the panel or as a reply in the terminal, and the
+  panel's model, go in `view/`, as pure functions too. `view/` imports modules of `logic/`;
+  `logic/` never imports `view/`.
 - `components/` holds QML pieces with explicit properties in and signals out, never reaching
   into the file that uses them.
 - A subfolder of `logic/` only for an extension point with a table. It holds the table's modules

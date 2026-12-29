@@ -239,7 +239,7 @@ The plugin SHALL ship four themes:
 - `classic`: professional; no sprite and no captions; colors from the Omarchy palette roles;
   progress bar enabled.
 - `marine`: playful; an original helmeted soldier, drawn as a realistic pixel bust.
-- `shiba`: playful; an original pixel shiba with doge-style captions.
+- `shiba`: playful; an original pixel shiba with captions of barks.
 - `boss`: playful; an original pixel office manager in a suit, with office-jargon captions.
 
 Each playful theme SHALL have three distinct expressions, one per phase, and a caption per
@@ -257,6 +257,10 @@ or trademark.
 #### Scenario: The marine keeps its colors under any Omarchy theme
 - **WHEN** the shipped `marine` theme is shown under two Omarchy themes with different accent and urgent colors
 - **THEN** its palette names no theme role and its opaque cells have the same colors under both
+
+#### Scenario: The shiba barks
+- **WHEN** the shipped `shiba` theme goes from relaxed to tense to angry
+- **THEN** each phase shows its own caption: a quiet bark, a questioning one, then loud ones
 
 ### Requirement: Status reports mode and themes
 `omarchy-shell ominous status` SHALL include the active mode and the configured theme or strategy

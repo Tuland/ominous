@@ -101,7 +101,7 @@
     },
     "angry": {
       "color": "urgent",
-      "caption": "YOU ARE LATE.",
+      "caption": "YOU'RE AWOL, MARINE!",
       "frameMs": 120,
       "shake": true,
       "loopFrom": 10,

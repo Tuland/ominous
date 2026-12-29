@@ -1,10 +1,12 @@
 // The panel's settings (overrides.json) over the config file, the commands that set and reset
-// them, and `save`, which writes the settings in use back to ominous.json.
+// them, and `save`, which writes the settings in use back to ominous.json. A command returns its
+// outcome (OUTCOMES); view/terminal.mjs words it.
 
-import { CONFIG_FIELDS, DEFAULTS, LATEST_EPOCH, MAX_CONFIG_CHARS, MODES, SETTING_KEYS, checkConfig, resolveMode, resolveThemes, settingMode, settingValue, stripJsonc } from "./config.mjs"
+import { DEFAULTS, LATEST_EPOCH, MAX_CONFIG_CHARS, MODES, SETTING_KEYS, checkConfig, resolveMode, resolveThemes, settingMode, settingValue, stripJsonc } from "./config.mjs"
 import { JOIN_DIFF_KEYS, resolveJoinHosts } from "./links.mjs"
 import { clone, commandText, hasOwn, inlineJson, isPlainObject, quoted, sameJson } from "./values.mjs"
 /** @import { Config, Mode, ThemeChoice } from "./config.mjs" */
+/** @import { OUTCOMES } from "./panel.mjs" */
 
 // ---------------------------------------------------------------- Panel settings
 // overrides.json: the keys the bar panel (and `set`) can change, each over ominous.json's.
@@ -23,28 +25,6 @@ export var OVERRIDE_KEYS = ["onlyWithLink", "leadSeconds", "tenseSeconds", "full
  * in each host list, at their longest, fit (a test measures it).
  */
 export var MAX_OVERRIDES_CHARS = 65536
-
-/** What `set` and `reset` answer when their argument cannot be read. */
-export var SET_USAGE = 'usage: set "<key> <value>" (a list as a JSON array), reset "<key>" or reset "all", key one of: ' + OVERRIDE_KEYS.join(", ")
-
-/**
- * The cheat sheet of `help`, shown by the panel's Terminal commands button. Data only: every
- * command it names is an IPC function (tests/docs.test.mjs checks it).
- */
-export var HELP_TEXT = [
-  "Ominous: terminal commands (omarchy-shell ominous <command> [argument])",
-  "",
-  "  status                   the settings in use, where each comes from, the next start",
-  "  config                   ominous.json as Ominous reads it",
-  "  save                     move the panel's settings into ominous.json (backup: ominous.json.bak)",
-  "  mode <mode>              professional or playful, for the next cards",
-  "  theme \"<name> [mode]\"    the character of a mode; themes lists them",
-  "  set \"<key> <value>\"      one setting, as the panel does (leadSeconds, dim...)",
-  "  reset \"<key>\"            one panel setting back to ominous.json; reset \"all\" for every one",
-  "  test                     a test card now",
-  "",
-  "Settings live in ~/.config/omarchy/ominous.json; docs/usage.md has every command."
-].join("\n")
 
 /** The most entries a list saved from the panel may hold. */
 export var MAX_OVERRIDE_LIST = 64
@@ -159,8 +139,15 @@ export function overrideLabel(key, value) {
 /** The word of `set "dim ..."` for the theme's own veil (`dim` null). */
 export var VEIL_THEME_WORD = "theme"
 
-/** How the replies of `set` and `reset` end: the service reads the change at the next alert. */
-export var NEXT_ALERT = "applies from the next alert"
+/**
+ * @typedef {Object} SetOutcome  What `set` did, or why not.
+ * @property {boolean} ok
+ * @property {typeof OUTCOMES.set[number]} kind
+ * @property {string} [key]  The key, as typed when unknown.
+ * @property {string} [word]  For "refused": the value as typed.
+ * @property {*} [value]  The checked value.
+ * @property {Object<string, *>} [values]  When ok: the new set to save.
+ */
 
 /**
  * The argument of `set` for one value, as the panel sends it: a boolean or a number as is, a
@@ -202,15 +189,14 @@ export function parseSetValue(key, word) {
  * @param {string} spec "<key> <value>".
  * @param {Object<string, *>} values The values saved now (parseOverrides).
  * @param {Object<string, *>=} fileConfig The values without the panel's (normalizeConfig).
- * @returns {{ok: boolean, message: string, values?: Object<string, *>}} values, when ok, is
- *     the new set to save.
+ * @returns {SetOutcome}
  */
 export function setCommand(spec, values, fileConfig) {
   var args = setArguments(String(spec || ""))
-  if (args.message !== "") return { ok: false, message: args.message }
+  if (args.refusal !== "") return { ok: false, kind: args.refusal, key: args.key }
   var key = args.key
   var c = checkOverride(key, parseSetValue(key, args.word))
-  if (!c.ok) return { ok: false, message: key + ": " + quoted(args.word) + " refused; " + CONFIG_FIELDS.filter(function(f) { return f.key === key })[0].description }
+  if (!c.ok) return { ok: false, kind: "refused", key: key, word: args.word }
   return setValues(key, c.value, values, fileConfig)
 }
 
@@ -219,15 +205,16 @@ export function setCommand(spec, values, fileConfig) {
  * or a key the panel does not save.
  *
  * @param {string} text The command's argument.
- * @returns {{key: string, word: string, message: string}} message "" when read.
+ * @returns {{key: string, word: string, refusal: (Extract<typeof OUTCOMES.set[number], "too-long"|"usage"|"unknown-key">|"")}} refusal
+ *     "" when read; key is the word typed when no such key exists.
  */
 export function setArguments(text) {
-  if (text.length > MAX_OVERRIDES_CHARS) return { key: "", word: "", message: "over " + MAX_OVERRIDES_CHARS + " characters; " + SET_USAGE }
+  if (text.length > MAX_OVERRIDES_CHARS) return { key: "", word: "", refusal: "too-long" }
   // The key, then the rest as the value: a list is a JSON array, whose names may have spaces.
   var m = /^\s*(\S+)\s+(\S[\s\S]*?)\s*$/.exec(text)
-  if (!m) return { key: "", word: "", message: SET_USAGE }
-  if (OVERRIDE_KEYS.indexOf(m[1]) < 0) return { key: "", word: "", message: "unknown key " + quoted(m[1]) + "; " + SET_USAGE }
-  return { key: m[1], word: m[2], message: "" }
+  if (!m) return { key: "", word: "", refusal: "usage" }
+  if (OVERRIDE_KEYS.indexOf(m[1]) < 0) return { key: m[1], word: "", refusal: "unknown-key" }
+  return { key: m[1], word: m[2], refusal: "" }
 }
 
 /**
@@ -238,53 +225,53 @@ export function setArguments(text) {
  * @param {*} value Its checked value.
  * @param {Object<string, *>} values The values saved now.
  * @param {Object<string, *>=} fileConfig The values without the panel's.
- * @returns {{ok: boolean, message: string, values?: Object<string, *>}}
+ * @returns {SetOutcome}
  */
 export function setValues(key, value, values, fileConfig) {
   /** @type {Object<string, *>} */
   var next = Object.assign({}, values)
   if (fileConfig && sameJson(fileConfig[key], value)) {
     delete next[key]
-    return { ok: true, values: next, message: key + " " + overrideLabel(key, value) + " (as in ominous.json or the default; nothing kept from the panel); " + NEXT_ALERT }
+    return { ok: true, kind: "as-file", key: key, value: value, values: next }
   }
   next[key] = value
   // A file the reader would ignore whole is never written.
-  if (overridesText(next).length > MAX_OVERRIDES_CHARS) return { ok: false, message: key + ": the saved settings would pass " + MAX_OVERRIDES_CHARS + " characters; refused" }
-  return { ok: true, values: next, message: key + " " + overrideLabel(key, value) + " (from the panel); " + NEXT_ALERT }
+  if (overridesText(next).length > MAX_OVERRIDES_CHARS) return { ok: false, kind: "full", key: key }
+  return { ok: true, kind: "set", key: key, value: value, values: next }
 }
 
 /**
  * `reset "<key>"`: drops a key saved from the panel, so ominous.json's value (or the default)
  * applies again. `reset "all"` drops every panel value, the saved mode and the saved themes: the
- * service clears the three files (`all` is true), and its reply names a clear that failed.
+ * service clears the three files (`all` is true), and adds the ones it could not clear.
  *
  * @param {string} spec The key, or "all".
  * @param {Object<string, *>} values The values saved now.
- * @returns {{ok: boolean, message: string, values?: Object<string, *>, all?: boolean}} values,
- *     when ok and changed, is the new set to save.
+ * @returns {{ok: boolean, kind: typeof OUTCOMES.reset[number], key: string, values?: Object<string, *>, all?: boolean}}
+ *     key as typed; values, when ok and changed, is the new set to save.
  */
 export function resetCommand(spec, values) {
   var key = commandText(spec)
   if (key === "all")
-    return { ok: true, all: true, values: {}, message: "every panel setting, the saved mode and the saved characters back to ominous.json or the default; " + NEXT_ALERT }
-  if (OVERRIDE_KEYS.indexOf(key) < 0) return { ok: false, message: "unknown key " + quoted(key) + "; " + SET_USAGE }
-  if (!hasOwn(values || {}, key)) return { ok: true, message: key + " was not set from the panel" }
+    return { ok: true, kind: "all", key: key, all: true, values: {} }
+  if (OVERRIDE_KEYS.indexOf(key) < 0) return { ok: false, kind: "unknown-key", key: key }
+  if (!hasOwn(values || {}, key)) return { ok: true, kind: "not-set", key: key }
   /** @type {Object<string, *>} */
   var next = Object.assign({}, values)
   delete next[key]
-  return { ok: true, values: next, message: key + " back to ominous.json or the default; " + NEXT_ALERT }
+  return { ok: true, kind: "reset", key: key, values: next }
 }
 
 /**
  * `mode "<mode>"`: the mode saved for the next alerts, as the card's switch saves it.
  *
  * @param {string} spec "professional" or "playful".
- * @returns {{mode: string, error: string}} mode is "" when refused.
+ * @returns {{kind: typeof OUTCOMES.mode[number], mode: string}} mode is "" for "usage".
  */
 export function modeCommand(spec) {
   var m = commandText(spec)
-  if (MODES.indexOf(/** @type {Mode} */ (m)) < 0) return { mode: "", error: 'usage: mode "professional" or mode "playful"' }
-  return { mode: m, error: "" }
+  if (MODES.indexOf(/** @type {Mode} */ (m)) < 0) return { kind: "usage", mode: "" }
+  return { kind: "set", mode: m }
 }
 
 /** Where a key's value comes from (configSources). */
@@ -342,34 +329,35 @@ export function inUseConfig(cfg, values, stateRaw, themesRaw) {
 }
 
 /**
- * Why the save must not read ominous.json at all, or "": a file over 1 MiB is read and written
+ * @typedef {{kind: Extract<typeof OUTCOMES.save[number], "too-big"|"invalid"|"ignored">, keys: string[]}} SaveRefusal
+ *     Why the save must not rewrite ominous.json; keys names what to fix, for "ignored".
+ */
+
+/**
+ * Why the save must not read ominous.json at all, or null: a file over 1 MiB is read and written
  * on the shell's thread.
  *
  * @param {number} length The file's length in characters.
- * @returns {string}
+ * @returns {?SaveRefusal}
  */
 export function sizeRefusal(length) {
-  return length > MAX_CONFIG_CHARS ? "nothing saved: ominous.json is over 1 MiB; make it smaller first" : ""
+  return length > MAX_CONFIG_CHARS ? { kind: "too-big", keys: [] } : null
 }
 
 /**
- * Why the save must not rewrite ominous.json, or "": a file over 1 MiB (read and written on the
+ * Why the save must not rewrite ominous.json, or null: a file over 1 MiB (read and written on the
  * shell's thread), one that does not parse, is no object, or holds a value Ominous ignores.
- * Saving would drop those values, so the user fixes them first. A long key is cut (quoted).
+ * Saving would drop those values, so the user fixes them first.
  *
  * @param {{error: string, ignoredKeys: string[]}} parsed From parseConfig.
  * @param {number=} length The file's length in characters.
- * @returns {string}
+ * @returns {?SaveRefusal}
  */
 export function saveRefusal(parsed, length) {
   var big = sizeRefusal(length || 0)
-  if (big !== "") return big
-  if (parsed.error !== "") return "nothing saved: ominous.json is not valid JSON; fix it first"
-  if (parsed.ignoredKeys.length > 0) {
-    var keys = parsed.ignoredKeys.map(function(k) { return k.length > 40 ? quoted(k) : k })
-    return "nothing saved: ominous.json holds values Ominous ignores; fix " + keys.join(", ") + " in ominous.json first"
-  }
-  return ""
+  if (big) return big
+  if (parsed.error !== "") return { kind: "invalid", keys: [] }
+  return parsed.ignoredKeys.length > 0 ? { kind: "ignored", keys: parsed.ignoredKeys } : null
 }
 
 /**

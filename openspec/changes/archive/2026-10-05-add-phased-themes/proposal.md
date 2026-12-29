@@ -32,7 +32,7 @@ screens that other people can see.
   - `classic` (professional): no sprite. Phase colors come from the Omarchy theme roles. A
     thin progress bar runs along the bottom edge of the card.
   - `marine` (playful): an original 90s-FPS-style face.
-  - `shiba` (playful): an original shiba with doge-style captions.
+  - `shiba` (playful): an original shiba with captions in a dog's broken English.
 
   Every character is drawn from scratch. No third-party art, names or trademarks are used.
 - In playful mode the sprite sits to the left of the text, and the card widens to make room

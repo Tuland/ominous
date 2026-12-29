@@ -1,7 +1,7 @@
 // Which join links are recognized: the host a browser opens, the recognized list, the button and the tip.
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
-import { L } from "./helpers.mjs"
+import { L, V } from "./helpers.mjs"
 
 const defaults = [...L.DEFAULTS.joinHosts]
 
@@ -102,14 +102,18 @@ describe("join hosts", () => {
     assert.deepEqual({ ...L.joinTarget("http://zoom.us/", defaults) }, { host: "", recognized: false, label: "" })
   })
 
-  test("the tip names the host and the file, as plain text", () => {
-    const tip = L.unknownLinkTip("evil.example")
-    assert.match(tip, /evil\.example/)
-    assert.match(tip, /joinHosts/)
-    assert.match(tip, /~\/\.config\/omarchy\/ominous\.json/)
-    assert.match(tip, /make Join the default/)
-    assert.doesNotMatch(tip, /outside plain ASCII/)
-    assert.match(L.unknownLinkTip("m\u0435et.google.com"), /outside plain ASCII/)
+  const LOOKALIKE = "Unusual letters in the URL below: it may be fake."
+
+  test("the warning: none for a recognized link or no link, and never the host's own text", () => {
+    const warning = (url) => V.linkWarning(L.joinTarget(url, defaults))
+    assert.equal(warning("https://meet.google.com/abc"), "")
+    assert.equal(warning(""), "")
+    assert.equal(warning("https://evil.example/x"), "Site not recognized: check the URL below.")
+    assert.equal(warning("https://" + "a".repeat(2000) + ".example/x"), "Site not recognized: check the URL below.")
+    assert.equal(warning("https://m\u0435et.google.com/x"), LOOKALIKE)
+    // The Kelvin sign is a plain k to the browser too: the host shown is the one opened.
+    assert.equal(new URL("https://\u212a.example/x").host, "k.example")
+    assert.equal(L.joinTarget("https://\u212a.example/x", []).host, "k.example")
   })
 
   test("hosts that mimic another are shown escaped and never recognized", () => {
@@ -117,24 +121,8 @@ describe("join hosts", () => {
       const t = L.joinTarget("https://" + host + "/x", defaults)
       assert.equal(t.recognized, false, host)
       assert.doesNotMatch(t.label, /[^\x21-\x7e\u2026 ]/, "label of " + host + " has a raw character")
-      assert.match(L.unknownLinkTip(t.host), /outside plain ASCII/)
-      assert.doesNotMatch(L.unknownLinkTip(t.host), /[^\x20-\x7e\n\u2026]/)
+      assert.equal(V.linkWarning(t), LOOKALIKE)
     }
-  })
-
-  test("a 2000-character host cannot widen the tooltip", () => {
-    const lines = L.unknownLinkTip("a".repeat(2000) + ".example").split("\n")
-    assert.equal(lines[1].length, 65)
-    assert.match(lines[1], /^\u2026a+\.example$/)
-  })
-
-  test("no line of the tip is longer than 65 characters, so it stays inside the card", () => {
-    for (const host of ["evil.example", "a".repeat(2000) + ".example", "\u202e".repeat(300), "m\u0435et.google.com", ""]) {
-      const lines = L.unknownLinkTip(host).split("\n")
-      assert.ok(lines.length === 5 || lines.length === 7, host.length + " chars gave " + lines.length + " lines")
-      for (const line of lines) assert.ok(line.length <= 65, "line of " + line.length + " characters")
-    }
-    assert.equal(L.unknownLinkTip("evil.example").split("\n")[1], "evil.example")
   })
 
   test("shortening never leaves half of an escape", () => {

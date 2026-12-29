@@ -4,13 +4,14 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "../logic/index.mjs" as Logic
+import "../view/index.mjs" as View
 
 /**
- * The bar panel's content: header (with a tooltip on its line when OmaCal was not found), the
- * line about ominous.json and the last save or reset reply, the always-visible rows of
- * Logic.PANEL_ROWS by section, "More settings" with the other rows and three buttons, then the
- * two buttons. Every string comes from the model (Logic.panelModel) or Logic.PANEL_TEXT; every
- * Text is plain, one line and elided, since calendar names are free strings.
+ * The bar panel's content: header, the last save or reset reply and the line about ominous.json,
+ * the always-visible rows of View.PANEL_ROWS by section, "More settings" with the other rows and
+ * three buttons, then the two buttons. Every string comes from the model (View.panelModel) or
+ * View.text. Every Text is plain, one line and elided, since calendar names are free strings; what
+ * tells the user something to do is a Note, which wraps.
  *
  * Laid out as the shell's own panels: one left edge for everything, a PanelSectionHeader per
  * section, and each setting on one line (name left, control right, Reset between them when
@@ -19,14 +20,15 @@ import "../logic/index.mjs" as Logic
  * the keyboard never reaches them. Save and Reset settings ask first, in a ConfirmDialog laid
  * over the panel that takes every key while it is open.
  *
- * In: `model` (Logic.panelModel), `bar`, `reply` (the last save or reset reply), `viewTop` and
+ * In: `model` (View.panelModel), `bar`, `reply` (the last save or reset reply), `viewTop` and
  * `viewHeight` (the part on screen, inside a scroll view).
- * Out: `command(verb, spec)` for the service, `openConfig()`, `terminalCommands()`.
+ * Out: `command(verb, spec)` for the service, `openConfig()`, `terminalCommands()`,
+ * `closeRequested()` for Esc.
  */
 Item {
   id: panel
 
-  property var model: Logic.panelModel(null, 0)
+  property var model: View.panelModel(null, 0)
   property QtObject bar: null
   // The part of the panel on screen, when a scroll view holds it: the confirmation sits there.
   property real viewTop: 0
@@ -45,7 +47,7 @@ Item {
   property string sectionsText: ""
   // "More settings" is open; closed each time the panel opens (forget).
   property bool moreOpen: false
-  // The last reply of a save or a reset of every setting, shown under the line about the file.
+  // The last reply of a save or a reset of every setting, shown over the line about the file.
   property string reply: ""
   // The confirmation open: "save", "reset", or "" for none.
   property string confirming: ""
@@ -53,18 +55,29 @@ Item {
   readonly property real moreY: content.y + moreButton.y
   readonly property bool askingSave: panel.confirming === "save"
 
+  // The control that had the keyboard is gone (a change builds the rows again): the panel takes it.
+  readonly property bool keysLost: panel.Window.activeFocusItem === panel.Window.contentItem
+  onKeysLostChanged: Qt.callLater(function() { if (panel.keysLost) panel.forceActiveFocus() })
+
   implicitHeight: content.implicitHeight
-  // While a confirmation is open it takes every key: Esc cancels it and leaves the panel open.
+  // While a confirmation is open it takes every key: Esc cancels it and leaves the panel open. A
+  // held key does not answer it: the Enter that asked would run it before it is read.
+  // With none, Esc closes the panel; an open menu takes its own Esc before it gets here.
   Keys.priority: Keys.BeforeItem
   Keys.onPressed: function(event) {
-    if (!confirm.opened) return
-    confirm.handleKey(event)
+    if (!confirm.opened) {
+      if (event.key !== Qt.Key_Escape) return
+      panel.closeRequested()
+    } else if (!event.isAutoRepeat) {
+      confirm.handleKey(event)
+    }
     // Every key stops here while it is open: Space or a digit never reach a row below.
     event.accepted = true
   }
 
   signal command(string verb, string spec)
   signal terminalCommands()
+  signal closeRequested()
   // The user chose "Choose" for the calendars and has not ticked one yet.
   property bool calendarsChoose: false
 
@@ -214,14 +227,31 @@ Item {
     }
   }
 
+  /**
+   * Small text that wraps, so what to do about a problem is read without the mouse; none when "".
+   */
+  component Note: Text {
+    visible: text !== ""
+    width: parent ? parent.width : 0
+    textFormat: Text.PlainText
+    wrapMode: Text.Wrap
+    // Room for View.RESULT_LINE_MAX characters, the longest text BarWidget gives.
+    maximumLineCount: 10
+    elide: Text.ElideRight
+    color: Commons.Color.foreground
+    opacity: 0.7
+    font.family: Style.font.family
+    font.pixelSize: Style.font.caption
+  }
+
   Column {
   id: content
   width: panel.width
   spacing: Style.space(12)
 
   // The header, at the scale of the shell's PanelHero: the name, then the next start, quieter;
-  // the line's tooltip is the model's header.tip, "" (none) unless OmaCal was not found or the
-  // calendar file is the source, which the caption under the line says.
+  // the line's tooltip is the model's header.tip, "" (none) unless the calendar file is the source.
+  // The caption under it says the file's age, or what to do about a file or an OmaCal missing.
   Column {
     width: panel.width
     spacing: Style.space(2)
@@ -252,53 +282,47 @@ Item {
       HoverTip { tip: panel.model.header.tip }
     }
 
-    Text {
-      visible: text !== ""
-      width: parent.width
-      text: panel.model.header.caption
-      textFormat: Text.PlainText
-      elide: Text.ElideRight
-      maximumLineCount: 1
-      color: Commons.Color.foreground
-      opacity: 0.7
-      font.family: Style.font.family
-      font.pixelSize: Style.font.caption
-    }
+    Note { text: panel.model.header.caption }
   }
 
   Column {
     width: panel.width
-    spacing: Style.space(2)
+    spacing: Style.space(6)
 
-    // Only while something is set outside ominous.json; what to do about it in the tooltip.
-    Text {
-      visible: text !== ""
-      width: parent.width
-      text: panel.model.fileLine
-      textFormat: Text.PlainText
-      elide: Text.ElideRight
-      maximumLineCount: 1
-      color: Commons.Color.foreground
-      opacity: 0.7
-      font.family: Style.font.family
-      font.pixelSize: Style.font.caption
-
-      HoverTip { tip: Logic.PANEL_TEXT.fileLineTip }
-    }
-
-    // The last save or reset: one line, the whole reply in its tooltip.
-    Text {
+    // The last save or reset, first: what it asks to fix comes before saving again. The only text
+    // here that can be closed: the others say what is still to do, and go once it is done.
+    Row {
       visible: panel.reply !== ""
       width: parent.width
-      text: panel.reply
-      textFormat: Text.PlainText
-      elide: Text.ElideRight
-      maximumLineCount: 1
-      color: Commons.Color.accent
-      font.family: Style.font.family
-      font.pixelSize: Style.font.caption
+      spacing: Style.spacing.sm
 
-      HoverTip { tip: panel.reply }
+      Note {
+        width: parent.width - closeReply.width - parent.spacing
+        anchors.verticalCenter: parent.verticalCenter
+        text: panel.reply
+        color: Commons.Color.accent
+        opacity: 1
+      }
+
+      PanelActionButton {
+        id: closeReply
+        anchors.verticalCenter: parent.verticalCenter
+        iconText: "\u2715"
+        fontSize: Style.font.bodySmall
+        focusable: true
+        onClicked: {
+          panel.reply = ""
+          // The button goes with the text: the keyboard goes back to the panel.
+          panel.forceActiveFocus()
+        }
+      }
+    }
+
+    // Only while something is set outside ominous.json; which one wins is in the tooltip.
+    Note {
+      text: panel.model.fileLine
+
+      HoverTip { tip: View.text("ui.panel.tip.unsaved") }
     }
   }
 
@@ -310,7 +334,7 @@ Item {
   // One click or key opens and closes it; closed, a hint says when a row behind it was set here.
   TipButton {
     id: moreButton
-    tip: Logic.PANEL_TEXT.moreTip
+    tip: View.text("ui.panel.tip.more")
     width: panel.width
     focusable: true
     leftAlign: true
@@ -340,6 +364,8 @@ Item {
         leftAlign: true
         bordered: true
         text: modelData.label
+        // The confirmation it opens gets the keys first, Enter and Space too.
+        Keys.forwardTo: confirm.opened ? [panel] : []
         onClicked: {
           if (modelData.id === "terminal") panel.terminalCommands()
           else panel.confirming = modelData.id
@@ -364,9 +390,11 @@ Item {
     width: panel.width
     height: Math.min(panel.viewHeight, panel.height)
     opened: panel.confirming !== ""
-    message: panel.askingSave ? Logic.PANEL_TEXT.saveConfirm : Logic.PANEL_TEXT.resetConfirm
-    cancelText: Logic.PANEL_TEXT.cancel
-    confirmText: panel.askingSave ? Logic.PANEL_TEXT.save : Logic.PANEL_TEXT.reset
+    // Cancel is selected first, so a second Enter by mistake runs nothing.
+    onOpenedChanged: confirm.selectedIndex = 0
+    message: View.text(panel.askingSave ? "ui.panel.ask.save" : "ui.panel.ask.reset")
+    cancelText: View.text("ui.panel.button.cancel")
+    confirmText: View.text(panel.askingSave ? "ui.panel.button.save" : "ui.panel.button.reset")
     onCanceled: panel.confirming = ""
     onConfirmed: {
       const what = panel.confirming
@@ -411,12 +439,9 @@ Item {
             target: panel
             /** Closes the row's menus and clears its host field. */
             function onForgetRows(): void {
-              calendarsMenu.picked = null
-              hostsMenu.picked = null
-              poolMenu.picked = null
-              calendarsMenu.close()
-              hostsMenu.close()
-              poolMenu.close()
+              calendarsMenu.forget()
+              hostsMenu.forget()
+              poolMenu.forget()
               playfulMenu.close()
               nextMenu.close()
               hostField.text = ""
@@ -456,11 +481,11 @@ Item {
               anchors.right: lineControl.left
               anchors.rightMargin: lineControl.implicitWidth > 0 ? Style.spacing.sm : 0
               anchors.verticalCenter: parent.verticalCenter
-              text: Logic.PANEL_TEXT.reset
-              tip: Logic.PANEL_TEXT.resetTip
+              text: View.text("ui.panel.button.reset")
+              tip: View.text("ui.panel.tip.reset")
               onClicked: {
-                if (row.control === Logic.PANEL_CONTROL.veil) panel.veilCustom = false
-                if (row.control === Logic.PANEL_CONTROL.calendars) panel.calendarsChoose = false
+                if (row.control === View.PANEL_CONTROL.veil) panel.veilCustom = false
+                if (row.control === View.PANEL_CONTROL.calendars) panel.calendarsChoose = false
                 const keys = row.modelData.resetKeys || [row.modelData.key]
                 keys.forEach(function(k) { panel.command("reset", k) })
               }
@@ -473,16 +498,16 @@ Item {
               spacing: Style.spacing.sm
 
               ToggleSwitch {
-                visible: row.control === Logic.PANEL_CONTROL.toggle
+                visible: row.control === View.PANEL_CONTROL.toggle
                 anchors.verticalCenter: parent.verticalCenter
                 checked: row.modelData.value === true
                 onToggled: panel.command("set", Logic.setSpec(row.modelData.key, row.modelData.value !== true))
               }
 
               NumberField {
-                visible: row.control === Logic.PANEL_CONTROL.seconds
+                visible: row.control === View.PANEL_CONTROL.seconds
                 anchors.verticalCenter: parent.verticalCenter
-                value: row.control === Logic.PANEL_CONTROL.seconds ? row.modelData.value : 0
+                value: row.control === View.PANEL_CONTROL.seconds ? row.modelData.value : 0
                 from: 0
                 to: Logic.TIMING_MAX_SECONDS
                 stepSize: 15
@@ -490,7 +515,7 @@ Item {
               }
 
               Text {
-                visible: row.control === Logic.PANEL_CONTROL.seconds
+                visible: row.control === View.PANEL_CONTROL.seconds
                 anchors.verticalCenter: parent.verticalCenter
                 text: row.modelData.unit || ""
                 textFormat: Text.PlainText
@@ -508,11 +533,11 @@ Item {
           Choices {
             id: calendarsChoice
             // "" without a choice to make: not the calendars row, or the calendar file is the source.
-            readonly property string choice: row.control !== Logic.PANEL_CONTROL.calendars || row.modelData.options.length === 0 ? ""
+            readonly property string choice: row.control !== View.PANEL_CONTROL.calendars || row.modelData.options.length === 0 ? ""
               : panel.calendarsChoose || !row.modelData.all ? "choose" : "all"
             visible: calendarsChoice.choice !== ""
             width: row.width
-            options: row.control === Logic.PANEL_CONTROL.calendars ? row.modelData.options : []
+            options: row.control === View.PANEL_CONTROL.calendars ? row.modelData.options : []
             value: calendarsChoice.choice
             onPicked: function(v) {
               if (v === calendarsChoice.choice) return
@@ -527,44 +552,31 @@ Item {
             }
           }
 
-          // The ticks are saved as the menu closes: each save rebuilds the rows, which would
-          // close it after every tick.
-          MultiSelect {
+          TickMenu {
             id: calendarsMenu
-            property var picked: null
             visible: calendarsChoice.choice === "choose"
             width: row.width
-            showLabel: false
-            options: row.control === Logic.PANEL_CONTROL.calendars ? row.modelData.menu : []
-            values: row.control === Logic.PANEL_CONTROL.calendars ? row.modelData.value : []
-            noSelectionText: Logic.PANEL_TEXT.allCalendars
-            onChanged: function(v) { calendarsMenu.picked = v }
-            onPopupOpenChanged: {
-              if (calendarsMenu.popupOpen || calendarsMenu.picked === null) return
-              const spec = Logic.calendarsCommand(calendarsMenu.picked)
-              calendarsMenu.picked = null
-              // Nothing to save (Logic.calendarsCommand): the ticks in use come back.
-              if (spec === "") {
-                calendarsMenu.values = Qt.binding(function() { return row.control === Logic.PANEL_CONTROL.calendars ? row.modelData.value : [] })
-                return
-              }
-              panel.command("set", spec)
+            options: row.control === View.PANEL_CONTROL.calendars ? row.modelData.menu : []
+            inUse: row.control === View.PANEL_CONTROL.calendars ? row.modelData.value : []
+            noSelectionText: View.text("ui.panel.value.allCalendars")
+            // Nothing to save when none is ticked (Logic.calendarsCommand).
+            apply: function(ticks) {
+              const spec = Logic.calendarsCommand(ticks)
+              if (spec !== "") panel.command("set", spec)
+              return spec !== ""
             }
           }
 
-          MultiSelect {
+          TickMenu {
             id: hostsMenu
-            property var picked: null
-            visible: row.control === Logic.PANEL_CONTROL.joinHosts
+            visible: row.control === View.PANEL_CONTROL.joinHosts
             width: row.width
-            showLabel: false
-            options: row.control === Logic.PANEL_CONTROL.joinHosts ? row.modelData.menu : []
-            values: row.control === Logic.PANEL_CONTROL.joinHosts ? row.modelData.value : []
-            onChanged: function(v) { hostsMenu.picked = v }
-            onPopupOpenChanged: {
-              if (hostsMenu.popupOpen || hostsMenu.picked === null) return
-              for (const spec of Logic.joinHostsSpecs(hostsMenu.picked, row.modelData.base)) panel.command("set", spec)
-              hostsMenu.picked = null
+            options: row.control === View.PANEL_CONTROL.joinHosts ? row.modelData.menu : []
+            inUse: row.control === View.PANEL_CONTROL.joinHosts ? row.modelData.value : []
+            apply: function(ticks) {
+              const specs = Logic.joinHostsSpecs(ticks, row.modelData.base)
+              for (const spec of specs) panel.command("set", spec)
+              return specs.length > 0
             }
           }
 
@@ -573,9 +585,9 @@ Item {
           TextField {
             id: hostField
             property bool refused: false
-            visible: row.control === Logic.PANEL_CONTROL.joinHosts
+            visible: row.control === View.PANEL_CONTROL.joinHosts
             width: row.width
-            placeholderText: Logic.PANEL_TEXT.addHost
+            placeholderText: View.text("ui.panel.host.add")
             onTextChanged: hostField.refused = false
             onAccepted: {
               const checked = Logic.checkHostList([hostField.text])
@@ -592,7 +604,7 @@ Item {
           Text {
             visible: hostField.visible && hostField.refused
             width: row.width
-            text: Logic.PANEL_TEXT.badHost
+            text: View.text("ui.panel.host.bad")
             textFormat: Text.PlainText
             elide: Text.ElideRight
             maximumLineCount: 1
@@ -603,21 +615,21 @@ Item {
           }
 
           Choices {
-            visible: row.control === Logic.PANEL_CONTROL.mode
+            visible: row.control === View.PANEL_CONTROL.mode
             width: row.width
-            options: row.control === Logic.PANEL_CONTROL.mode ? row.modelData.options : []
-            value: row.control === Logic.PANEL_CONTROL.mode ? row.modelData.value : ""
+            options: row.control === View.PANEL_CONTROL.mode ? row.modelData.options : []
+            value: row.control === View.PANEL_CONTROL.mode ? row.modelData.value : ""
             onPicked: function(v) { panel.command("mode", v) }
           }
 
           // The playful choice: which group (characters or strategies), then one of that group.
           // The menu scrolls, so the panel keeps its shape however many there are.
           Choices {
-            visible: row.control === Logic.PANEL_CONTROL.playful
+            visible: row.control === View.PANEL_CONTROL.playful
             width: row.width
-            options: row.control === Logic.PANEL_CONTROL.playful
+            options: row.control === View.PANEL_CONTROL.playful
               ? row.modelData.groups.map(function(g) { return { value: g.kind, label: g.title } }) : []
-            value: row.control === Logic.PANEL_CONTROL.playful ? (panel.playfulKind || row.modelData.kind) : ""
+            value: row.control === View.PANEL_CONTROL.playful ? (panel.playfulKind || row.modelData.kind) : ""
             onPicked: function(v) { if (!panel.demo) panel.playfulKind = v }
           }
 
@@ -636,10 +648,10 @@ Item {
 
           Dropdown {
             id: playfulMenu
-            readonly property string kind: row.control === Logic.PANEL_CONTROL.playful ? (panel.playfulKind || row.modelData.kind) : ""
-            readonly property var group: row.control === Logic.PANEL_CONTROL.playful
+            readonly property string kind: row.control === View.PANEL_CONTROL.playful ? (panel.playfulKind || row.modelData.kind) : ""
+            readonly property var group: row.control === View.PANEL_CONTROL.playful
               ? row.modelData.groups.filter(function(g) { return g.kind === kind })[0] : null
-            visible: row.control === Logic.PANEL_CONTROL.playful
+            visible: row.control === View.PANEL_CONTROL.playful
             width: row.width
             showLabel: false
             options: group ? group.options : []
@@ -653,34 +665,25 @@ Item {
 
           Dropdown {
             id: nextMenu
-            visible: row.control === Logic.PANEL_CONTROL.next
+            visible: row.control === View.PANEL_CONTROL.next
             width: row.width
             showLabel: false
-            options: row.control === Logic.PANEL_CONTROL.next ? row.modelData.options : []
-            value: row.control === Logic.PANEL_CONTROL.next ? row.modelData.value : ""
+            options: row.control === View.PANEL_CONTROL.next ? row.modelData.options : []
+            value: row.control === View.PANEL_CONTROL.next ? row.modelData.value : ""
             onChanged: function(v) { panel.command("pin", v) }
           }
 
-          // The pool: ticked = in play. The ticks apply as the menu closes; fewer than two ticked
-          // applies nothing, and the ticks in use come back.
-          MultiSelect {
+          // The pool: ticked = in play; fewer than two ticked applies nothing (Logic.poolCommands).
+          TickMenu {
             id: poolMenu
-            property var picked: null
-            visible: row.control === Logic.PANEL_CONTROL.pool
+            visible: row.control === View.PANEL_CONTROL.pool
             width: row.width
-            showLabel: false
-            options: row.control === Logic.PANEL_CONTROL.pool ? row.modelData.menu : []
-            values: row.control === Logic.PANEL_CONTROL.pool ? row.modelData.value : []
-            onChanged: function(v) { poolMenu.picked = v }
-            onPopupOpenChanged: {
-              if (poolMenu.popupOpen || poolMenu.picked === null) return
-              const commands = Logic.poolCommands(poolMenu.picked, row.modelData.items)
-              poolMenu.picked = null
-              if (commands.length === 0) {
-                poolMenu.values = Qt.binding(function() { return row.control === Logic.PANEL_CONTROL.pool ? row.modelData.value : [] })
-                return
-              }
+            options: row.control === View.PANEL_CONTROL.pool ? row.modelData.menu : []
+            inUse: row.control === View.PANEL_CONTROL.pool ? row.modelData.value : []
+            apply: function(ticks) {
+              const commands = Logic.poolCommands(ticks, row.modelData.items)
               commands.forEach(function(c) { panel.command(c[0], c[1]) })
+              return commands.length > 0
             }
           }
 
@@ -702,11 +705,11 @@ Item {
           // The veil: the theme's own, or an opacity of the user's (the slider, only then).
           Choices {
             id: veilChoice
-            readonly property string choice: row.control !== Logic.PANEL_CONTROL.veil ? ""
+            readonly property string choice: row.control !== View.PANEL_CONTROL.veil ? ""
               : panel.veilCustom || row.modelData.value !== null ? "custom" : Logic.VEIL_THEME_WORD
-            visible: row.control === Logic.PANEL_CONTROL.veil
+            visible: row.control === View.PANEL_CONTROL.veil
             width: row.width
-            options: row.control === Logic.PANEL_CONTROL.veil ? row.modelData.options : []
+            options: row.control === View.PANEL_CONTROL.veil ? row.modelData.options : []
             value: veilChoice.choice
             onPicked: function(v) {
               if (v === Logic.VEIL_THEME_WORD) {
@@ -722,7 +725,7 @@ Item {
             visible: veilChoice.choice === "custom"
             width: row.width
             bar: panel.bar
-            value: row.control === Logic.PANEL_CONTROL.veil && row.modelData.value !== null ? row.modelData.value : 0.5
+            value: row.control === View.PANEL_CONTROL.veil && row.modelData.value !== null ? row.modelData.value : 0.5
             minimum: 0
             maximum: 1
             step: 0.05

@@ -14,7 +14,7 @@ the `ominous-design` skill.
 
 - The user asks for a refactor or a code-quality audit, or you propose one before a change that
   touches many files and the user decides. Never on a schedule or a timer.
-- One round covers one area: the shipped code (`logic/`, the QML files, `components/`), or the
+- One round covers one area: the shipped code (`logic/`, `view/`, the QML files, `components/`), or the
   tools and tests (`tools/`, `tests/`).
 
 ## Steps
@@ -76,10 +76,10 @@ longer holds, and then the whole conclusion is weighed again, not only the part 
   of `PANEL_ROWS`. Reopen only when a new control kind is added, and then keep the row Repeater
   with a 0/1 Repeater per kind inside each row. If it is ever done together with the next item,
   the menus come first.
-- **The three multi-select menus (calendars, hosts, character pool) as one component**: its own
-  change, after a live characterization of the three menus, as only the close protocol is shared
-  (what is picked, the save on close, closing without applying when the rows are forgotten); the
-  three save policies stay in their rows.
+- **The three multi-select menus (calendars, hosts, character pool) as one component**: done in
+  `texts-out-of-logic` (`components/TickMenu.qml`), after a live characterization of the three.
+  Only the close protocol is shared (what is picked, the save on close, closing without applying
+  when the rows are forgotten); the three save policies stay in their rows.
 - **The state-file blocks of `state.json`, `overrides.json` and `themes.json` as one
   component**: never. The save functions differ (two return on unchanged text, two do not), and
   `tests/style.test.mjs` reads the blocks in place. Decision 1 of

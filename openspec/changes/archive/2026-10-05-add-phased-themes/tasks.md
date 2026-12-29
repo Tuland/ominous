@@ -40,8 +40,8 @@
 ## 7. Built-in playful themes
 
 - [x] 7.1 Draw `themes/marine.json`: an original 16x16 helmeted face, 3 expressions (1/2/3 frames), captions "All clear." / "Incoming." / "YOU ARE LATE.", `shake` on angry, palette mostly role-based. Verify that the node theme test passes and that it looks right through a full `ominous test` cycle on a dark and a light Omarchy theme
-- [x] 7.2 Draw `themes/shiba.json`: an original 16x16 shiba, 3 expressions, doge-style captions ("such calm. very agenda." / "much soon. wow." / "very late. so meeting."). Verify the same way as 7.1
-- [x] 7.3 Add the README section on themes with a preview description and the credits line ("a nod to 90s FPS status-bar faces and the doge meme"; all art original). Verify the README has no third-party names in theme or file names, and `grep -ri doom themes/` finds nothing
+- [x] 7.2 Draw `themes/shiba.json`: an original 16x16 shiba, 3 expressions, captions in a dog's broken English ("such calm. very agenda." / "much soon. wow." / "very late. so meeting."). Verify the same way as 7.1
+- [x] 7.3 Add the README section on themes with a preview description and the credits line ("a nod to 90s FPS status-bar faces and a dog meme"; all art original). Verify the README has no third-party names in theme or file names, and `grep -ri doom themes/` finds nothing
 
 ## 8. Integration check
 

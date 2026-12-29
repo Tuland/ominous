@@ -36,7 +36,7 @@ thing has one name: when a label and a config key differ, the table says which g
 | **Theme** | One file of colors, captions and, for a character, pixel art (`omarchy-shell ominous theme`). |
 | **Character** | A playful theme with pixel art: marine, shiba, boss, or one you add. |
 | **Playful character** | The playful mode's theme, or a strategy. |
-| **Strategy** | `shuffle` or `daily`: picks a different character for each card. |
+| **Strategy** | `shuffle` or `daily`: picks the character for you (`daily` keeps one for the day). |
 | **Next character** | The character the next card will show; with a strategy you can choose it (`omarchy-shell ominous pin`). |
 | **Pool** | The characters a strategy picks from; in the panel, **Picked from**, with how many are in play (`omarchy-shell ominous exclude`, `omarchy-shell ominous include`). |
 | **Intro**, **Loop** | A phase's frames that play once when it starts, then the ones that repeat until it ends (`loopFrom` in a theme file). |
@@ -57,7 +57,7 @@ Each label of the bar panel, its key in `ominous.json`, and the command that set
 | Turns tense | `tenseSeconds` | `omarchy-shell ominous set "tenseSeconds 15"` (0 = never) |
 | Full tense intro | `fullTenseIntro` | `omarchy-shell ominous set "fullTenseIntro true"` |
 | Veil | `dim` | `omarchy-shell ominous set "dim 0.6"`, or `"dim theme"` for the theme's own |
-| Back from another monitor at start | `returnWhenStarted` | `omarchy-shell ominous set "returnWhenStarted true"` |
+| Back from another monitor | `returnWhenStarted` | `omarchy-shell ominous set "returnWhenStarted true"` |
 | Mode | `mode` | `omarchy-shell ominous mode "playful"` |
 | Playful character | `themes` | `omarchy-shell ominous theme "shuffle playful"` |
 
@@ -76,8 +76,8 @@ one, with the saved mode and characters.
 | **Reset settings** | Brings every setting back to `ominous.json` or the default, the mode too; the pool stays (`omarchy-shell ominous reset "all"`). |
 | **Terminal commands** | Opens a terminal with the list of commands (`omarchy-shell ominous help`). |
 | **Open config** | Opens `ominous.json` in your editor. |
-| **OmaCal not found** | The panel's header line when the `omacal` command was not found, there is no calendar file and no meeting is ahead; hovering it says to install OmaCal from omacal.app, or to save a calendar file. |
-| **Calendar file, 3 days old** | The panel's caption while the calendar file is the source: the days since the file last changed, or why it cannot be read. |
+| **OmaCal not found** | The panel's header line when the `omacal` command was not found, there is no calendar file and no meeting is ahead; under it, what to do: install OmaCal from omacal.app, or save a calendar file. |
+| **Calendar file, 3 days old** | The panel's caption while the calendar file is the source: the days since the file last changed, or why it cannot be read and what to do. |
 
 ## Commands
 
@@ -102,4 +102,5 @@ Older words for the same things, no longer used in the docs or the panel:
 | scrim | Veil |
 | skip | Never (Turns tense, 0) |
 | lead time | Card appears (`leadSeconds`) |
-| Come back when it starts | Back from another monitor at start (`returnWhenStarted`) |
+| Come back when it starts | Back from another monitor (`returnWhenStarted`) |
+| Back from another monitor at start | Back from another monitor (`returnWhenStarted`) |

@@ -230,7 +230,7 @@ takes no layout space.
 The palettes use roles wherever they make sense: outline = `background`, highlight =
 `foreground`, blood or anger = `urgent`. Fixed hex colors are used only for skin and fur
 tones. Every grid is drawn from scratch, without tracing any game or meme asset. The README
-credits only the idea ("a nod to 90s FPS status-bar faces and the doge meme"), with no
+credits only the idea ("a nod to 90s FPS status-bar faces and a dog meme"), with no
 trademarks in theme names or file names.
 
 ### Code organization

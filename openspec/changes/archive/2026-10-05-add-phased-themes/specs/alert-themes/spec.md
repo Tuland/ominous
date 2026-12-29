@@ -148,7 +148,7 @@ The plugin SHALL ship four themes:
 - `classic`: professional; no sprite and no captions; colors from the Omarchy palette roles;
   progress bar enabled.
 - `marine`: playful; an original pixel face in the spirit of 90s FPS status bars.
-- `shiba`: playful; an original pixel shiba with doge-style captions.
+- `shiba`: playful; an original pixel shiba with captions in a dog's broken English.
 - `boss`: playful; an original pixel executive in a suit, with office-jargon captions; the tie
   takes the Omarchy accent color, and the urgent color when angry.
 

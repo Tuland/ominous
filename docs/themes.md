@@ -9,9 +9,9 @@ can also show a different character on each card: see [random characters](#rando
 | Theme | Mode by default | Look |
 |---|---|---|
 | `classic` | professional | No art. The phase color on the countdown and a thin progress bar along the bottom edge. |
-| `marine` | playful on [older installs](configuration.md#defaults-across-versions); the fallback when a playful theme cannot be used | A soldier in a worn helmet and camouflage, drawn as a 40x40 bust: calm → a standoff, eyes darting, a sweat drop and one close-up on his stare → his eyes catch fire, flames and sparks rise around him, and he alternates a short burst of maniacal laughter with a longer furious yell. "All clear." / "Incoming." / "YOU ARE LATE." |
-| `shiba` | | A red shiba, drawn as a 40x40 bust: content → worried, eyes darting, a sweat drop and one close-up → night falls, its eyes light up, and it barks and snarls in a lightning storm, each strike lighting it. Doge-style captions. |
-| `boss` | | An older office manager in a suit, drawn as a 40x40 bust: smug → holding his temper, eyes darting, a sweat drop and one close-up → red climbs his face like mercury, smoke rises off him, and he yells, then scowls, while an anger mark trembles over his head. "Let's circle back." / "Can you see my screen?" / "Again? The whole team is waiting." |
+| `marine` | playful on [older installs](configuration.md#defaults-across-versions); the fallback when a playful theme cannot be used | A soldier in a worn helmet and camouflage, drawn as a 40x40 bust: calm → a standoff, eyes darting, a sweat drop and one close-up on his stare → his eyes catch fire, flames and sparks rise around him, and he alternates a short burst of maniacal laughter with a longer furious yell. "All clear." / "Incoming." / "YOU'RE AWOL, MARINE!" |
+| `shiba` | | A red shiba, drawn as a 40x40 bust: content → worried, eyes darting, a sweat drop and one close-up → night falls, its eyes light up, and it barks and snarls in a lightning storm, each strike lighting it. "woof. wow." / "woof?" / "WOOF! WOOF!" |
+| `boss` | | An older office manager in a suit, drawn as a 40x40 bust: smug → holding his temper, eyes darting, a sweat drop and one close-up → red climbs his face like mercury, smoke rises off him, and he yells, then scowls, while an anger mark trembles over his head. "Let's circle back." / "Can you see my screen?" / "Late again? The whole team is waiting." |
 
 In the playful themes the character stands still while relaxed, fidgets when tense and animates
 faster once angry, with a jolt when it gets angry (or, for a character with an angry intro, when
@@ -19,8 +19,8 @@ the intro gives way to its loop). The phase color of the countdown follows the O
 shipped characters use only fixed colors, fire, storm and smoke included, so they look the same
 under any Omarchy theme.
 
-The characters are original pixel art drawn for this plugin, a nod to 90s FPS status-bar faces
-and to the doge meme; they use no third-party artwork.
+The characters are original pixel art drawn for this plugin, a nod to 90s FPS status-bar faces;
+they use no third-party artwork.
 
 Redrawn characters keep that rule. A redraw starts from reference images that are CC0, public
 domain or the author's own, photos or images the author generated (never CC BY or CC BY-SA). A

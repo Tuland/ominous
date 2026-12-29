@@ -8,12 +8,13 @@ import qs.Ui
  * label shows only then, and it is not in the card's Tab cycle, so it can never be what Enter
  * confirms.
  *
- * In: `checked` (playful); the colors.
+ * In: `label`; `checked` (playful); the colors.
  * Out: `toggled()` on a click.
  */
 Row {
   id: control
 
+  property string label: ""
   property bool checked: false
   property color textColor: Commons.Color.notifications.text
   property color mutedColor: Util.alpha(control.textColor, 0.6)
@@ -27,7 +28,7 @@ Row {
 
   Text {
     anchors.verticalCenter: parent.verticalCenter
-    text: "Playful"
+    text: control.label
     textFormat: Text.PlainText
     color: control.mutedColor
     font.family: Style.font.family

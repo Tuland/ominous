@@ -48,7 +48,7 @@ two redrawn characters explicit before the boss is redrawn.
   stays as precedent in the drafts' history, open to revision for the boss without touching the
   characters already done.
 - **Name guard.** The test that keeps third-party names out of theme files also refuses
-  "doge", "dogecoin" and "kabosu".
+  the names tied to a dog meme.
 
 ## Capabilities
 

@@ -1,10 +1,10 @@
 // Themes: reading a theme file, its sprite frames and jolts, the theme a mode shows, and the
 // theme commands.
 
-import { rotationPool } from "./characters.mjs"
-import { FALLBACK_THEMES, MODES, STRATEGY_NAMES, isStrategy } from "./config.mjs"
-import { cleanText, commandText, hasOwn, isPlainObject, isThemeName, numberOrNaN, parseCappedJson, quoted, sameJson, valuesByName } from "./values.mjs"
+import { FALLBACK_THEMES, MODES, isStrategy } from "./config.mjs"
+import { cleanText, commandText, hasOwn, isPlainObject, isThemeName, numberOrNaN, parseCappedJson, sameJson, valuesByName } from "./values.mjs"
 /** @import { Mode, ThemeChoice } from "./config.mjs" */
+/** @import { OUTCOMES } from "./panel.mjs" */
 
 // ---------------------------------------------------------------- Themes
 
@@ -30,8 +30,6 @@ export var MAX_SPRITE = 40
 // Frames per phase: the shipped themes use up to 34; a theme travels in every alert's payload.
 export var MAX_FRAMES = 64
 export var DEFAULT_FRAME_MS = 500
-
-export var THEME_USAGE = 'usage: theme "<name> [' + MODES.join("|") + ']" or theme "reset [' + MODES.join("|") + ']"'
 
 /**
  * @typedef {typeof PHASES[number]} Phase
@@ -402,7 +400,8 @@ export function spriteTop(bandTop, bandBottom, spriteHeight, columnTop) {
 
 // ---------------------------------------------------------------- Theme commands
 // `themes` lists, `theme "<name> [mode]"` chooses, `theme reset` forgets. The
-// choice is saved in its own state file, which only the service writes.
+// choice is saved in its own state file, which only the service writes. The replies are
+// view/terminal.mjs's.
 
 /**
  * The themes on disk by name, sorted. A user file wins over a shipped one of the same name.
@@ -410,7 +409,8 @@ export function spriteTop(bandTop, bandBottom, spriteHeight, columnTop) {
  *
  * @param {string[]} userFiles File names in the user's themes folder.
  * @param {string[]} shippedFiles File names in the plugin's themes folder.
- * @returns {{name: string, source: string}[]}
+ * @returns {{name: string, source: string, folder: ("user"|"shipped")}[]} `source` says where it
+ *     comes from in words, for `themes` and `status`; `folder` is the folder of the file in use.
  */
 export function themeCatalog(userFiles, shippedFiles) {
   /** @type {Object<string, {user?: boolean, shipped?: boolean}>} */
@@ -435,81 +435,20 @@ export function themeCatalog(userFiles, shippedFiles) {
   return Object.keys(byName).sort().map(function(name) {
     var e = byName[name]
     return { name: name, source: isStrategy(name) ? "user (shadowed by the strategy " + name + ")"
-                               : e.user && e.shipped ? "user (overrides shipped)" : e.user ? "user" : "shipped" }
+                               : e.user && e.shipped ? "user (overrides shipped)" : e.user ? "user" : "shipped",
+             folder: e.user ? "user" : "shipped" }
   })
 }
 
 /**
- * The text `themes` prints: one line per theme, where it comes from, which mode uses it. A
- * theme a mode asks for but that is not on disk is listed too, as missing. With a strategy for
- * playful, each theme also says whether it is in the pool, excluded or next, and a last line
- * names the strategy.
- *
- * @param {{name: string, source: string}[]} catalog From themeCatalog.
- * @param {{professional: string, playful: string}} effective The theme or strategy each mode uses.
- * @param {{exclude: string[], next: string}=} rotation The excluded themes and the next character,
- *     when playful uses a strategy.
- * @returns {string}
+ * @typedef {Object} ThemeOutcome  What `theme` did, or why not.
+ * @property {typeof OUTCOMES.theme[number]} kind
+ * @property {ThemeChoice} [overrides]  For "set" and "reset": the new saved choice.
+ * @property {string} [name]  The name asked for.
+ * @property {string} [mode]  The mode it is for; for "reset", "" for both.
+ * @property {string} [activeMode]  For "set": the mode the card is in.
+ * @property {string[]} [available]  For "unknown": the theme names on disk.
  */
-export function formatThemeList(catalog, effective, rotation) {
-  var strategy = isStrategy(effective.playful) ? effective.playful : ""
-  return themeTable(themeRows(catalog, effective, strategy ? rotation || { exclude: [], next: "" } : null), effective)
-    .concat(strategy ? ["playful: strategy " + strategy + " (picks from the pool; see next)"] : []).join("\n")
-}
-
-/**
- * The rows of `themes`: each theme of the catalog with its source and, with a strategy, its
- * marks; then each theme a mode asks for that is missing.
- *
- * @param {{name: string, source: string}[]} catalog From themeCatalog.
- * @param {{professional: string, playful: string}} effective The theme or strategy each mode uses.
- * @param {?{exclude: string[], next: string}} rotation The rotation when playful uses a
- *     strategy, else null.
- * @returns {{name: string, source: string}[]}
- */
-export function themeRows(catalog, effective, rotation) {
-  var pool = rotation ? rotationPool(catalog.map(function(t) { return t.name }), effective.professional, rotation.exclude) : []
-  var rows = catalog.map(function(t) {
-    var marks = rotation ? themeMarks(t.name, pool, rotation) : []
-    return { name: t.name, source: t.source + (marks.length ? ", " + marks.join(", ") : "") }
-  })
-  MODES.filter(function(m) { return !(m === "playful" && rotation) }).forEach(function(m) {
-    if (!rows.some(function(r) { return r.name === effective[m] }))
-      rows.push({ name: effective[m], source: "missing: falls back to " + FALLBACK_THEMES[m] })
-  })
-  return rows
-}
-
-/**
- * What `themes` marks on a theme under a strategy: in the pool, excluded, next.
- *
- * @param {string} name The theme.
- * @param {string[]} pool The rotation's pool.
- * @param {{exclude: string[], next: string}} rotation The rotation.
- * @returns {string[]}
- */
-export function themeMarks(name, pool, rotation) {
-  return [pool.indexOf(name) >= 0 ? "in pool" : "", rotation.exclude.indexOf(name) >= 0 ? "excluded" : "",
-          rotation.next === name ? "next" : ""].filter(function(m) { return m !== "" })
-}
-
-/**
- * The rows of `themes` as aligned lines, each ending with the modes that use the theme.
- *
- * @param {{name: string, source: string}[]} rows From themeRows.
- * @param {{professional: string, playful: string}} effective The theme or strategy each mode uses.
- * @returns {string[]}
- */
-export function themeTable(rows, effective) {
-  var nameW = Math.max.apply(null, rows.map(function(r) { return r.name.length }))
-  var srcW = Math.max.apply(null, rows.map(function(r) { return r.source.length }))
-  /** @param {string} t @param {number} w @returns {string} The text padded with spaces to the width. */
-  var pad = function(t, w) { return t + " ".repeat(Math.max(0, w - t.length)) }
-  return rows.map(function(r) {
-    var users = MODES.filter(function(m) { return effective[m] === r.name })
-    return (pad(r.name, nameW) + "  " + pad(r.source, srcW) + (users.length ? "  <- " + users.join(", ") : "")).replace(/\s+$/, "")
-  })
-}
 
 /**
  * What `theme "<spec>"` means. Without a mode a theme goes to playful. `reset` is the command
@@ -519,13 +458,12 @@ export function themeTable(rows, effective) {
  * @param {ThemeChoice} overrides The saved choice so far.
  * @param {string[]} available The theme names on disk.
  * @param {string} activeMode The mode the card is in.
- * @returns {{error: string}|{overrides: ThemeChoice, message: string}} The overrides are
- *     the new saved choice.
+ * @returns {ThemeOutcome}
  */
 export function themeCommand(spec, overrides, available, activeMode) {
   var words = commandText(spec).split(/\s+/).filter(function(w) { return w !== "" })
   var mode = words.length === 2 ? words[1] : ""
-  if (words.length < 1 || words.length > 2 || (mode !== "" && /** @type {readonly string[]} */ (MODES).indexOf(mode) < 0)) return { error: THEME_USAGE }
+  if (words.length < 1 || words.length > 2 || (mode !== "" && /** @type {readonly string[]} */ (MODES).indexOf(mode) < 0)) return { kind: "usage" }
   /** @type {ThemeChoice} */
   var saved = {}
   MODES.forEach(function(m) { if (overrides && isThemeName(overrides[m])) saved[m] = overrides[m] })
@@ -538,11 +476,11 @@ export function themeCommand(spec, overrides, available, activeMode) {
  *
  * @param {ThemeChoice} saved The saved choice so far, checked.
  * @param {string} mode A mode, or "" for both.
- * @returns {{overrides: ThemeChoice, message: string}}
+ * @returns {ThemeOutcome}
  */
 export function themeReset(saved, mode) {
   (mode !== "" ? [mode] : MODES).forEach(function(m) { delete saved[/** @type {Mode} */ (m)] })
-  return { overrides: saved, message: (mode !== "" ? mode + " theme" : "themes") + " back to ominous.json" }
+  return { kind: "reset", overrides: saved, mode: mode }
 }
 
 /**
@@ -554,16 +492,14 @@ export function themeReset(saved, mode) {
  * @param {ThemeChoice} saved The saved choice so far, checked.
  * @param {string[]} available The theme names on disk.
  * @param {string} activeMode The mode the card is in.
- * @returns {{error: string}|{overrides: ThemeChoice, message: string}}
+ * @returns {ThemeOutcome}
  */
 export function themeChoose(name, mode, saved, available, activeMode) {
   var refusal = themeRefusal(name, mode, available)
-  if (refusal !== "") return { error: refusal }
+  if (refusal !== "") return { kind: refusal, name: name, available: available }
   var m = /** @type {Mode} */ (mode || "playful")
   saved[m] = name
-  return { overrides: saved,
-           message: m + " theme: " + name + (activeMode !== m
-             ? " (the card is in " + activeMode + " mode: press M on it, or click its switch)" : "") }
+  return { kind: "set", overrides: saved, name: name, mode: m, activeMode: activeMode }
 }
 
 /**
@@ -572,12 +508,9 @@ export function themeChoose(name, mode, saved, available, activeMode) {
  * @param {string} name The name asked for.
  * @param {string} mode The mode asked for, or "" for playful.
  * @param {string[]} available The theme names on disk.
- * @returns {string} The refusal, or "".
+ * @returns {Extract<typeof OUTCOMES.theme[number], "strategy-professional"|"unknown"> | ""}
  */
 export function themeRefusal(name, mode, available) {
-  if (isStrategy(name))
-    return mode === "professional" ? "a strategy picks a playful character: " + name + " cannot be the professional theme" : ""
-  if (isThemeName(name) && available.indexOf(name) >= 0) return ""
-  return 'no theme ' + quoted(name) + '; available: ' + available.filter(function(n) { return !isStrategy(n) }).join(", ")
-         + "; strategies (playful): " + STRATEGY_NAMES.join(", ")
+  if (isStrategy(name)) return mode === "professional" ? "strategy-professional" : ""
+  return isThemeName(name) && available.indexOf(name) >= 0 ? "" : "unknown"
 }

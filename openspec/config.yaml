@@ -5,7 +5,7 @@ context: |
   (permanent). Service.qml polls `omacal agenda --json` (OmaCal's offline DB) and summons
   Alert.qml, an overlay card centred on the focused monitor, before a meeting starts; three
   phases (relaxed, tense, angry), a professional and a playful mode, JSON themes.
-  The pure logic, ES modules in logic/, runs under node; where each kind of code goes:
+  The pure logic (ES modules in logic/) and the texts people read (view/) run under node; where each kind of code goes:
   docs/contributing/design.md. Config keys, IPC commands and theme format are
   documented in docs/; CLAUDE.md has the agent's rules; docs/contributing/development.md
   has the layout, the checks (`tests/run.sh`: unit, art, lint, live) and the code style

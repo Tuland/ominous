@@ -244,18 +244,3 @@ export function joinTarget(url, hosts) {
       if (hostIn(host, [JOIN_SERVICES[i][0]])) { label = JOIN_SERVICES[i][1]; break }
   return { host: host, recognized: recognized, label: label }
 }
-
-/**
- * The tooltip of the "?" beside the Join button of an unrecognized link, in lines of at most 65
- * characters: the shell's tooltip does not wrap, so a longer line would stick out of the card.
- *
- * @param {string} host The link's host, as joinTarget gives it.
- * @returns {string} Plain text, five or seven lines; the host is escaped and cut at 64 characters.
- */
-export function unknownLinkTip(host) {
-  var shown = displayHost(host)
-  var lines = ["Link not recognized:", shortHost(shown, 64), "Add it to joinHosts in", "~/.config/omarchy/ominous.json",
-               "to make Join the default for it."]
-  if (shown !== host) lines.push("It has characters outside plain ASCII", "and may imitate another address.")
-  return lines.join("\n")
-}

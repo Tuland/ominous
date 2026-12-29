@@ -8,6 +8,7 @@ import qs.Commons as Commons
 import qs.Ui
 import "components"
 import "logic/index.mjs" as Logic
+import "view/index.mjs" as View
 
 /**
  * The alert overlay: a large card in the middle of the focused monitor, over a dimmed
@@ -117,7 +118,7 @@ Item {
   // taken off the countdown and given to the gap before the buttons, so the line under the
   // countdown sits close to the digits and the card keeps its height.
   readonly property real countdownSlack: {
-    var ink = countdownMetrics.tightBoundingRect(Logic.countdownSample(root.started))
+    var ink = countdownMetrics.tightBoundingRect(View.countdownSample(root.started))
     return Logic.unusedDescent(countdownMetrics.descent, ink.y + ink.height)
   }
   property real spriteReserve: sprite.hasArt ? root.theme.cols * root.cell + Style.space(24) : 0
@@ -331,9 +332,6 @@ Item {
     saveDir.running = true
   }
 
-  /** A time as HH:mm. */
-  function formatTime(ms: real): string { return Qt.formatTime(new Date(ms), "HH:mm") }
-
   // ---- The mode's state file: the service watches it; this overlay and the service (from the
   // bar panel) both write it, each replacing it whole. `ominous.json` is written only by the
   // service's `save`.
@@ -511,7 +509,7 @@ Item {
             anchors.right: modeControl.left
             anchors.rightMargin: Style.space(12)
             anchors.verticalCenter: parent.verticalCenter
-            text: (root.started ? "MEETING STARTED" : "MEETING") + (root.calendar ? "  ·  " + root.calendar : "")
+            text: View.headline(root.started, root.calendar)
             textFormat: Text.PlainText
             color: root.mutedColor
             font.family: Style.font.family
@@ -527,6 +525,7 @@ Item {
             id: modeControl
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
+            label: View.text("ui.card.mode.playful")
             checked: root.mode === Logic.MODE.playful
             textColor: root.textColor
             mutedColor: root.mutedColor
@@ -539,7 +538,7 @@ Item {
           id: titleText
           width: parent.width
           topPadding: Style.space(10)
-          text: root.title
+          text: View.cardTitle(root.title)
           textFormat: Text.PlainText
           color: root.textColor
           font.family: Style.font.family
@@ -554,8 +553,7 @@ Item {
         Text {
           width: parent.width
           topPadding: Style.space(6)
-          text: root.formatTime(root.startMs) + (root.endMs > 0 ? " – " + root.formatTime(root.endMs) : "")
-                + (root.location ? "   " + root.location : "")
+          text: View.timeLine(root.startMs, root.endMs, root.location)
           textFormat: Text.PlainText
           color: root.mutedColor
           font.family: Style.font.family
@@ -570,7 +568,7 @@ Item {
           width: parent.width
           height: countdownText.implicitHeight - root.countdownSlack
           topPadding: Style.space(16)
-          text: Logic.countdown(root.startMs, root.nowMs)
+          text: View.countdown(root.startMs, root.nowMs)
           textFormat: Text.PlainText
           color: root.signalColor
           font.family: Style.font.family
@@ -582,13 +580,13 @@ Item {
         }
 
         // What changed in the calendar, with the countdown when the card closes by itself; it
-        // adds nothing to the layout when there is no notice. Built by Logic.noticeText from a
+        // adds nothing to the layout when there is no notice. Built by View.noticeText from a
         // fixed vocabulary, never from calendar text.
         Text {
           visible: root.notice !== null
           width: parent.width
           topPadding: Style.space(4)
-          text: Logic.noticeText(root.notice, root.nowMs, root.closesAtMs)
+          text: View.noticeText(root.notice, root.nowMs, root.closesAtMs)
           textFormat: Text.PlainText
           color: root.signalColor
           font.family: Style.font.family
@@ -622,12 +620,31 @@ Item {
           height: Style.space(18) + root.countdownSlack
         }
 
-        Row {
+        // The warning about a link Ominous does not recognize: whole, so it wraps, and right over
+        // the button that shows the address.
+        Text {
+          visible: text !== ""
+          width: parent.width
+          bottomPadding: Style.space(10)
+          text: View.linkWarning(root.target)
+          textFormat: Text.PlainText
+          color: root.signalColor
+          font.family: Style.font.family
+          font.pixelSize: Style.font.title
+          font.bold: true
+          wrapMode: Text.Wrap
+        }
+
+        // Wraps: beside a long host, the other buttons go together to a second line in the card.
+        Flow {
+          id: buttons
+          width: parent.width
           spacing: Style.space(12)
 
           ActionButton {
             visible: root.url !== ""
-            label: "Join on " + root.target.label
+            maxWidth: buttons.width
+            label: View.text("ui.card.button.join", [root.target.label])
             current: root.selected === 0
             accent: root.signalColor
             cardColor: root.cardColor
@@ -636,37 +653,30 @@ Item {
             onActivated: if (!root.guardedNow()) root.join()
           }
 
-          LinkNotice {
-            visible: root.url !== "" && !root.target.recognized
-            anchors.verticalCenter: parent.verticalCenter
-            text: Logic.unknownLinkTip(root.target.host)
-            showWhile: root.selected === 0
-            active: root.opened
-            bounds: card
-            textColor: root.textColor
-            mutedColor: root.mutedColor
-          }
+          Row {
+            spacing: buttons.spacing
 
-          ActionButton {
-            label: "Dismiss"
-            current: root.selected === 1
-            accent: root.signalColor
-            cardColor: root.cardColor
-            textColor: root.textColor
-            mutedColor: root.mutedColor
-            onActivated: if (!root.guardedNow()) root.dismiss()
-          }
+            ActionButton {
+              label: View.text("ui.card.button.dismiss")
+              current: root.selected === 1
+              accent: root.signalColor
+              cardColor: root.cardColor
+              textColor: root.textColor
+              mutedColor: root.mutedColor
+              onActivated: if (!root.guardedNow()) root.dismiss()
+            }
 
-          // Outside the Join/Dismiss cycle, like the mode switch: a click, or N for Next monitor.
-          ActionButton {
-            visible: root.aside || root.canMove
-            label: root.aside ? "Back" : "Next monitor"
-            current: false
-            accent: root.signalColor
-            cardColor: root.cardColor
-            textColor: root.textColor
-            mutedColor: root.mutedColor
-            onActivated: if (!root.guardedNow()) { if (root.aside) root.back(); else root.moveAside() }
+            // Outside the Join/Dismiss cycle, like the mode switch: a click, or N for Next monitor.
+            ActionButton {
+              visible: root.aside || root.canMove
+              label: View.text(root.aside ? "ui.card.button.back" : "ui.card.button.nextMonitor")
+              current: false
+              accent: root.signalColor
+              cardColor: root.cardColor
+              textColor: root.textColor
+              mutedColor: root.mutedColor
+              onActivated: if (!root.guardedNow()) { if (root.aside) root.back(); else root.moveAside() }
+            }
           }
         }
 
@@ -674,11 +684,8 @@ Item {
           width: parent.width
           topPadding: Style.space(6)
           elide: Text.ElideRight
-          // Set aside, the card has no keyboard: a keyboard glyph (nf-md-keyboard, U+F030C, drawn
-          // by the Nerd Font like the shell's own icons) and the phase color say so.
-          text: root.aside ? "\udb80\udf0c  Keyboard free"
-                : (root.url !== "" ? "← →  choose    " : "") + "Enter  confirm    Esc  dismiss    M  mode"
-                  + (root.canMove ? "    N  next monitor" : "")
+          // Set aside, the card has no keyboard: the text and the phase color say so.
+          text: View.keyHints({ aside: root.aside, hasLink: root.url !== "", canMove: root.canMove })
           textFormat: Text.PlainText
           color: root.aside ? root.signalColor : root.mutedColor
           font.family: Style.font.family

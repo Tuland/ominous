@@ -1,7 +1,7 @@
 // The card over time: phases, the bar, input rules, sprite frames.
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
-import { L, now } from "./helpers.mjs"
+import { L, V, now } from "./helpers.mjs"
 
 describe("phases", () => {
   const s = now + 100_000
@@ -36,8 +36,8 @@ describe("phases", () => {
 
 describe("room under the countdown", () => {
   test("the sample has the letters of its phase", () => {
-    assert.equal(L.countdownSample(false), "in 0:01")
-    assert.equal(L.countdownSample(true), "started 0:01 ago")
+    assert.equal(V.countdownSample(false), "in 0:01")
+    assert.equal(V.countdownSample(true), "started 0:01 ago")
   })
 
   test("only the descent the ink does not reach is free", () => {

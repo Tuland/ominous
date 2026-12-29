@@ -2,7 +2,7 @@
 import { readdirSync, existsSync } from "node:fs"
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
-import { L, read } from "./helpers.mjs"
+import { L, V, read } from "./helpers.mjs"
 import { generated } from "../tools/make-config-docs.mjs"
 
 const exists = (path) => existsSync(new URL("../" + path, import.meta.url))
@@ -74,7 +74,7 @@ describe("docs", () => {
     const service = read("Service.qml")
     const ipc = service.slice(service.indexOf("IpcHandler"))
     const commands = [...ipc.matchAll(/function (\w+)\([^)]*\): string/g)].map((m) => m[1])
-    const named = [...L.HELP_TEXT.matchAll(/^ {2}(\w+)/gm)].map((m) => m[1])
+    const named = [...V.HELP_TEXT.matchAll(/^ {2}(\w+)/gm)].map((m) => m[1])
     assert.ok(named.length >= 8, "found the help lines")
     for (const c of named) assert.ok(commands.includes(c), "help names " + c + ", which is no IPC command")
   })
@@ -227,20 +227,20 @@ describe("glossary", () => {
   // docs/glossary.md: one name for one thing, in the panel, the commands and the docs.
   const glossary = read("docs/glossary.md")
   const section = (title) => (glossary.split(/^## /m).find((s) => s.startsWith(title + "\n")) || "")
-  const retired = ["sample", "notification", "scrim", "skip", "lead time", "Come back when it starts"]
+  const retired = ["sample", "notification", "scrim", "skip", "lead time", "Come back when it starts", "Back from another monitor at start"]
   // User docs: README and the pages at the top of docs/.
   const userDocs = ["README.md", ...docs]
 
   test("names every label and section of the bar panel", () => {
-    for (const sec of L.PANEL_ROWS) {
-      assert.ok(glossary.includes("**" + sec.title + "**"), "the glossary does not name the section " + sec.title)
-      for (const row of sec.rows) assert.ok(glossary.includes(row.label), "the glossary does not name the label " + row.label)
+    for (const sec of V.PANEL_ROWS) {
+      assert.ok(glossary.includes("**" + V.text(sec.title) + "**"), "the glossary does not name the section " + V.text(sec.title))
+      for (const row of sec.rows) assert.ok(glossary.includes(V.text(row.label)), "the glossary does not name the label " + V.text(row.label))
     }
   })
 
   test("names the panel's buttons, More settings and OmaCal not found", () => {
-    for (const k of ["more", "saveConfig", "resetSettings", "terminalCommands", "testCard", "openConfig", "omacalMissing"])
-      assert.ok(glossary.includes("**" + L.PANEL_TEXT[k] + "**"), "the glossary does not name " + L.PANEL_TEXT[k])
+    const labels = ["ui.panel.button.more", ...[...V.PANEL_BUTTONS, ...V.PANEL_MORE_BUTTONS].map((b) => b.label), "ui.panel.header.noOmacal"]
+    for (const k of labels) assert.ok(glossary.includes("**" + V.text(k) + "**"), "the glossary does not name " + V.text(k))
   })
 
   test("names only keys that ominous.json has", () => {
@@ -259,8 +259,8 @@ describe("glossary", () => {
     for (const c of used) assert.ok(handlers.includes(c), "the glossary names an unknown command " + c)
   })
 
-  test("the panel's own strings, the line about the file included, use no retired term", () => {
-    const strings = Object.values(L.PANEL_TEXT).concat(L.PANEL_ROWS.flatMap((s) => s.rows.flatMap((r) => [r.label, r.tooltip || ""])), [L.HELP_TEXT])
+  test("the card's, the panel's and the help's texts use no retired term", () => {
+    const strings = Object.values(V.TEXTS).flatMap((t) => typeof t === "string" ? [t] : [t.one, t.other]).concat([V.HELP_TEXT])
     for (const text of strings) for (const term of retired)
       assert.doesNotMatch(text, new RegExp("\\b" + term.replace(/ /g, "\\s+") + "\\b", "i"), text)
   })

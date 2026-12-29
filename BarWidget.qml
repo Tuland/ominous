@@ -8,11 +8,12 @@ import qs.Commons as Commons
 import qs.Ui
 import "components"
 import "logic/index.mjs" as Logic
+import "view/index.mjs" as View
 
 /**
  * The bar icon and its settings panel. Terms follow docs/glossary.md.
  *
- * The panel's content comes from the service's status (Logic.panelModel): through the shell's
+ * The panel's content comes from the service's status (View.panelModel): through the shell's
  * `serviceFor` on Omarchy's own bar, and on a bar that gives no service object (a replacement
  * bar) through the `ominous` IPC commands a terminal uses, run as argument lists, never through
  * a shell. The commands are the service's own (`command()`), so both paths behave the same.
@@ -55,7 +56,7 @@ BarWidget {
 
   readonly property var status: root.service && typeof root.service.statusObject === "function"
                                 ? root.serviceStatus(root.demoScene, root.service.demoStartMs) : root.ipcStatus
-  readonly property var model: Logic.panelModel(root.status, root.nowMs)
+  readonly property var model: View.panelModel(root.status, root.nowMs)
 
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
@@ -181,18 +182,26 @@ BarWidget {
   function shown(verb: string, spec: string): bool { return verb === "save" || (verb === "reset" && spec === "all") }
 
   /**
-   * Sends one command from the panel: to the service, else through IPC. The reply of a save or
-   * a reset of every setting is shown in the panel, the same on both paths.
+   * Shows one line in the panel, cleaned: a name in it can come from outside.
+   *
+   * @param line The line.
+   */
+  function showReply(line: string): void { settingsPanel.reply = Logic.cleanText(line, View.RESULT_LINE_MAX) }
+
+  /**
+   * Sends one command from the panel: to the service, else through IPC. After a save or a reset
+   * of every setting the panel shows a line of its own for the outcome, or on the IPC path, which
+   * gives no outcome, the reply as printed.
    *
    * @param verb One of set, reset, save, mode, theme, pin, exclude, include, test.
    * @param spec Its argument.
    */
   function send(verb: string, spec: string): void {
     if (root.service && typeof root.service.command === "function") {
-      const reply = root.service.command(verb, spec)
+      const outcome = root.service.command(verb, spec)
       // Refused during a demo: the row shows the scene's value again, not what was clicked.
       if (root.holdingDemo) settingsPanel.snapBack()
-      if (root.shown(verb, spec)) settingsPanel.reply = Logic.cleanText(reply, 300)
+      if (root.shown(verb, spec)) root.showReply(View.resultLine(verb, outcome))
       return
     }
     root.queue = root.queue.concat([[verb, spec]])
@@ -232,9 +241,10 @@ BarWidget {
     stdout: StdioCollector { id: commandOut; waitForEnd: true }
     onExited: {
       if (!root) return
-      if (root.shown(root.running[0], root.running[1])) settingsPanel.reply = Logic.cleanText(commandOut.text.slice(0, 4096), 300)
-      // Refused during a demo: the row shows the status's value again, not what was clicked.
-      if (commandOut.text.trim() === Logic.DEMO_REFUSAL) settingsPanel.snapBack()
+      if (root.shown(root.running[0], root.running[1])) root.showReply(commandOut.text.slice(0, 4096))
+      // Refused during a demo: the row shows the status's value again, not what was clicked. A demo
+      // that began after the last status read needs nothing: the next read builds the rows again.
+      if (root.status && root.status.demoScene) settingsPanel.snapBack()
       root.readStatus()
       root.runQueue()
     }
@@ -337,6 +347,7 @@ BarWidget {
       viewTop: scroller.contentY
       viewHeight: scroller.height
       onCommand: function(verb, spec) { root.send(verb, spec) }
+      onCloseRequested: root.close()
       // The path is one argument of a list: no shell reads it.
       onOpenConfig: Quickshell.execDetached(["omarchy-launch-editor", root.configPath])
       // Fixed words only: the launcher joins them into one command line, nothing to expand. After

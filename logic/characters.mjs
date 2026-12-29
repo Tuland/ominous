@@ -5,7 +5,7 @@ import { nextDue, upcomingStarts } from "./agenda.mjs"
 import { FALLBACK_THEMES, LATEST_EPOCH, SETTING_KEYS, defaultsFor, isStrategy, knownEpoch, settingMode, settingValue } from "./config.mjs"
 import { configSources } from "./overrides.mjs"
 import { localDay } from "./dates.mjs"
-import { commandText, hasOwn, inlineJson, isPlainObject, isThemeName, parseCappedJson, quoted, sameJson, unique } from "./values.mjs"
+import { commandText, hasOwn, isPlainObject, isThemeName, parseCappedJson, quoted, sameJson, unique } from "./values.mjs"
 /** @import { AgendaEvent } from "./agenda.mjs" */
 /** @import { Config, ThemeChoice } from "./config.mjs" */
 /** @import { ConfigSource } from "./overrides.mjs" */
@@ -13,7 +13,7 @@ import { commandText, hasOwn, inlineJson, isPlainObject, isThemeName, parseCappe
 // ---------------------------------------------------------------- Characters
 // The playful character a strategy picks, the pool it picks from, the state the service keeps
 // for it in service.json (written only by the service) and the commands on it. Every command
-// returns data first (for a settings UI) and is turned into text by a separate function.
+// returns data; view/terminal.mjs words it.
 
 /** The most names any list of service.json keeps. */
 export var MAX_STATE_NAMES = 64
@@ -420,7 +420,7 @@ export var COMMAND_ACTIONS = /** @type {const} */ (["pin", "show", "list", "refu
 /**
  * Why a name cannot be pinned or excluded, the reason `pin` and `exclude` share: "unknown" (no
  * character on disk), "professional" (the professional theme) or "excluded"; "" when none.
- * Each command words it itself (formatNext, formatExclude).
+ * Each command's reply words it itself (view/terminal.mjs).
  *
  * @param {string} name The name asked for.
  * @param {RotationContext} ctx The context.
@@ -464,59 +464,6 @@ export function pinName(name, strategy, ctx) {
   var refusal = poolRefusal(name, ctx)
   if (refusal !== "") return { ok: false, action: "refuse", reason: refusal, name: name }
   return { ok: true, action: "pin", name: name, next: name, pinned: true, state: withState(ctx.state, { pinned: name }) }
-}
-
-/**
- * @typedef {"unknown"|"professional"|"excluded"} NextRefusal
- */
-
-/**
- * What `pin` prints for each refusal of a name (poolRefusal), from the name. A test ties the
- * keys to the reasons nextCommand gives.
- *
- * @type {Record<NextRefusal, (name: string) => string>}
- */
-export var NEXT_REFUSALS = {
-  unknown: function(name) { return "no theme " + quoted(name) },
-  professional: function(name) { return name + " is the professional theme" },
-  excluded: function(name) { return name + " is excluded (include it first)" }
-}
-
-/**
- * The text `next` and `pin` print.
- *
- * @param {ReturnType<typeof nextCommand>} d From nextCommand.
- * @param {string} playful The playful theme or strategy.
- * @returns {string}
- */
-export function formatNext(d, playful) {
-  if (d.reason === "usage") return 'usage: pin "<theme>"'
-  if (!d.strategy) return d.action === "refuse"
-    ? "no strategy in use: the playful mode always shows " + playful + "; choose one with theme shuffle or theme daily"
-    : "no strategy in use: the playful mode shows " + playful
-  if (d.action === "pin") return "next: " + d.name + " (pinned for the next real card)"
-  if (d.action === "refuse") return hasOwn(NEXT_REFUSALS, d.reason || "") ? NEXT_REFUSALS[/** @type {NextRefusal} */ (d.reason)](d.name || "") + "; the pool: " + d.pool.join(", ") : ""
-  return "next: " + d.next + (d.pinned ? " (pinned)" : " (" + d.strategy + ")")
-}
-
-/**
- * @typedef {"usage"|"not-excluded"|"unknown"|"professional"|"excluded"|"too-few"|"too-many"} ExcludeRefusal
- */
-
-/**
- * What `exclude` and `include` print for each refusal, from the name (the verb for usage). A
- * test ties the keys to the reasons excludeCommand gives.
- *
- * @type {Record<ExcludeRefusal, (name: string) => string>}
- */
-export var EXCLUDE_REFUSALS = {
-  usage: function(verb) { return "usage: " + verb + ' "<theme>"' },
-  "not-excluded": function(name) { return quoted(name) + " is not excluded" },
-  unknown: function(name) { return "no theme " + quoted(name) },
-  professional: function(name) { return name + " is the professional theme, never in the pool" },
-  excluded: function(name) { return name + " is already excluded" },
-  "too-few": function(name) { return "excluding " + name + " would leave fewer than two characters" },
-  "too-many": function() { return "too many excluded themes" }
 }
 
 /**
@@ -585,38 +532,13 @@ export function excludeName(name, ctx) {
 }
 
 /**
- * The text `excluded`, `exclude` and `include` print.
- *
- * @param {ReturnType<typeof excludeCommand>} d From excludeCommand.
- * @returns {string}
+ * @typedef {{key: string, source: Exclude<ConfigSource, "default">}} KeptKey  A key whose default
+ *     changes but that the user chose, and where the choice is (configSources).
  */
-export function formatExclude(d) {
-  var tail = "excluded: " + (d.exclude.length ? d.exclude.join(", ") : "none") + "; pool: " + (d.pool.length ? d.pool.join(", ") : "empty")
-  if (d.action === "refuse") return hasOwn(EXCLUDE_REFUSALS, d.reason || "") ? EXCLUDE_REFUSALS[/** @type {ExcludeRefusal} */ (d.reason)](d.name || "") + "; " + tail : ""
-  if (d.action === "exclude") return d.name + " excluded; " + tail
-  if (d.action === "include") return d.name + " back in the pool; " + tail
-  return tail
-}
-
-/**
- * For a key whose default changes but that the user chose: where the choice is, and how to undo
- * it, by its source (configSources).
- *
- * @type {Record<Exclude<ConfigSource, "default">, (key: string) => {where: string, undo: string}>}
- */
-export var KEPT_BY = {
-  panel: function(key) { return { where: "the panel", undo: "omarchy-shell ominous reset \"" + key + "\"" } },
-  saved: function(key) {
-    var mode = settingMode(key)
-    return mode !== "" ? { where: "the theme command", undo: "omarchy-shell ominous theme reset " + mode }
-                       : { where: "the mode switch", undo: "press M on the card, or click its switch" }
-  },
-  "ominous.json": function(key) { return { where: "ominous.json", undo: "remove \"" + key + "\" from ominous.json" } }
-}
 
 /**
  * What moving between two epochs changes for this user: the keys whose effective value would
- * change, and the keys whose default changes but that the user chose, with where and how to undo.
+ * change, and the keys whose default changes but that the user chose, with where the choice is.
  *
  * @param {number} from The current epoch.
  * @param {number} to The target epoch.
@@ -624,7 +546,7 @@ export var KEPT_BY = {
  * @param {boolean} savedMode Whether state.json holds a mode.
  * @param {ThemeChoice} savedThemes The `theme` command's choice.
  * @param {string[]=} panelKeys The keys saved from the bar panel (overrides.json).
- * @returns {{changes: {key: string, from: *, to: *}[], kept: {key: string, where: string, undo: string}[]}}
+ * @returns {{changes: {key: string, from: *, to: *}[], kept: KeptKey[]}}
  */
 export function defaultsDiff(from, to, setKeys, savedMode, savedThemes, panelKeys) {
   var a = /** @type {Object<string, *>} */ (/** @type {*} */ (defaultsFor(from)))
@@ -640,8 +562,7 @@ export function defaultsDiff(from, to, setKeys, savedMode, savedThemes, panelKey
     return { key: k, from: settingValue(a, k), to: settingValue(b, k) }
   })
   var kept = differ.filter(function(k) { return sources[k] !== "default" }).map(function(k) {
-    var by = KEPT_BY[/** @type {Exclude<ConfigSource, "default">} */ (sources[k])](k)
-    return { key: k, where: by.where, undo: by.undo }
+    return { key: k, source: /** @type {KeptKey["source"]} */ (sources[k]) }
   })
   return { changes: changes, kept: kept }
 }
@@ -655,7 +576,7 @@ export function defaultsDiff(from, to, setKeys, savedMode, savedThemes, panelKey
  * @param {string} spec For "adopt": "latest" or an epoch number.
  * @param {{state: ServiceState, setKeys: string[], savedMode: boolean, savedThemes: ThemeChoice, panelKeys?: string[]}} ctx The context.
  * @returns {CommandResult & {epoch: number, latest: number, target: number, known: number[],
- *     changes: {key: string, from: *, to: *}[], kept: {key: string, where: string, undo: string}[]}}
+ *     changes: {key: string, from: *, to: *}[], kept: KeptKey[]}}
  */
 export function defaultsCommand(verb, spec, ctx) {
   var adopt = verb === "adopt"
@@ -726,82 +647,4 @@ export function defaultsMove(adopt, saved, target, known, ctx) {
 export function adoptTarget(word) {
   if (word === "latest") return LATEST_EPOCH
   return /^\d+$/.test(word) ? Number(word) : NaN
-}
-
-/**
- * @typedef {Object} DefaultsWording  How `adopt` (set) and `defaults` (show) word the same diff.
- * @property {(d: ReturnType<typeof defaultsCommand>) => string} head  The first line.
- * @property {string} changed  The title over the changes.
- * @property {string} nothing  The line when nothing changes.
- * @property {string} latest  The line when the saved epoch is already the latest, "" when the
- *   report goes on anyway.
- * @property {string[]} footer  The lines after the report.
- */
-
-/** @type {Record<"set"|"show", DefaultsWording>} */
-export var DEFAULTS_WORDING = {
-  set: {
-    head: function(d) { return "defaults now epoch " + d.target + (d.target === d.latest ? " (the latest)" : "") },
-    changed: "changed:",
-    nothing: "nothing changed for you",
-    latest: "",
-    footer: [],
-  },
-  show: {
-    head: function(d) { return "your defaults: epoch " + d.epoch + "; latest: epoch " + d.latest },
-    changed: "would change:",
-    nothing: "nothing would change for you",
-    latest: "already the latest defaults",
-    footer: ['apply: omarchy-shell ominous adopt "latest"'],
-  },
-}
-
-/**
- * One line of the changes `defaults` and `adopt` list.
- *
- * @param {{key: string, from: *, to: *}} c A change.
- * @returns {string}
- */
-export function defaultsChangeLine(c) {
-  return "  " + c.key + "  " + inlineJson(c.from) + " -> " + inlineJson(c.to)
-}
-
-/**
- * One line of the keys `defaults` and `adopt` leave to the user's own choice.
- *
- * @param {{key: string, where: string, undo: string}} c A kept key.
- * @returns {string}
- */
-export function defaultsKeptLine(c) {
-  return "  " + c.key + "  " + c.where + "  (to change it: " + c.undo + ")"
-}
-
-/**
- * The report of an `adopt` that set the defaults or a `defaults` that shows them, worded by
- * DEFAULTS_WORDING.
- *
- * @param {ReturnType<typeof defaultsCommand>} d From defaultsCommand, action "set" or "show".
- * @returns {string}
- */
-export function defaultsReport(d) {
-  var w = DEFAULTS_WORDING[/** @type {"set"|"show"} */ (d.action)]
-  var head = [w.head(d)]
-  if (w.latest && d.epoch === d.latest) return head.concat([w.latest]).join("\n")
-  var changes = d.changes.length ? [w.changed].concat(d.changes.map(defaultsChangeLine)) : [w.nothing]
-  var kept = d.kept.length ? ["kept, your own choice:"].concat(d.kept.map(defaultsKeptLine)) : []
-  return head.concat(changes, kept, w.footer).join("\n")
-}
-
-/**
- * The text `defaults` and `adopt` print.
- *
- * @param {ReturnType<typeof defaultsCommand>} d From defaultsCommand.
- * @returns {string}
- */
-export function formatDefaults(d) {
-  if (d.reason === "newer")
-    return "your defaults: epoch " + d.epoch + ", saved by a newer Ominous; this version applies epoch " + d.latest
-      + (d.action === "refuse" ? "; nothing changed (adopt never lowers it)" : "")
-  if (d.action === "refuse") return "unknown defaults " + quoted(d.name) + '; usage: adopt "latest" or adopt "<n>", n one of ' + d.known.join(", ")
-  return defaultsReport(d)
 }

@@ -226,7 +226,7 @@ Read only the sections that `SKILL.md`'s index names for what you are writing.
 
 ### A stricter engine
 - Did: a bare `Color` (shadowed in Qt 6.12), `var` inside blocks (a qmllint 6.12 warning), and
-  a module-level name (`export var DEMO_REFUSAL`) read before its declaration, which
+  a module-level name (an `export var`) read before its declaration, which
   Quickshell warns about in modules.
 - Better: `Commons.Color` (`CLAUDE.md`), `let` and `const` inside blocks, and a name declared
   above its first reader.
@@ -319,6 +319,31 @@ Read only the sections that `SKILL.md`'s index names for what you are writing.
   people only.
 - Precedent: 2026-12-20-service-files-and-commands, n = 1
 - Checked by: `tests/themes.test.mjs`, "pickTheme's sources"
+
+### Outcomes in one table, their words in another
+- Did: commands returned sentences, and callers read them back: the panel put its rows back after
+  a refusal by comparing the reply with the demo's sentence, and one text served the terminal and
+  a panel line too narrow for it.
+- Better: a command returns an outcome, a kind with its values (`OUTCOMES`, in `logic/`), and each
+  place that shows it has its own words by kind (`REPLIES` for the terminal, `RESULT_LINES` for
+  the panel, in `view/`).
+- Recipe: list a command's kinds once and derive its type from the list; give each reader its own
+  table over the kinds; tie each table to the list with a test, and scan the code for the kinds it
+  gives, so a kind no code gives fails too. A caller that must decide reads the kind or the state
+  (`demoScene`), never the words.
+- Precedent: 2026-12-29-texts-out-of-logic, n = 1
+- Checked by: `tests/view.test.mjs`, "each kind has a reply, and no reply is left without a kind",
+  "the kinds the code gives are the declared ones, all of them"; `tests/style.test.mjs` finds a
+  comparison with a text of `view/` in QML
+
+### A text is looked up when it is used
+- Did: tables held finished sentences, read once as the module loaded.
+- Better: a table holds keys (`JOIN_NOTE_TEXTS`, the labels of `PANEL_ROWS`), and `text(key)` reads
+  `TEXTS` as the line is shown, so the words can change without touching the tables.
+- Recipe: a table in `view/` that names a text stores its key; only `text()` reads `TEXTS`; every
+  key used exists, and every key of `TEXTS` is used.
+- Precedent: 2026-12-29-texts-out-of-logic, n = 1
+- Checked by: `tests/view.test.mjs`, "every key used is in TEXTS, and every key of TEXTS is used"
 
 ### A table by kind, the empty value for an unknown kind
 - Did: a chain over kinds with an `else` fallback (an unknown notice read "Removed"), and a

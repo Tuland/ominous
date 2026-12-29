@@ -2,7 +2,7 @@
 import { readFileSync, readdirSync } from "node:fs"
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
-import { L, shippedCharacters } from "./helpers.mjs"
+import { L, V, plain, shippedCharacters } from "./helpers.mjs"
 
 describe("theme files", () => {
   const sprite = {
@@ -219,12 +219,15 @@ describe("theme commands", () => {
     assert.deepEqual(names(cat), ["boss", "classic", "marine", "mine", "shiba"])
     assert.equal(cat.find((t) => t.name === "mine").source, "user")
     assert.equal(cat.find((t) => t.name === "shiba").source, "user (overrides shipped)")
+    // The folder its file is read from: the service must not read it out of `source`.
+    assert.deepEqual(plain(cat.map((t) => [t.name, t.folder])),
+                     [["boss", "shipped"], ["classic", "shipped"], ["marine", "shipped"], ["mine", "user"], ["shiba", "user"]])
     assert.equal(cat.find((t) => t.name === "classic").source, "shipped")
     assert.equal(L.themeCatalog(undefined, undefined).length, 0)
   })
 
   test("list: each theme, its source, and the mode that uses it", () => {
-    const out = L.formatThemeList(L.themeCatalog([], shippedFiles), L.resolveThemes("", cfgD))
+    const out = V.formatThemeList(L.themeCatalog([], shippedFiles), L.resolveThemes("", cfgD))
     const lines = out.split("\n")
     assert.equal(lines.length, 4)
     assert.match(lines[0], /^boss\s+shipped$/)
@@ -234,9 +237,9 @@ describe("theme commands", () => {
   })
 
   test("list: one theme for both modes, and a theme the config names but nobody shipped", () => {
-    const both = L.formatThemeList(L.themeCatalog([], shippedFiles), { professional: "shiba", playful: "shiba" })
+    const both = V.formatThemeList(L.themeCatalog([], shippedFiles), { professional: "shiba", playful: "shiba" })
     assert.match(both, /^shiba\s+shipped\s+<- professional, playful$/m)
-    const missing = L.formatThemeList(L.themeCatalog([], shippedFiles), { professional: "classic", playful: "gone" })
+    const missing = V.formatThemeList(L.themeCatalog([], shippedFiles), { professional: "classic", playful: "gone" })
     assert.match(missing, /^gone\s+missing: falls back to marine\s+<- playful$/m)
   })
 
@@ -259,36 +262,36 @@ describe("theme commands", () => {
 
   test("theme <name>: playful by default, says how to see it", () => {
     const r = L.themeCommand("shiba", {}, avail, "professional")
-    assert.equal(r.error, undefined)
+    assert.equal(r.kind, "set")
     assert.deepEqual({ ...r.overrides }, { playful: "shiba" })
-    assert.match(r.message, /^playful theme: shiba \(the card is in professional mode/)
-    assert.equal(L.themeCommand("shiba", {}, avail, "playful").message, "playful theme: shiba")
+    assert.match(V.replyText("theme", r), /^playful theme: shiba \(the card is in professional mode/)
+    assert.equal(V.replyText("theme", L.themeCommand("shiba", {}, avail, "playful")), "playful theme: shiba")
   })
 
   test("theme <name> <mode>: only that mode changes", () => {
     const r = L.themeCommand("marine professional", { playful: "shiba" }, avail, "professional")
     assert.deepEqual({ ...r.overrides }, { playful: "shiba", professional: "marine" })
-    assert.equal(r.message, "professional theme: marine")
+    assert.equal(V.replyText("theme", r), "professional theme: marine")
   })
 
   test("unknown or invalid names are refused, with the list", () => {
     for (const bad of ["poodle", "../classic", "Shiba", "classic.json"]) {
       const r = L.themeCommand(bad, { playful: "shiba" }, avail, "playful")
-      assert.match(r.error, /^no theme ".*"; available: boss, classic, marine, shiba; strategies \(playful\): shuffle, daily$/, bad)
+      assert.match(V.replyText("theme", r), /^no theme ".*"; available: boss, classic, marine, shiba; strategies \(playful\): shuffle, daily$/, bad)
       assert.equal(r.overrides, undefined)
     }
   })
 
   test("bad usage", () => {
     for (const bad of ["", "  ", "shiba loud", "shiba playful extra", undefined])
-      assert.match(L.themeCommand(bad, {}, avail, "playful").error, /^usage: theme/, String(bad))
+      assert.match(V.replyText("theme", L.themeCommand(bad, {}, avail, "playful")), /^usage: theme/, String(bad))
   })
 
   test("reset: one mode or both", () => {
     const saved = { playful: "shiba", professional: "marine" }
     assert.deepEqual({ ...L.themeCommand("reset playful", saved, avail, "playful").overrides }, { professional: "marine" })
     assert.deepEqual({ ...L.themeCommand("reset", saved, avail, "playful").overrides }, {})
-    assert.equal(L.themeCommand("reset", saved, avail, "playful").message, "themes back to ominous.json")
+    assert.equal(V.replyText("theme", L.themeCommand("reset", saved, avail, "playful")), "themes back to ominous.json")
     assert.equal(saved.playful, "shiba", "the caller's object is not modified")
   })
 
@@ -477,7 +480,7 @@ describe("shipped themes", () => {
   test("boss: its captions, timings and fixed colors", () => {
     const raw = load("boss.json"), ph = L.normalizeTheme(raw).phases
     assert.deepEqual(["relaxed", "tense", "angry"].map((p) => ph[p].caption),
-      ["Let's circle back.", "Can you see my screen?", "Again? The whole team is waiting."])
+      ["Let's circle back.", "Can you see my screen?", "Late again? The whole team is waiting."])
     assert.deepEqual([ph.tense.frames.length, ph.tense.frameMs, ph.tense.loopFrom], [12, 900, 8], "tense timing")
     assert.deepEqual([ph.angry.frames.length, ph.angry.frameMs, ph.angry.loopFrom, ph.angry.shake], [34, 120, 10, true], "angry timing")
     for (const [k, v] of Object.entries(raw.palette)) assert.ok(v === "transparent" || v.startsWith("#"), `boss palette ${k}: ${v} names a role`)
@@ -549,7 +552,7 @@ describe("shipped themes", () => {
     const raw = load("marine.json"), ph = L.normalizeTheme(raw).phases
     assert.deepEqual([ph.tense.frames.length, ph.tense.frameMs, ph.tense.loopFrom], [12, 900, 8], "marine tense timing")
     assert.deepEqual([ph.angry.frames.length, ph.angry.frameMs, ph.angry.loopFrom, ph.angry.shake], [34, 120, 10, true], "marine angry timing")
-    assert.deepEqual(["relaxed", "tense", "angry"].map((p) => ph[p].caption), ["All clear.", "Incoming.", "YOU ARE LATE."])
+    assert.deepEqual(["relaxed", "tense", "angry"].map((p) => ph[p].caption), ["All clear.", "Incoming.", "YOU'RE AWOL, MARINE!"])
     for (const [k, v] of Object.entries(raw.palette)) assert.ok(v === "transparent" || /^#[0-9a-f]{6}$/i.test(v), `marine palette ${k}: ${v} is not a fixed color`)
   })
 

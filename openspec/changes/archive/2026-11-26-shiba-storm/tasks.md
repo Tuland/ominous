@@ -24,10 +24,10 @@
     before the change).
 - [x] 1.3 In `tests/themes.test.mjs`, make the name guard check the file name and the captions
   only, not the frames (grid rows are runs of palette letters and can spell a word by chance),
-  and refuse `doge`, `dogecoin` and `kabosu` besides `doom` and `id software`, case-insensitive.
+  and refuse the names tied to a dog meme besides `doom` and `id software`, case-insensitive.
   Verify:
   - the guard refuses a scratch theme with the caption "Kabosu says hi";
-  - it accepts one whose frame row holds "doge";
+  - it accepts one whose frame row holds one of those names;
   - `mise exec -- tests/run.sh --unit` passes on the shipped files.
 
 ## 2. The shiba's frames and palette (drafts)

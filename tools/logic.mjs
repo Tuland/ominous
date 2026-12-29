@@ -1,5 +1,5 @@
 // The plugin's logic for the tools and the tests: `import { L } from "./logic.mjs"` gives the
-// modules of logic/ as QML loads them (logic/index.mjs). Also reads a file at a git revision
+// modules of logic/ as QML loads them (logic/index.mjs), and `V` those of view/, the texts. Also reads a file at a git revision
 // (checkRevision, showAt), and the logic as it was there (logicAt), for comparing old and new
 // behavior: the modules of logic/, or Logic.js at a revision before they existed.
 import { execFileSync } from "node:child_process"
@@ -12,6 +12,8 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url))
 
 /** The plugin's logic: every function and value that logic/index.mjs exports. */
 export * as L from "../logic/index.mjs"
+/** What the card, the panel and the terminal say: everything that view/index.mjs exports. */
+export * as V from "../view/index.mjs"
 
 /**
  * Runs a script of the logic in a fresh context: the modules joined by modulesText, or Logic.js

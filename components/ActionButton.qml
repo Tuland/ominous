@@ -5,21 +5,25 @@ import qs.Commons as Commons
 /**
  * One of the card's buttons.
  *
- * In: `label`; `current`, the keyboard selection; the colors.
+ * In: `label`; `maxWidth`, past which the label wraps; `current`, the keyboard selection; the
+ * colors.
  * Out: `activated()` on a click; the card decides whether its input guard lets it through.
  */
 Rectangle {
   id: btn
 
   property string label: ""
+  property real maxWidth: Infinity
   property bool current: false
   property color accent: Commons.Color.accent
   property color cardColor: Commons.Color.notifications.background
   property color textColor: Commons.Color.notifications.text
   property color mutedColor: Util.alpha(btn.textColor, 0.6)
+  // Both sides together.
+  readonly property real sidePadding: Style.space(28)
   signal activated()
 
-  width: btnLabel.implicitWidth + Style.space(28)
+  width: Math.min(btnLabel.implicitWidth + btn.sidePadding, btn.maxWidth)
   height: btnLabel.implicitHeight + Style.space(14)
   radius: Style.cornerRadius
   color: btn.current ? btn.accent : (btnArea.containsMouse ? Util.alpha(btn.accent, 0.15) : "transparent")
@@ -29,7 +33,9 @@ Rectangle {
   Text {
     id: btnLabel
     anchors.centerIn: parent
+    width: Math.min(btnLabel.implicitWidth, btn.maxWidth - btn.sidePadding)
     text: btn.label
+    wrapMode: Text.Wrap
     textFormat: Text.PlainText
     color: btn.current ? btn.cardColor : btn.textColor
     font.family: Style.font.family

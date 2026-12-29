@@ -1,7 +1,7 @@
 // Which meetings alert, once, and what status says about them.
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
-import { L, cfg, now, ev, plain } from "./helpers.mjs"
+import { L, V, cfg, now, ev, plain } from "./helpers.mjs"
 import { execFileSync, spawnSync } from "node:child_process"
 import { chmodSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -33,9 +33,9 @@ describe("agenda", () => {
   })
 
   test("countdown text", () => {
-    assert.equal(L.countdown(now + 42_000, now), "in 0:42")
-    assert.equal(L.countdown(now, now), "now")
-    assert.equal(L.countdown(now - 65_000, now), "started 1:05 ago")
+    assert.equal(V.countdown(now + 42_000, now), "in 0:42")
+    assert.equal(V.countdown(now, now), "now")
+    assert.equal(V.countdown(now - 65_000, now), "started 1:05 ago")
   })
 })
 
@@ -769,13 +769,15 @@ describe("a closing card holds new alerts", () => {
 describe("holding alerts", () => {
   test("holdCommand: whole seconds 0 to 60, digits only", () => {
     assert.equal(L.holdCommand("30", now).untilMs, now + 30_000)
-    assert.equal(L.holdCommand(" 30 ", now).message, "ok")
+    assert.equal(V.replyText("hold", L.holdCommand(" 30 ", now)), "ok")
     assert.equal(L.holdCommand("60", now).untilMs, now + 60_000)
-    assert.equal(JSON.stringify(L.holdCommand("0", now)), JSON.stringify({ untilMs: 0, message: "hold ended" }))
+    assert.equal(L.holdCommand("0", now).untilMs, 0)
+    assert.equal(V.replyText("hold", L.holdCommand("0", now)), "hold ended")
     for (const bad of ["61", "-1", "1.5", "abc", "", "1e1", "0x10", "+5", "0060"]) {
-      assert.match(String(L.holdCommand(bad, now).error), /0 to 60/, bad)
+      assert.match(V.replyText("hold", L.holdCommand(bad, now)), /0 to 60/, bad)
+      assert.equal(L.holdCommand(bad, now).untilMs, undefined, bad)
     }
-    assert.ok(L.holdCommand(undefined, now).error)
+    assert.equal(L.holdCommand(undefined, now).kind, "usage")
   })
 
   test("holdLeft: rounded up, 0 when over, 0 after the clock stepped back", () => {

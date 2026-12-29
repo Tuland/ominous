@@ -90,9 +90,9 @@ diff each; this one sees the release.
    full record, the commit a narrowed audit diffs from (never this release's `<C>`); a **new
    name** an external program, a file read or written, an IPC verb or an input field that the
    code at the base does not use (step 1 of the decision). The **shipped files** are the QML
-   files at the root, `components/`, every `.js` file at the root, every file in `logic/`,
+   files at the root, `components/`, every `.js` file at the root, every file in `logic/` and `view/`,
    `themes/` and `manifest.json` except its `version` line; the **code files**, where names are
-   looked up, are `*.qml`, `components/*.qml`, `*.js` and `logic/*.mjs` (theme JSON would make
+   looked up, are `*.qml`, `components/*.qml`, `*.js`, `logic/*.mjs` and `view/*.mjs` (theme JSON would make
    an agenda field named like a theme key, `color`, look known, and so would the quoted names in
    the `.mjs` files of `tools/` and `tests/`; `*.js` finds a name in `Logic.js` at a base before
    the logic moved to `logic/`).
@@ -123,7 +123,7 @@ diff each; this one sees the release.
       the record lacks a field measured now, or `git diff <base>..HEAD` brings a new name.
       Find the new names this way:
       - *Inventory*, from every added line of `git diff <base>..HEAD -- '*.qml'
-        'components/*.qml' '*.js' 'logic/*.mjs'`. What counts is what the line does, not its form; the
+        'components/*.qml' '*.js' 'logic/*.mjs' 'view/*.mjs'`. What counts is what the line does, not its form; the
         forms below are the ones in the code today, not a closed list:
         - programs: every external program a line runs, named as executed with its
           subcommand (`omacal agenda`, `omacal calendars`, `timeout`, `head`), from an argument
@@ -131,7 +131,7 @@ diff each; this one sees the release.
           `execDetached`, or a `bash -c` string (shell builtins such as `set`, `ulimit`, `trap`,
           `wait` are not programs);
         - files: every file name, path or folder read, written or listed (`FileView`,
-          `FolderListModel`, `folder:`, a path built in `logic/`);
+          `FolderListModel`, `folder:`, a path built in `logic/` or `view/`);
         - IPC verbs: every `function <verb>(` inside an `IpcHandler`, and every `case "<verb>"`
           of `command()`;
         - input fields and keys, each with its **data class** (agenda entry, calendar list,
@@ -145,10 +145,10 @@ diff each; this one sees the release.
       - *Lookups* at the base, one per kind:
 
         ```
-        command      git grep -nwF '<name>' <base> -- '*.qml' 'components/*.qml' '*.js' 'logic/*.mjs'
-        file         git grep -nF '<file name>' <base> -- '*.qml' 'components/*.qml' '*.js' 'logic/*.mjs'
+        command      git grep -nwF '<name>' <base> -- '*.qml' 'components/*.qml' '*.js' 'logic/*.mjs' 'view/*.mjs'
+        file         git grep -nF '<file name>' <base> -- '*.qml' 'components/*.qml' '*.js' 'logic/*.mjs' 'view/*.mjs'
         IPC verb     git grep -nE 'function <name>\(|case "<name>"' <base> -- Service.qml   (inside the IpcHandler or command() only)
-        field, key   git grep -nE '\.<name>\b|"<name>"' <base> -- '*.qml' 'components/*.qml' '*.js' 'logic/*.mjs'
+        field, key   git grep -nE '\.<name>\b|"<name>"' <base> -- '*.qml' 'components/*.qml' '*.js' 'logic/*.mjs' 'view/*.mjs'
         ```
 
       - *Same action*: a match counts only on a line that does the same thing at the base: runs

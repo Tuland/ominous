@@ -1,20 +1,23 @@
 // Every function, component and script carries a doc comment in the repository's style
-// (docs/contributing/development.md, "Code style"): JSDoc in logic/ and QML, the Google Shell Style Guide
+// (docs/contributing/development.md, "Code style"): JSDoc in logic/, view/ and QML, the Google Shell Style Guide
 // in scripts, Google docstrings in Python. These checks read the source as text: they prove
 // a comment is there and names each parameter, not that it is true.
 import { lstatSync, readdirSync } from "node:fs"
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 import { posix } from "node:path"
-import { L, read } from "./helpers.mjs"
+import { L, V, read } from "./helpers.mjs"
 
 const list = (dir, ext) => readdirSync(new URL("../" + dir + "/", import.meta.url)).filter((f) => f.endsWith(ext)).map((f) => dir + "/" + f)
 
-/** Everything under logic/, its subfolders included, by repository path. */
-const logicEntries = () => readdirSync(new URL("../logic/", import.meta.url), { recursive: true }).map((f) => "logic/" + f).sort()
+/** Everything under a folder of modules, its subfolders included, by repository path. */
+const entriesOf = (dir) => readdirSync(new URL("../" + dir + "/", import.meta.url), { recursive: true }).map((f) => dir + "/" + f).sort()
 
-/** Every module of logic/, its subfolders included. */
-const logicModules = () => logicEntries().filter((f) => f.endsWith(".mjs"))
+/** The folders of ES modules QML loads, and what tests call the exports of each. */
+const MODULE_FOLDERS = { logic: L, view: V }
+
+/** Every module of logic/ and view/, their subfolders included. */
+const shippedModules = () => Object.keys(MODULE_FOLDERS).flatMap(entriesOf).filter((f) => f.endsWith(".mjs"))
 
 /**
  * The comment block that ends on the line directly above line `i`, or "" when there is none.
@@ -30,8 +33,8 @@ function blockAbove(lines, i) {
   return j < 0 ? "" : lines.slice(j, i).join("\n")
 }
 
-describe("logic/", () => {
-  const files = logicModules()
+describe("logic/ and view/", () => {
+  const files = shippedModules()
   const fns = files.flatMap((file) => {
     const lines = read(file).split("\n")
     return lines.map((l, i) => [file, lines, i, /^(?:export )?function (\w+)\(([^)]*)\)/.exec(l)]).filter(([, , , m]) => m)
@@ -333,8 +336,8 @@ describe("APIs that run or load from a string", () => {
   const forbidden = ["eval(", "createQmlObject", "openUrlExternally", "Loader", "Image", "AnimatedImage", "XMLHttpRequest", "ToolTip",
                      "Qt.createComponent", "Qt.include", "FontLoader", "BorderImage", "AnimatedSprite", "MediaPlayer", "Video", "SoundEffect",
                      "Function("]
-  // The shipped code: every .js file at the root, every module of logic/, the QML.
-  const files = [...list(".", ".js"), ...logicModules(), ...list(".", ".qml"), ...list("components", ".qml")].map((f) => f.replace(/^\.\//, ""))
+  // The shipped code: every .js file at the root, every module of logic/ and view/, the QML.
+  const files = [...list(".", ".js"), ...shippedModules(), ...list(".", ".qml"), ...list("components", ".qml")].map((f) => f.replace(/^\.\//, ""))
 
   for (const file of files)
     test(file + " uses none of them", () => {
@@ -450,8 +453,20 @@ describe("decisions read kinds, not words", () => {
   const wordComparisons = (text) => blank(text, false).split("\n")
     .flatMap((l, i) => ([...l.matchAll(COMPARED)].some((m) => /\S \S/.test((m[1] || m[2]).slice(1, -1))) ? [i + 1] : []))
 
-  for (const file of [...logicModules(), "Service.qml", "Alert.qml", "BarWidget.qml", ...list("components", ".qml")])
+  for (const file of [...shippedModules(), "Service.qml", "Alert.qml", "BarWidget.qml", ...list("components", ".qml")])
     test(file + " compares no value with words", () => assert.deepEqual(wordComparisons(read(file)), [], file))
+
+  // A name of view/ in a comparison, its closed set aside.
+  const comparesView = (text) => blank(text, true).split("\n")
+    .flatMap((l, i) => (/[=!]==?\s*View\.(?!PANEL_CONTROL\.)|View\.(?!PANEL_CONTROL\.)[\w.]+(\([^()]*\))?\s*[=!]==?|(indexOf|includes|startsWith|test|match)\(View\./.test(l) ? [i + 1] : []))
+
+  for (const file of ["Service.qml", "Alert.qml", "BarWidget.qml", ...list("components", ".qml")])
+    test(file + " compares nothing with a text of view/", () => assert.deepEqual(comparesView(read(file)), [], file))
+
+  test("the check finds a comparison with a text of view/", () => {
+    assert.deepEqual(comparesView('if (reply === View.REFUSAL_REPLIES.demo()) x()\nif (row.control === View.PANEL_CONTROL.veil) x()'), [1])
+    assert.deepEqual(comparesView('x = View.text("a") !== reply\ny = s.indexOf(View.text("a"))\nz = View.text("a")'), [1, 2])
+  })
 
   test("the check finds a comparison with words", () => {
     assert.deepEqual(wordComparisons('if (status.lastError === "omacal exited with 127") x()'), [1])
@@ -763,35 +778,49 @@ describe("the watched files", () => {
   })
 })
 
-describe("logic/: the modules behind logic/index.mjs", () => {
+describe("logic/ and view/: the modules behind each index.mjs", () => {
   // A name exported by two modules vanishes from `export *` with no error, and QML reads it as
-  // undefined; logicAt joins the modules into one script, so even private names must not clash.
-  const modules = logicModules().filter((f) => f !== "logic/index.mjs")
+  // undefined; logicAt joins the modules of logic/ into one script, so even private names must not
+  // clash. A name in both folders would read as one thing and be two.
+  const modules = shippedModules().filter((f) => !f.endsWith("/index.mjs"))
   const declared = modules.flatMap((f) => [...read(f).matchAll(/^(export )?(?:var|function) (\w+)/gm)]
     .map((m) => ({ file: f, name: m[2], exported: !!m[1] })))
 
-  test("index.mjs re-exports exactly the modules in logic/, and holds no code", () => {
-    const lines = read("logic/index.mjs").split("\n").filter((l) => l.trim() !== "" && !l.startsWith("//"))
-    const named = lines.map((l) => /^export \* from "\.\/((?:[\w-]+\/)?[\w-]+\.mjs)"$/.exec(l))
-    assert.deepEqual(lines.filter((l, i) => !named[i]), [], "lines in logic/index.mjs that are not `export * from`")
-    assert.deepEqual(named.map((m) => "logic/" + m[1]).sort(), [...modules].sort())
-  })
+  for (const [dir, exported] of Object.entries(MODULE_FOLDERS)) {
+    const own = modules.filter((f) => f.startsWith(dir + "/"))
 
-  test("logic/ holds only modules, at most one folder deep, each importing modules of logic/", () => {
-    // The checks and tsc read logic/*.mjs and logic/*/*.mjs, and logicAt follows only a relative
-    // `from "<path>.mjs"`: a deeper folder, another kind of file or another import would go unread.
-    // Every module is re-exported by index.mjs (above), so none is left unreached.
-    const odd = logicEntries().filter((f) => {
-      const depth = f.split("/").length - 2
-      return lstatSync(new URL("../" + f, import.meta.url)).isDirectory() ? depth > 0 : depth > 1 || !f.endsWith(".mjs")
+    test(dir + "/index.mjs re-exports exactly the modules in " + dir + "/, and holds no code", () => {
+      const lines = read(dir + "/index.mjs").split("\n").filter((l) => l.trim() !== "" && !l.startsWith("//"))
+      const named = lines.map((l) => /^export \* from "\.\/((?:[\w-]+\/)?[\w-]+\.mjs)"$/.exec(l))
+      assert.deepEqual(lines.filter((l, i) => !named[i]), [], "lines in " + dir + "/index.mjs that are not `export * from`")
+      assert.deepEqual(named.map((m) => dir + "/" + m[1]).sort(), [...own].sort())
     })
-    assert.deepEqual(odd, [], "not a module of logic/, or too deep")
+
+    test(dir + "/ exports every module's names, and none of them is undefined", () => {
+      const names = declared.filter((d) => d.exported && d.file.startsWith(dir + "/")).map((d) => d.name)
+      assert.deepEqual(Object.keys(exported).sort(), names.sort())
+      assert.deepEqual(Object.keys(exported).filter((n) => exported[n] === undefined), [])
+    })
+  }
+
+  test("each folder holds only modules, at most one folder deep; view/ imports logic/, never the reverse", () => {
+    // The checks and tsc read logic/*.mjs, logic/*/*.mjs and view/*.mjs, and logicAt follows only a
+    // relative `from "<path>.mjs"`: a deeper folder, another kind of file or another import would
+    // go unread. Every module is re-exported by its index.mjs (above), so none is left unreached;
+    // no module imports an index.mjs.
+    const depths = { logic: 1, view: 0 }
+    const odd = Object.keys(MODULE_FOLDERS).flatMap(entriesOf).filter((f) => {
+      const depth = f.split("/").length - 2, most = depths[f.split("/")[0]]
+      return lstatSync(new URL("../" + f, import.meta.url)).isDirectory() ? depth >= most : depth > most || !f.endsWith(".mjs")
+    })
+    assert.deepEqual(odd, [], "not a module, or too deep")
     for (const f of modules) {
       const text = read(f)
       const imports = text.split("\n").filter((l) => /^(import|export)\b.*\bfrom\s*["']/.test(l) || /^import\b/.test(l))
       for (const l of imports) {
         const m = /^import \{ [\w$, ]+ \} from "(\.\.?\/[\w\/-]+\.mjs)"$/.exec(l)
-        assert.ok(m && modules.includes(posix.join(posix.dirname(f), m[1])), f + ": " + l)
+        const target = m ? posix.join(posix.dirname(f), m[1]) : ""
+        assert.ok(modules.includes(target) && (f.startsWith("view/") || target.startsWith("logic/")), f + ": " + l)
       }
       assert.doesNotMatch(text, /\bimport\s*\(/, f + " imports at run time")
     }
@@ -799,7 +828,7 @@ describe("logic/: the modules behind logic/index.mjs", () => {
 
   test("modules declare top-level names only with var and function", () => {
     // The names above are read from `var` and `function` lines: a `const`, `let` or `class`, or an
-    // `export { }`, would escape them, and a clash would vanish from L unseen.
+    // `export { }`, would escape them, and a clash would vanish from L or V unseen.
     for (const f of modules) {
       const other = read(f).split("\n").filter((l) => /^(?:export\s+)?(?:const|let|class|async|default)\b|^export\s*(?:\{|\*|default)/.test(l))
       assert.deepEqual(other, [], f)
@@ -811,16 +840,13 @@ describe("logic/: the modules behind logic/index.mjs", () => {
     assert.deepEqual(twice.map((d) => d.name + " (" + declared.filter((e) => e.name === d.name).map((e) => e.file).join(", ") + ")"), [])
   })
 
-  test("L holds every module's exports, and none of them is undefined", () => {
-    assert.deepEqual(Object.keys(L).sort(), declared.filter((d) => d.exported).map((d) => d.name).sort())
-    assert.deepEqual(Object.keys(L).filter((n) => L[n] === undefined), [])
-  })
-
-  test("QML imports only logic/index.mjs, as Logic", () => {
+  test("QML imports only logic/index.mjs, as Logic, and view/index.mjs, as View", () => {
+    const names = { "logic/index.mjs": "Logic", "view/index.mjs": "View" }
     for (const file of ["Alert.qml", "Service.qml", "BarWidget.qml", ...list("components", ".qml")]) {
       for (const m of read(file).matchAll(/^import ["']([^"']+\.m?js)["'](?: as (\w+))?/gm)) {
-        assert.equal(posix.join(posix.dirname(file), m[1]), "logic/index.mjs", file + " imports " + m[1])
-        assert.equal(m[2], "Logic", file + " imports " + m[1] + " as " + m[2])
+        const path = posix.join(posix.dirname(file), m[1])
+        assert.ok(Object.hasOwn(names, path), file + " imports " + m[1])
+        assert.equal(m[2], names[path], file + " imports " + m[1] + " as " + m[2])
       }
     }
   })
@@ -859,11 +885,12 @@ describe("lists written by hand that must not fall behind", () => {
   })
 
   // docs/contributing/design.md: a closed set of strings is one list with a
-  // literal-union type. The type is derived from the list (one place), or, for NoticeKind,
-  // whose list is the keys of NOTICES, tied to it by this test.
+  // literal-union type. The type is derived from the list (one place).
   for (const [type, file, list] of [["Mode", "logic/config.mjs", "MODES"], ["Phase", "logic/themes.mjs", "PHASES"],
                                     ["ThemeStatus", "logic/themes.mjs", "THEME_STATUSES"], ["ClosingKind", "logic/card.mjs", "CLOSING_KINDS"],
-                                    ["FollowAction", "logic/card.mjs", "FOLLOW_ACTIONS"], ["PanelControl", "logic/panel.mjs", "PANEL_CONTROLS"],
+                                    ["FollowAction", "logic/card.mjs", "FOLLOW_ACTIONS"], ["PanelControl", "view/panel.mjs", "PANEL_CONTROLS"],
+                                    ["NoticeKind", "logic/card.mjs", "NOTICE_KINDS"], ["JoinNote", "logic/panel.mjs", "JOIN_NOTES"],
+                                    ["CommandRefusal", "logic/panel.mjs", "COMMAND_REFUSALS"],
                                     ["ConfigSource", "logic/overrides.mjs", "CONFIG_SOURCES"], ["RefuseReason", "logic/characters.mjs", "REFUSE_REASONS"],
                                     ["CommandAction", "logic/characters.mjs", "COMMAND_ACTIONS"]])
     test("the " + type + " type in " + file + " is derived from " + list, () => {
@@ -872,9 +899,9 @@ describe("lists written by hand that must not fall behind", () => {
       assert.match(src, new RegExp("^export var " + list + " = /\\*\\* @type \\{const\\} \\*/ \\(\\[", "m"))
     })
 
-  // QML reads no type: where it reads a value of these sets it uses Logic.MODE.playful and the
+  // QML reads no type: where it reads a value of these sets it uses Logic.MODE.playful, View.PANEL_CONTROL.veil and the
   // like (valuesByName), never a value written by hand, and every name it reads is in the list.
-  const qmlSets = { MODE: L.MODES, PHASE: L.PHASES, THEME_STATUS: L.THEME_STATUSES, FOLLOW_ACTION: L.FOLLOW_ACTIONS, PANEL_CONTROL: L.PANEL_CONTROLS }
+  const qmlSets = { MODE: L.MODES, PHASE: L.PHASES, THEME_STATUS: L.THEME_STATUSES, FOLLOW_ACTION: L.FOLLOW_ACTIONS, PANEL_CONTROL: V.PANEL_CONTROLS }
   /** The code lines of the tracked QML files, comments left out, as [file:line, text]. */
   const qmlLines = () => [...list(".", ".qml"), ...list("components", ".qml")].map((f) => f.replace(/^\.\//, "")).flatMap((f) => read(f).split("\n").map((l, i) => [f + ":" + (i + 1), l]))
     .filter(([, l]) => !/^\s*(\/\/|\*|\/\*)/.test(l))
@@ -899,7 +926,7 @@ describe("lists written by hand that must not fall behind", () => {
                      'property string phase: "relaxed"', 'tf.readStatus = "missing"', 'panel.command("theme", v + " playful")'])
       assert.ok(writesSetValue(l), l)
     for (const l of ['case "mode": return root.cmdMode(spec)', 'panel.command("set", Logic.setSpec("calendars", []))',
-                     'return "mode: " + r.mode', 'property string mode: ""', 'visible: row.control === Logic.PANEL_CONTROL.veil'])
+                     'return "mode: " + r.mode', 'property string mode: ""', 'visible: row.control === View.PANEL_CONTROL.veil'])
       assert.ok(!writesSetValue(l), l)
   })
 
@@ -908,28 +935,22 @@ describe("lists written by hand that must not fall behind", () => {
     assert.deepEqual(bad.map(([at, l]) => at + " " + l.trim()), [])
   })
 
-  /** The names of these sets a QML line reads (`Logic.PANEL_CONTROL.viel`) that are not in the list. */
-  const unknownSetNames = (l) => [...l.matchAll(/\bLogic\.(MODE|PHASE|THEME_STATUS|FOLLOW_ACTION|PANEL_CONTROL)\.(\w+)/g)]
-    .filter((m) => !qmlSets[m[1]].includes(m[2])).map((m) => "Logic." + m[1] + "." + m[2])
+  /** The names of these sets a QML line reads (`View.PANEL_CONTROL.viel`) that are not in the list. */
+  const unknownSetNames = (l) => [...l.matchAll(/\b((?:Logic|View)\.(MODE|PHASE|THEME_STATUS|FOLLOW_ACTION|PANEL_CONTROL))\.(\w+)/g)]
+    .filter((m) => !qmlSets[m[2]].includes(m[3])).map((m) => m[1] + "." + m[3])
 
   test("the check finds a name not in its list", () => {
-    assert.deepEqual(unknownSetNames("row.control === Logic.PANEL_CONTROL.viel || p === Logic.PHASE.angry"), ["Logic.PANEL_CONTROL.viel"])
+    assert.deepEqual(unknownSetNames("row.control === View.PANEL_CONTROL.viel || p === Logic.PHASE.angry"), ["View.PANEL_CONTROL.viel"])
   })
 
-  test("every Logic name QML reads of a closed set is in its list", () => {
+  test("every name QML reads of a closed set is in its list", () => {
     assert.deepEqual(qmlLines().flatMap(([at, l]) => unknownSetNames(l).map((n) => at + " " + n)), [])
-  })
-
-  test("the NoticeKind type in logic/card.mjs lists the keys of NOTICES, in order", () => {
-    const m = read("logic/card.mjs").match(/@typedef \{([^}]*)\} NoticeKind$/m)
-    assert.ok(m, "logic/card.mjs declares NoticeKind")
-    assert.deepEqual(m[1].split("|").map((s) => JSON.parse(s.trim())), [...L.NOTICE_KINDS])
   })
 })
 
 describe("the bar panel", () => {
   // docs/contributing/security.md: calendar names reach the panel as free strings, and every
-  // label comes from Logic.PANEL_ROWS and PANEL_TEXT, so the glossary check sees all of them.
+  // label comes from View.PANEL_ROWS and TEXTS, so the glossary check sees all of them.
   /** Each `Text {` block of a source, as [1-based line, block text]. */
   const textBlocks = (src) => {
     const lines = src.split("\n")
@@ -948,18 +969,25 @@ describe("the bar panel", () => {
   }
 
   for (const file of ["BarWidget.qml", "components/SettingsPanel.qml"])
-    test(file + ": every Text is one elided line", () => {
-      for (const [line, body] of textBlocks(read(file))) {
+    test(file + ": every Text is one elided line, but a Note, which wraps in a few", () => {
+      const src = read(file)
+      const note = src.slice(0, Math.max(0, src.indexOf("component Note: Text {"))).split("\n").length
+      for (const [line, body] of textBlocks(src)) {
         assert.match(body, /elide: Text\.Elide\w+/, file + ":" + line + " does not elide")
-        assert.match(body, /maximumLineCount: 1\b/, file + ":" + line + " is not one line")
+        if (line === note && /wrapMode: Text\.Wrap\b/.test(body)) assert.match(body, /maximumLineCount: 10\b/)
+        else assert.match(body, /maximumLineCount: 1\b/, file + ":" + line + " is not one line")
       }
     })
 
-  test("SettingsPanel.qml writes no UI string of its own", () => {
-    read("components/SettingsPanel.qml").split("\n").forEach((l, i) => {
-      assert.doesNotMatch(l, /^\s*(text|label|description|tooltipText|tip|message|confirmText|cancelText):[^\n]*"[^"]*[A-Za-z][^"]*"/,
-                          "components/SettingsPanel.qml:" + (i + 1) + " shows a string literal")
-    })
+  // Design, "Strong rules": what the user has to do is on screen, whole, not in a tooltip.
+  test("what tells the user something to do is a Note in the panel, and wraps on the card", () => {
+    const panel = read("components/SettingsPanel.qml")
+    for (const source of ["panel.model.header.caption", "panel.model.fileLine", "panel.reply"])
+      assert.match(panel, new RegExp("Note \\{[^{}]*\\btext: " + source.replace(/\./g, "\\.") + "\\b"), source)
+    const warning = textBlocks(read("Alert.qml")).filter(([, body]) => /text: View\.linkWarning\(/.test(body))
+    assert.equal(warning.length, 1)
+    assert.match(warning[0][1], /wrapMode: Text\.Wrap\b/)
+    assert.doesNotMatch(warning[0][1], /elide|maximumLineCount/)
   })
 
   test("SettingsPanel.qml shows the model's tip on the header line", () => {
@@ -971,7 +999,7 @@ describe("the bar panel", () => {
   test("SettingsPanel.qml bounds the seconds field by Logic's longest timing", () => {
     const src = read("components/SettingsPanel.qml")
     const field = src.slice(src.indexOf("NumberField {"), src.indexOf("}", src.indexOf("NumberField {")))
-    assert.match(field, /visible: row\.control === Logic\.PANEL_CONTROL\.seconds/)
+    assert.match(field, /visible: row\.control === View\.PANEL_CONTROL\.seconds/)
     assert.match(field, /\n\s*to: Logic\.TIMING_MAX_SECONDS\n/)
   })
 

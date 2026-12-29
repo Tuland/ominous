@@ -86,8 +86,8 @@ imitate the others.
 ### Requirement: Only a recognized link is the default action
 When a meeting has a recognized link, the card SHALL open with Join selected and the button
 SHALL read "Join on <service>", as before. When the link is not recognized, the card SHALL open
-with Dismiss selected, the button SHALL read "Join on <host>", and a "?" SHALL appear next to
-it; Join stays one arrow key or one click away. A host longer than fits SHALL be shortened from
+with Dismiss selected, the button SHALL read "Join on <host>", and a warning SHALL show over the
+buttons; Join stays one arrow key or one click away. A host longer than fits SHALL be shortened from
 its start with "…", keeping its end. Cards with a recognized link or no link SHALL show nothing
 new.
 
@@ -101,32 +101,7 @@ new.
 
 #### Scenario: Recognized link
 - **WHEN** an alert opens for a meeting whose link is `https://meet.google.com/abc-defg-hij`
-- **THEN** Join is selected, the button reads "Join on Meet", and no "?" is shown
-
-### Requirement: Explaining an unrecognized link
-For an unrecognized link, a tooltip SHALL show the host, shortened to its last 64 characters
-after "…" when longer, and say that it is not recognized and that adding it to `joinHosts` in
-`~/.config/omarchy/ominous.json` makes Join the default for it. It SHALL show while Join is
-selected, and while the pointer is over the "?" or after the "?" is clicked, until clicked again
-or until the card closes. When the host contains characters outside ASCII, the tooltip SHALL
-also say so, since such a host can imitate another. The tooltip text SHALL be plain text, in
-lines of at most 65 characters so that it stays inside the card.
-
-#### Scenario: Keyboard
-- **WHEN** the card shows an unrecognized link and the user moves the selection to Join
-- **THEN** the tooltip appears without the mouse, and disappears when the selection goes back to Dismiss
-
-#### Scenario: Mouse
-- **WHEN** the user clicks the "?"
-- **THEN** the tooltip appears, and a second click hides it
-
-#### Scenario: The next card
-- **WHEN** the user clicks the "?", dismisses the card, and a new card opens for another unrecognized link
-- **THEN** the new card opens without the tooltip
-
-#### Scenario: A very long host
-- **WHEN** a meeting link's host is 2000 characters long
-- **THEN** the tooltip shows "…" and the host's last 64 characters on a line of their own, and no line of the tooltip is wider than the card
+- **THEN** Join is selected, the button reads "Join on Meet", and no warning is shown
 
 ### Requirement: A link has a host
 A meeting link SHALL be used only when it is an `https://` link of at most 2048 characters,
@@ -565,3 +540,22 @@ close it or count it down, also when a hold that kept the card ends after the ch
 #### Scenario: The source changes during a hold
 - **WHEN** a hold runs while a card from the calendar file is open, OmaCal gets installed, and the hold ends
 - **THEN** the card stays as it is, with no closing note
+
+### Requirement: Warning about an unrecognized link
+For an unrecognized link, the card SHALL show a warning right over the buttons from the moment it
+opens: that the site is not recognized and its URL is to be checked or, when the host contains
+characters outside ASCII, that the URL has unusual letters and may be fake. The warning SHALL be
+plain text from a fixed vocabulary, never the host, which is on the Join button. It SHALL be whole
+and cover nothing. It SHALL NOT invite the user to add the host to the recognized ones.
+
+#### Scenario: From the start
+- **WHEN** the card opens for a link whose host is `evil.example`
+- **THEN** the warning over the buttons says that the site is not recognized and to check the URL below, and stays the same when the selection moves
+
+#### Scenario: A host that imitates another
+- **WHEN** the host of the link is `m\u0435et.google.com`, with a Cyrillic letter
+- **THEN** the warning says that the URL below has unusual letters and may be fake
+
+#### Scenario: A very long host
+- **WHEN** a meeting link's host is 2000 characters long
+- **THEN** the warning is the same as for a short host, and the countdown and the caption stay in view

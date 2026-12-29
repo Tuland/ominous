@@ -28,11 +28,11 @@ first on another day. It SHALL never show a meeting title.
 - **THEN** the tooltip reads "Ominous" and "Wed 09:00"
 
 ### Requirement: Panel header
-The panel SHALL open with a header that holds the icon, the name "Ominous" and the start time
-of the next meeting that alerts, or a line saying that none is ahead. When none is ahead, the
-`omacal` command was not found and there is no calendar file, that line SHALL say "OmaCal not
-found", with a tooltip naming omacal.app and the calendar file's path as plain text, never a link
-or an install command. The header SHALL never show a meeting's title, place, calendar or link.
+The panel SHALL open with a header that holds the icon, the name "Ominous" and the start time of the
+next meeting that alerts, or a line saying that none is ahead. When none is ahead and there is
+neither the `omacal` command nor a calendar file, that line SHALL say "OmaCal not found", and under
+it what to do, as plain text, never a link or an install command. The header SHALL never show a
+meeting's title, place, calendar or link.
 
 #### Scenario: No meeting ahead
 - **WHEN** the panel is ready, the last agenda read did not end with exit code 127 (command not found), and no meeting in the agenda will alert
@@ -40,7 +40,7 @@ or an install command. The header SHALL never show a meeting's title, place, cal
 
 #### Scenario: OmaCal missing
 - **WHEN** the panel is ready, the `omacal` command is not on the PATH, so the last agenda read could not run it, there is no calendar file, and no meeting read earlier will alert
-- **THEN** the header line and the icon's tooltip say "OmaCal not found", and hovering the line shows that Ominous reads meetings from OmaCal, available from omacal.app, or from a calendar file saved as `~/.config/omarchy/ominous.ics`
+- **THEN** the header line and the icon's tooltip say "OmaCal not found", and under the line the panel says that no alert comes until OmaCal is installed from omacal.app or a calendar export is saved as `~/.config/omarchy/ominous.ics`
 
 #### Scenario: OmaCal missing and a calendar file
 - **WHEN** the `omacal` command is not on the PATH and the calendar file holds no meeting that will alert
@@ -116,6 +116,14 @@ save only the differences (`joinServicesRemove`, `joinHostsAdd`, `joinHostsRemov
 - **WHEN** the user added `zom.us` and unticks it
 - **THEN** `joinHostsAdd` no longer holds it, and it leaves the menu
 
+#### Scenario: One change, then two
+- **WHEN** the user unticks "Webex", then also "Zoom"
+- **THEN** the row reads "1 change", then "2 changes"
+
+#### Scenario: Not a host
+- **WHEN** the user types `zoom` in the field and presses Enter
+- **THEN** nothing is saved, `zoom` stays in the field, and a line below says that it is not a host name, with an example
+
 ### Requirement: Character section
 The Character section SHALL let the user choose the mode (professional or playful) and the
 playful theme or strategy. With a strategy it SHALL also show the next character, with a way to
@@ -154,9 +162,9 @@ The Timing section SHALL hold:
 - **THEN** the next card appears 90 seconds before its meeting
 
 ### Requirement: Card section
-The Card section SHALL hold "Veil" (`dim`) and "Back from another monitor at start"
-(`returnWhenStarted`). "Back from another monitor at start" SHALL have a tooltip that explains
-it. Veil SHALL offer "Theme" (the theme's own veil) or an opacity from 0 to 100 %. Choosing
+The Card section SHALL hold "Veil" (`dim`) and "Back from another monitor"
+(`returnWhenStarted`). "Back from another monitor" SHALL have a tooltip that explains
+it, and says that it happens when the meeting starts. Veil SHALL offer "Theme" (the theme's own veil) or an opacity from 0 to 100 %. Choosing
 "Theme" SHALL be a choice of its own, which wins over a `dim` in `ominous.json`.
 
 #### Scenario: Veil from the theme
@@ -166,6 +174,10 @@ it. Veil SHALL offer "Theme" (the theme's own veil) or an opacity from 0 to 100 
 #### Scenario: Veil as a percentage
 - **WHEN** the user sets Veil to 70 %
 - **THEN** the next card's veil has opacity 0.7
+
+#### Scenario: The label beside Reset
+- **WHEN** "Back from another monitor" was set from the panel, so its row offers Reset
+- **THEN** the label is whole, not cut
 
 ### Requirement: Settings apply from the next alert
 A setting changed in the panel SHALL take effect from the next card that opens. A card already
@@ -207,7 +219,8 @@ The button itself SHALL NOT write the file.
 When the bar cannot reach the service object, the panel SHALL work through the same `ominous`
 IPC commands a terminal uses. This happens, for example, on a bar that replaces Omarchy's own.
 What the panel shows and does SHALL be the same either way, except that only a panel with a
-direct link opens by itself for a demo (`panel-demo`).
+direct link opens by itself for a demo (`panel-demo`), and that without one the line after a save
+or a reset of every setting is the first 400 characters of the command's own reply, in English.
 
 #### Scenario: Replacement bar
 - **WHEN** the shell gives the widget no service object and the user changes "Card appears"
@@ -216,6 +229,10 @@ direct link opens by itself for a demo (`panel-demo`).
 #### Scenario: A demo on a replacement bar
 - **WHEN** the shell gives the widget no service object and the user runs `demo "basic 10"`
 - **THEN** the panel does not open, and `status` shows `demoPanel` null for the whole demo
+
+#### Scenario: A save on a replacement bar
+- **WHEN** the shell gives the widget no service object and the user saves from the panel
+- **THEN** the panel shows, as plain text on as many lines as it needs, the first 400 characters of what `omarchy-shell ominous save` replies
 
 ### Requirement: Panel before the service is ready
 Until the service has read its files, the panel SHALL show that Ominous is starting, and SHALL
@@ -262,15 +279,15 @@ hint.
 - **THEN** "More settings" shows no hint
 
 ### Requirement: The line about the config file
-Under the header, the panel SHALL show one short line, whole on one line, only while something
-that "Save to config file" would move into `ominous.json` is set outside it: a value set from the
-panel, or the mode or a theme saved by the card, the panel or `theme`. Its tooltip SHALL say
-that these win over `ominous.json` until saved, and where to save them. With nothing to save,
-the line SHALL NOT show.
+Under the header, the panel SHALL show one short text, whole, only while something that
+"Save to config file" would move into `ominous.json` is set outside it: a value set from the panel,
+or the mode or a theme saved by the card, the panel or `theme`. It SHALL say that these settings are
+not in `ominous.json` yet and where to save them; its tooltip SHALL say that they win over the file
+until then. With nothing to save, the line SHALL NOT show.
 
 #### Scenario: Reading the panel
 - **WHEN** "Card appears" was set from the panel
-- **THEN** under the header one line says that settings made here are not in `ominous.json` yet, and its tooltip says that they win over the file until saved with "Save to config file" under "More settings"
+- **THEN** under the header the panel says that settings are not in `ominous.json` yet, to save in "More settings", and the tooltip says that they win over the file until saved
 
 #### Scenario: Nothing to save
 - **WHEN** every setting, the mode and the themes come from `ominous.json` or the defaults
@@ -292,14 +309,27 @@ panel.
 - **THEN** no file changes, and the panel stays open
 
 ### Requirement: The panel shows what save and reset did
-After "Save to config file" or "Reset settings", the panel SHALL show the command's reply as one
-line of plain text under the line about the config file: what was saved or reset, or why
-nothing was. It SHALL stay visible with "More settings" closed, be the same reply on both paths
-to the service, and be gone the next time the panel opens.
+After "Save to config file" or "Reset settings", the panel SHALL show one short plain text
+over the line about the config file: that the settings were saved or reset, or why
+nothing was, naming what the user has to fix: at most five keys, then how many more. It SHALL be
+whole, on more lines when needed, stay visible with "More settings" closed, have a button that closes it, and be gone the next
+time the panel opens. The terminal's reply to the same commands may say more.
 
 #### Scenario: A refused save
 - **WHEN** `ominous.json` sets `leadSeconds` to 9999 and the user saves from the panel
 - **THEN** the panel shows that nothing was written and that `leadSeconds` must be fixed first
+
+#### Scenario: Many refused keys
+- **WHEN** `ominous.json` holds seven refused keys under `themes` and the user saves from the panel
+- **THEN** the text names five of them and says "and 2 more", whole
+
+#### Scenario: A save that worked
+- **WHEN** "Card appears" was set from the panel and the user saves
+- **THEN** the panel shows, whole on one line, that the settings are saved in `ominous.json`
+
+#### Scenario: Closing the result
+- **WHEN** the user closes the text of a refused save with its button
+- **THEN** the text goes, the line about the config file stays, and the keyboard still works in the panel
 
 ### Requirement: Reset settings button
 "Reset settings" SHALL ask for confirmation, then do what `reset "all"` does. The confirmation
@@ -361,12 +391,11 @@ confirmation SHALL appear in the part of the panel on screen.
 - **THEN** the rows scroll, the scroll bar shows, and "Save to config file" asks in the visible part
 
 ### Requirement: The calendar file in the header
-While the calendar file is the source, the header SHALL show right under its line, before the
-line about the config file, a caption with the age of the file's last change, taken as its
-export, in calendar days
-("Calendar file, 3 days old"), or the error of a read that failed ("Calendar file too large").
-Hovering the line SHALL give the same age in a sentence ("From your calendar file, exported 3
-days ago"). While OmaCal is the source, the header SHALL show neither.
+While the calendar file is the source, the header SHALL show right under its line, before the line
+about the config file, a caption with the age of the file's last change, taken as its export, in
+calendar days ("Calendar file, 3 days old"), or the error of a failed read and what to do about it.
+Hovering the line SHALL give the same age in a sentence ("From your calendar file, exported 3 days
+ago"). While OmaCal is the source, the header SHALL show neither.
 
 #### Scenario: Exported today or yesterday
 - **WHEN** the calendar file last changed today, or yesterday
@@ -374,7 +403,7 @@ days ago"). While OmaCal is the source, the header SHALL show neither.
 
 #### Scenario: A file that cannot be read
 - **WHEN** the calendar file is the source and its last read was refused as unreadable
-- **THEN** the caption says "Calendar file unreadable"
+- **THEN** the caption says "Calendar file unreadable: export it again"
 
 #### Scenario: Exported three days ago
 - **WHEN** the calendar file is the source and was last changed three calendar days ago
@@ -382,7 +411,7 @@ days ago"). While OmaCal is the source, the header SHALL show neither.
 
 #### Scenario: A file too large
 - **WHEN** the calendar file is the source and its last read was refused as too large
-- **THEN** the caption says "Calendar file too large", and the line still shows the next meeting read before
+- **THEN** the caption says "Calendar file too large: export fewer meetings", and the line still shows the next meeting read before
 
 #### Scenario: OmaCal in use
 - **WHEN** OmaCal is the source and a calendar file exists
@@ -406,3 +435,42 @@ NOT change `calendars` from this row.
 #### Scenario: Saved with an OmaCal choice
 - **WHEN** the calendar file is the source, `calendars` was set from the panel to `Personal`, and the user presses "Save to config file"
 - **THEN** `ominous.json` gets `calendars` `["Personal"]`, as the saved settings are the ones in use
+
+### Requirement: Closing the panel with Esc
+`Esc` SHALL close the panel as a second click on the icon does, whatever control has the keyboard; a
+demo's panel closes too, which ends the demo. While a menu or a confirmation is open, `Esc` SHALL
+close only that and leave the panel open.
+
+#### Scenario: Nothing else open
+- **WHEN** the panel is open, with no menu and no confirmation, and the user presses `Esc`
+- **THEN** the panel closes
+
+#### Scenario: After a change
+- **WHEN** a control has the keyboard, its row is built again after a change, and the user presses `Esc`
+- **THEN** the panel closes
+
+#### Scenario: A confirmation open
+- **WHEN** "Save to config file" asks for confirmation and the user presses `Esc` twice
+- **THEN** the first press cancels the confirmation and nothing is saved, and the second closes the panel
+
+#### Scenario: A menu open
+- **WHEN** the Calendars menu is open and the user presses `Esc`
+- **THEN** the menu closes and the panel stays open
+
+### Requirement: Answering a confirmation with the keyboard
+The confirmations of "Save to config file" and "Reset settings" SHALL be answered with the keyboard
+too: the arrows or `Tab` choose, `Enter` answers. Each SHALL open with Cancel selected, and a held
+key SHALL not answer it, so the `Enter` that asked never runs the command. While one is open, no key
+SHALL reach the panel under it; after it, the button that asked SHALL still have the keyboard.
+
+#### Scenario: Confirming
+- **WHEN** the user presses `Enter` on "Reset settings", then the right arrow and `Enter`
+- **THEN** the settings are reset, once
+
+#### Scenario: Enter twice
+- **WHEN** the user presses `Enter` twice on "Reset settings"
+- **THEN** the confirmation opens and is cancelled, and nothing is reset
+
+#### Scenario: Enter held
+- **WHEN** the user holds `Enter` on "Reset settings" for a second
+- **THEN** the confirmation stays open and nothing is reset

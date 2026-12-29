@@ -3,13 +3,14 @@
 
 import { HOLD_MAX_SECONDS, NOTICE_FIELDS, NOTICE_KINDS } from "./card.mjs"
 import { DEFAULTS, MODES, TIMING_MAX_SECONDS, isVeil } from "./config.mjs"
-import { PHASES, normalizeTheme } from "./themes.mjs"
+import { normalizeTheme } from "./themes.mjs"
 import { isDateMs } from "./dates.mjs"
 import { hostList, resolveJoinHosts, safeUrl } from "./links.mjs"
 import { CALENDAR_TEXT_MAX, MEETING_TEXT_MAX, cleanText, commandText, hasOwn, numberOrNaN } from "./values.mjs"
 /** @import { AgendaEvent } from "./agenda.mjs" */
 /** @import { Notice } from "./card.mjs" */
 /** @import { Config } from "./config.mjs" */
+/** @import { OUTCOMES } from "./panel.mjs" */
 /** @import { Theme } from "./themes.mjs" */
 
 // ---------------------------------------------------------------- Payloads
@@ -52,7 +53,7 @@ import { CALENDAR_TEXT_MAX, MEETING_TEXT_MAX, cleanText, commandText, hasOwn, nu
  * @returns {{title: string, startMs: number, endMs: number, location: string, calendar: string, url: string}}
  */
 export function meetingPart(m, startMs, endMs, url) {
-  return { title: cleanText(m.title, MEETING_TEXT_MAX) || "Meeting", startMs: startMs, endMs: endMs,
+  return { title: cleanText(m.title, MEETING_TEXT_MAX), startMs: startMs, endMs: endMs,
            location: cleanText(m.location, MEETING_TEXT_MAX), calendar: cleanText(m.calendar, CALENDAR_TEXT_MAX), url: url }
 }
 
@@ -197,15 +198,20 @@ export function normalizePayload(p) {
 }
 
 /**
+ * @typedef {{title: string, location: string, calendar: string}} MeetingWords  What a made-up
+ *     meeting says (view/card.mjs).
+ */
+
+/**
  * The synthetic meeting of `test`: one minute out, half an hour long, with a link; the service
  * adds the look. No calendar is needed.
  *
  * @param {number} nowMs Now, epoch milliseconds.
+ * @param {MeetingWords} meeting What it says.
  * @returns {{title: string, startMs: number, endMs: number, location: string, calendar: string, url: string}}
  */
-export function testPayload(nowMs) {
-  return { title: "Ominous test meeting", startMs: nowMs + 60000, endMs: nowMs + 30 * 60000,
-           location: "Nowhere in particular", calendar: "test", url: "https://meet.google.com/" }
+export function testPayload(nowMs, meeting) {
+  return Object.assign({ startMs: nowMs + 60000, endMs: nowMs + 30 * 60000, url: "https://meet.google.com/" }, meeting)
 }
 
 /**
@@ -229,13 +235,14 @@ export var PREVIEW_PHASES = {
  *
  * @param {string} spec The command's argument.
  * @param {number} nowMs Now, epoch milliseconds.
- * @returns {{error: string}|{payload: Object, overrides: Object}} The overrides (mode,
- *     leadSeconds, tenseSeconds) replace the look's own.
+ * @param {MeetingWords=} meeting What it says, its title only when `spec` has none.
+ * @returns {{kind: Extract<typeof OUTCOMES.preview[number], "usage">}|{payload: Object, overrides: Object}} The
+ *     overrides (mode, leadSeconds, tenseSeconds) replace the look's own.
  */
-export function previewPayload(spec, nowMs) {
+export function previewPayload(spec, nowMs, meeting) {
   var words = commandText(spec).split(/\s+/)
   var look = hasOwn(PREVIEW_PHASES, words[0]) ? PREVIEW_PHASES[words[0]] : null
-  if (!look) return { error: "usage: preview <" + PHASES.join("|") + "> [" + MODES.join("|") + "] [title...]" }
+  if (!look) return { kind: "usage" }
   var hasMode = /** @type {readonly string[]} */ (MODES).indexOf(words[1]) >= 0
   var title = words.slice(hasMode ? 2 : 1).join(" ")
   /** @type {Object<string, *>} */
@@ -243,9 +250,8 @@ export function previewPayload(spec, nowMs) {
   if (hasMode) overrides.mode = words[1]
   Object.assign(overrides, look.overrides)
   return {
-    payload: { title: title !== "" ? title : "Ominous preview meeting",
-               startMs: nowMs + look.startInMs, endMs: nowMs + 30 * 60000,
-               location: "Nowhere in particular", calendar: "preview", url: "https://meet.google.com/" },
+    payload: Object.assign({ startMs: nowMs + look.startInMs, endMs: nowMs + 30 * 60000, url: "https://meet.google.com/" },
+                           meeting, title !== "" ? { title: title } : {}),
     overrides: overrides
   }
 }

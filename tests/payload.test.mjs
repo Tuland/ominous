@@ -2,7 +2,7 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 import { readFileSync } from "node:fs"
-import { L, cfg, plain } from "./helpers.mjs"
+import { L, V, cfg, plain } from "./helpers.mjs"
 
 describe("payload between Service and Alert", () => {
   const themes = { professional: L.normalizeTheme({ progress: true }), playful: L.normalizeTheme({ phases: { angry: { caption: "grr" } } }) }
@@ -14,7 +14,7 @@ describe("payload between Service and Alert", () => {
     assert.equal(p.endMs, 9)
     assert.equal(p.url, "https://meet.google.com/x")
     const bare = L.eventPayload({ startMs: "7" })
-    assert.equal(bare.title, "Meeting")
+    assert.equal(bare.title, "")
     assert.equal(bare.startMs, 7)
     assert.equal(bare.endMs, 0)
     assert.equal(L.eventPayload({ startMs: 1, conference: "javascript:alert(1)" }).url, "")
@@ -40,7 +40,7 @@ describe("payload between Service and Alert", () => {
   test("a bad payload gets defaults, never an error", () => {
     for (const bad of [null, undefined, "x", 3, [], {}]) {
       const p = L.normalizePayload(bad)
-      assert.equal(p.title, "Meeting")
+      assert.equal(p.title, "")
       assert.equal(p.leadSeconds, 60)
       assert.equal(p.tenseSeconds, 15)
       assert.equal(p.fullTenseIntro, false)
@@ -96,7 +96,7 @@ describe("payload between Service and Alert", () => {
 describe("preview", () => {
   test("rejects anything but a phase first", () => {
     for (const bad of ["", "   ", "bogus", "playful angry", undefined, null])
-      assert.match(L.previewPayload(bad, 0).error, /^usage: preview/, JSON.stringify(bad))
+      assert.match(V.replyText("preview", L.previewPayload(bad, 0)), /^usage: preview/, JSON.stringify(bad))
   })
 
   // Lists that must agree: each phase has its preview, and nothing else does.
@@ -119,12 +119,12 @@ describe("preview", () => {
     assert.equal(noMode.payload.title, "Late again")
     assert.equal(noMode.overrides.mode, undefined)                                          // the active mode is kept
     assert.equal(noMode.overrides.leadSeconds, undefined)
-    assert.equal(L.previewPayload("relaxed", 0).payload.title, "Ominous preview meeting")
-    assert.equal(L.previewPayload("relaxed professional", 0).payload.title, "Ominous preview meeting")
+    assert.equal(L.previewPayload("relaxed", 0, V.previewMeeting()).payload.title, "Ominous preview meeting")
+    assert.equal(L.previewPayload("relaxed professional", 0, V.previewMeeting()).payload.title, "Ominous preview meeting")
   })
 
   test("a title that starts with a mode word keeps the word after the mode", () => {
-    assert.equal(L.previewPayload("relaxed playful playful hour", 0).payload.title, "playful hour")
+    assert.equal(L.previewPayload("relaxed playful playful hour", 0, V.previewMeeting()).payload.title, "playful hour")
   })
 
   test("every preview opens with a secure link and a future end", () => {
@@ -156,8 +156,8 @@ describe("calendar text on the card", () => {
       assert.ok(p.location.length <= 200 && !/\n/.test(p.location))
       assert.equal(p.calendar.length, 80)
     }
-    assert.equal(L.normalizePayload({ title: "\n\n" }).title, "Meeting")
-    assert.equal(L.eventPayload({ title: "   " }).title, "Meeting")
+    assert.equal(L.normalizePayload({ title: "\n\n" }).title, "")
+    assert.equal(L.eventPayload({ title: "   " }).title, "")
   })
 })
 
@@ -190,7 +190,7 @@ describe("the note about a calendar change", () => {
   test("the texts of the spec", () => {
     const at = (h, m, day = 0) => new Date(2026, 10, 23 + day, h, m).getTime()
     const nowMs = at(9, 59), closes = nowMs + 15_000
-    const text = (n, c = 0) => L.noticeText(notice(n), nowMs, c)
+    const text = (n, c = 0) => V.noticeText(notice(n), nowMs, c)
     assert.equal(text({ kind: "changed", fields: ["link"] }), "Changed in your calendar: link")
     assert.equal(text({ kind: "changed", fields: ["place", "title"] }), "Changed in your calendar: title, place")
     assert.equal(text({ kind: "removed", closeInSeconds: 15 }, closes), "Removed from your calendar - closing in 15 s")
@@ -199,18 +199,18 @@ describe("the note about a calendar change", () => {
     assert.equal(text({ kind: "moved", movedToMs: at(15, 0), closeInSeconds: 15 }, closes), "Moved to 15:00 - closing in 15 s")
     assert.equal(text({ kind: "moved", movedToMs: at(9, 0, 1), closeInSeconds: 15 }, closes),
                  "Moved to " + ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(at(9, 0, 1)).getDay()] + " 09:00 - closing in 15 s")
-    assert.equal(L.noticeText(null, nowMs, 0), "")
+    assert.equal(V.noticeText(null, nowMs, 0), "")
     // Only the table's own kinds have a text: no fallback, nothing from the prototype.
     for (const kind of ["other", "__proto__", "constructor", "toString", "hasOwnProperty"])
-      assert.equal(L.noticeText({ kind, fields: [], closeInSeconds: 0, movedToMs: 0 }, nowMs, closes), "", kind)
+      assert.equal(V.noticeText({ kind, fields: [], closeInSeconds: 0, movedToMs: 0 }, nowMs, closes), "", kind)
     // A kind that only turns into a known one as a property key is no kind.
     for (const kind of [["changed"], { toString: () => "quiet" }])
-      assert.equal(L.noticeText({ kind, fields: ["title"], closeInSeconds: 0, movedToMs: 0 }, nowMs, closes), "", String(kind))
+      assert.equal(V.noticeText({ kind, fields: ["title"], closeInSeconds: 0, movedToMs: 0 }, nowMs, closes), "", String(kind))
   })
 
   test("every notice kind has its own text, and only the table's kinds pass", () => {
-    assert.deepEqual([...L.NOTICE_KINDS], Object.keys(L.NOTICES))
-    const texts = L.NOTICE_KINDS.map((kind) => L.noticeText({ kind, fields: ["title"], closeInSeconds: 0, movedToMs: 1000 }, 0, 0))
+    assert.deepEqual([...L.NOTICE_KINDS], Object.keys(V.NOTICES))
+    const texts = L.NOTICE_KINDS.map((kind) => V.noticeText({ kind, fields: ["title"], closeInSeconds: 0, movedToMs: 1000 }, 0, 0))
     for (const [i, t] of texts.entries()) assert.ok(t.length > 0, L.NOTICE_KINDS[i])
     assert.equal(new Set(texts).size, texts.length)
     for (const kind of L.NOTICE_KINDS)
@@ -220,7 +220,7 @@ describe("the note about a calendar change", () => {
   test("the countdown goes 15, 14 ... 1", () => {
     const n = notice({ kind: "removed", closeInSeconds: 15 }), closes = 100_000
     const seen = []
-    for (let t = closes - 15_000; t < closes; t += 250) seen.push(L.noticeText(n, t, closes).match(/(\d+) s$/)[1])
+    for (let t = closes - 15_000; t < closes; t += 250) seen.push(V.noticeText(n, t, closes).match(/(\d+) s$/)[1])
     assert.deepEqual([...new Set(seen)].map(Number), [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1])
   })
 
@@ -302,7 +302,7 @@ describe("payload checks: pinned outputs", () => {
                  "teams.microsoft.us", "teams.cloud.microsoft", "webex.com", "meet.jit.si", "whereby.com",
                  "gotomeeting.com", "meet.goto.com", "v.ringcentral.com", "8x8.vc", "meet.proton.me",
                  "facetime.apple.com"]
-  const base = (o) => ({ title: "Meeting", startMs: 0, endMs: 0, location: "", calendar: "", url: "", dim: null,
+  const base = (o) => ({ title: "", startMs: 0, endMs: 0, location: "", calendar: "", url: "", dim: null,
                          leadSeconds: 60, tenseSeconds: 15, fullTenseIntro: false, returnWhenStarted: false,
                          mode: "professional", joinHosts: HOSTS, notice: null, still: null, ...o })
   const withoutThemes = (p) => { const o = plain(p); delete o.themes; return o }
@@ -390,6 +390,6 @@ describe("the test card", () => {
     assert.equal(p.url, "https://meet.google.com/")
   })
   test("Logic.testPayload gives it", () => {
-    assert.deepEqual({ ...L.testPayload(5_000_000) }, TEST_MEETING(5_000_000))
+    assert.deepEqual({ ...L.testPayload(5_000_000, V.testMeeting()) }, TEST_MEETING(5_000_000))
   })
 })

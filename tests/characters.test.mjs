@@ -2,7 +2,7 @@
 // commands on them (next, exclude, include, defaults).
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
-import { L, cfg, ev, now } from "./helpers.mjs"
+import { L, V, cfg, ev, now } from "./helpers.mjs"
 
 // The daily tests cross Rome's DST changes; node --test runs each file in its own process.
 process.env.TZ = "Europe/Rome"
@@ -289,28 +289,28 @@ describe("next and pin", () => {
     const full = L.withState(empty(), { exclude: Array.from({ length: L.MAX_STATE_NAMES }, (_, i) => "t" + i) })
     const many = L.excludeCommand("exclude", "boss", ctx({ state: full, catalog: [...catalog, ...full.exclude, "x1", "x2"] }))
     if (many.action === "refuse") seen.exclude.add(many.reason)
-    assert.deepEqual([...seen.next].sort(), Object.keys(L.NEXT_REFUSALS).sort())
-    assert.deepEqual([...seen.exclude].sort(), Object.keys(L.EXCLUDE_REFUSALS).sort())
+    assert.deepEqual([...seen.next].sort(), Object.keys(V.NEXT_REFUSALS).sort())
+    assert.deepEqual([...seen.exclude].sort(), Object.keys(V.EXCLUDE_REFUSALS).sort())
   })
 
   test("a reason with no text gives no text", () => {
     const d = { ok: false, action: "refuse", reason: "toString", name: "x", strategy: "shuffle", pool: ["boss"], exclude: [] }
-    assert.equal(L.formatNext(/** @type {*} */ (d), "boss"), "")
-    assert.equal(L.formatExclude(/** @type {*} */ (d)), "")
+    assert.equal(V.formatNext(/** @type {*} */ (d), "boss"), "")
+    assert.equal(V.formatExclude(/** @type {*} */ (d)), "")
   })
 
   test("shows the next character", () => {
     const d = L.nextCommand("next", "", ctx())
     assert.equal(d.ok, true)
     assert.equal(d.next, "marine")
-    assert.equal(L.formatNext(d, "shuffle"), "next: marine (shuffle)")
+    assert.equal(V.formatNext(d, "shuffle"), "next: marine (shuffle)")
   })
 
   test("pins one, a repeat included", () => {
     const d = L.nextCommand("pin", "boss", ctx({ state: L.withState(empty(), { last: "boss" }) }))
     assert.equal(d.action, "pin")
     assert.equal(d.state.pinned, "boss")
-    assert.match(L.formatNext(d, "shuffle"), /^next: boss \(pinned/)
+    assert.match(V.formatNext(d, "shuffle"), /^next: boss \(pinned/)
   })
 
   test("refuses the professional theme, an unknown or excluded name, and any pin with a fixed theme", () => {
@@ -325,18 +325,18 @@ describe("next and pin", () => {
       assert.equal(d.ok, false, spec)
       assert.equal(d.reason, reason, spec)
       assert.equal(d.state, undefined, spec)
-      assert.match(L.formatNext(d, c.playful), text, spec)
+      assert.match(V.formatNext(d, c.playful), text, spec)
     }
   })
 
   test("pin needs a theme", () => {
     const d = L.nextCommand("pin", " ", ctx())
     assert.equal(d.reason, "usage")
-    assert.equal(L.formatNext(d, "shuffle"), 'usage: pin "<theme>"')
+    assert.equal(V.formatNext(d, "shuffle"), 'usage: pin "<theme>"')
   })
 
   test("with a fixed playful theme, says so", () => {
-    assert.match(L.formatNext(L.nextCommand("next", "", ctx({ playful: "marine", next: "" })), "marine"), /no strategy in use: the playful mode shows marine/)
+    assert.match(V.formatNext(L.nextCommand("next", "", ctx({ playful: "marine", next: "" })), "marine"), /no strategy in use: the playful mode shows marine/)
   })
 })
 
@@ -347,15 +347,15 @@ describe("excluded, exclude and include", () => {
     const d = L.excludeCommand("exclude", "boss", ctx())
     assert.equal(d.ok, true)
     assert.deepEqual([...d.state.exclude], ["boss"])
-    assert.match(L.formatExclude(d), /^boss excluded; excluded: boss; pool: marine, shiba$/)
+    assert.match(V.formatExclude(d), /^boss excluded; excluded: boss; pool: marine, shiba$/)
     const back = L.excludeCommand("include", "boss", ctx({ state: d.state }))
     assert.deepEqual([...back.state.exclude], [])
-    assert.match(L.formatExclude(back), /^boss back in the pool/)
+    assert.match(V.formatExclude(back), /^boss back in the pool/)
   })
 
   test("the list", () => {
     const d = L.excludeCommand("excluded", "", ctx({ state: L.withState(empty(), { exclude: ["boss"] }) }))
-    assert.equal(L.formatExclude(d), "excluded: boss; pool: marine, shiba")
+    assert.equal(V.formatExclude(d), "excluded: boss; pool: marine, shiba")
   })
 
   test("refusals: too few left, not in the pool, already excluded, include of a name not excluded", () => {
@@ -370,13 +370,13 @@ describe("excluded, exclude and include", () => {
       assert.equal(d.ok, false, spec)
       assert.equal(d.reason, reason, spec)
       assert.equal(d.state, undefined, spec)
-      assert.match(L.formatExclude(d), text, spec)
+      assert.match(V.formatExclude(d), text, spec)
     }
   })
 
   test("exclude and include need a theme", () => {
     for (const verb of ["exclude", "include"])
-      assert.match(L.formatExclude(L.excludeCommand(verb, "", ctx())), new RegExp(`^usage: ${verb} "<theme>"`))
+      assert.match(V.formatExclude(L.excludeCommand(verb, "", ctx())), new RegExp(`^usage: ${verb} "<theme>"`))
   })
 
   test("excluding the pinned character drops the pin", () => {
@@ -387,7 +387,7 @@ describe("excluded, exclude and include", () => {
   test("the data names the refusal and the pool, as the text does", () => {
     const d = L.excludeCommand("exclude", "shiba", ctx({ state: L.withState(empty(), { exclude: ["boss"] }) }))
     assert.deepEqual([...d.pool], ["marine", "shiba"])
-    assert.match(L.formatExclude(d), /pool: marine, shiba$/)
+    assert.match(V.formatExclude(d), /pool: marine, shiba$/)
   })
 })
 
@@ -398,7 +398,7 @@ describe("defaults and adopt", () => {
     const d = L.defaultsCommand("defaults", "", ctx())
     assert.equal(d.state, undefined)
     assert.deepEqual(JSON.parse(JSON.stringify(d.changes.map((c) => [c.key, c.from, c.to]))), [["mode", "professional", "playful"], ["themes.playful", "marine", "shuffle"]])
-    const text = L.formatDefaults(d)
+    const text = V.formatDefaults(d)
     assert.match(text, /your defaults: epoch 1; latest: epoch 2/)
     assert.match(text, /mode  "professional" -> "playful"/)
     assert.match(text, /themes\.playful  "marine" -> "shuffle"/)
@@ -408,24 +408,25 @@ describe("defaults and adopt", () => {
   test("latest and back to 1", () => {
     const d = L.defaultsCommand("adopt", "latest", ctx())
     assert.equal(d.state.epoch, 2)
-    assert.match(L.formatDefaults(d), /defaults now epoch 2 \(the latest\)/)
+    assert.match(V.formatDefaults(d), /defaults now epoch 2 \(the latest\)/)
     const back = L.defaultsCommand("adopt", "1", ctx({ state: d.state }))
     assert.equal(back.state.epoch, 1)
   })
 
+  // Where each kept choice is and how to undo it, as the terminal says it.
+  const keptOf = (d) => d.kept.map((c) => [c.key, V.KEPT_BY[c.source](c.key).where, V.KEPT_BY[c.source](c.key).undo])
+
   test("choices are kept, with where and how to undo", () => {
     const d = L.defaultsCommand("defaults", "", ctx({ savedMode: true }))
     assert.deepEqual([...d.changes.map((c) => c.key)], ["themes.playful"])
-    assert.deepEqual(JSON.parse(JSON.stringify(d.kept.map((c) => [c.key, c.where]))), [["mode", "the mode switch"]])
-    assert.match(L.formatDefaults(d), /mode  the mode switch  \(to change it: press M/)
+    assert.deepEqual(keptOf(d).map((k) => k.slice(0, 2)), [["mode", "the mode switch"]])
+    assert.match(V.formatDefaults(d), /mode  the mode switch  \(to change it: press M/)
     // Saved by the theme command and set in ominous.json: the saved choice is the one in use.
     const own = L.defaultsCommand("defaults", "", ctx({ setKeys: ["themes.playful"], savedThemes: { playful: "shiba" } }))
-    assert.deepEqual(JSON.parse(JSON.stringify(own.kept.map((c) => [c.key, c.where]))), [["themes.playful", "the theme command"]])
+    assert.deepEqual(keptOf(own).map((k) => k.slice(0, 2)), [["themes.playful", "the theme command"]])
     const cmd = L.defaultsCommand("defaults", "", ctx({ savedThemes: { playful: "shiba" } }))
-    assert.deepEqual(JSON.parse(JSON.stringify(cmd.kept.map((c) => [c.key, c.where]))), [["themes.playful", "the theme command"]])
+    assert.deepEqual(keptOf(cmd).map((k) => k.slice(0, 2)), [["themes.playful", "the theme command"]])
   })
-
-  const keptOf = (d) => JSON.parse(JSON.stringify(d.kept.map((c) => [c.key, c.where, c.undo])))
 
   test("a mode both saved and in the file is kept by the mode switch", () => {
     const d = L.defaultsCommand("defaults", "", ctx({ savedMode: true, setKeys: ["mode"] }))
@@ -446,7 +447,7 @@ describe("defaults and adopt", () => {
   })
 
   test("already the latest", () => {
-    assert.match(L.formatDefaults(L.defaultsCommand("defaults", "", ctx({ state: L.withState(empty(), { epoch: 2 }) }))), /already the latest defaults/)
+    assert.match(V.formatDefaults(L.defaultsCommand("defaults", "", ctx({ state: L.withState(empty(), { epoch: 2 }) }))), /already the latest defaults/)
   })
 
   test("an unknown epoch is refused", () => {
@@ -454,7 +455,7 @@ describe("defaults and adopt", () => {
       const d = L.defaultsCommand("adopt", bad, ctx())
       assert.equal(d.ok, false, bad)
       assert.equal(d.state, undefined, bad)
-      assert.match(L.formatDefaults(d), /unknown defaults .*; usage: adopt "latest" or adopt "<n>", n one of 1, 2/, bad)
+      assert.match(V.formatDefaults(d), /unknown defaults .*; usage: adopt "latest" or adopt "<n>", n one of 1, 2/, bad)
     }
   })
 
@@ -462,12 +463,12 @@ describe("defaults and adopt", () => {
     const st = L.withState(empty(), { epoch: 5 })
     const show = L.defaultsCommand("defaults", "", ctx({ state: st }))
     assert.equal(show.epoch, 5)
-    assert.match(L.formatDefaults(show), /^your defaults: epoch 5, saved by a newer Ominous; this version applies epoch 2$/)
+    assert.match(V.formatDefaults(show), /^your defaults: epoch 5, saved by a newer Ominous; this version applies epoch 2$/)
     for (const word of ["latest", "1"]) {
       const d = L.defaultsCommand("adopt", word, ctx({ state: st }))
       assert.equal(d.ok, false)
       assert.equal(d.state, undefined)
-      assert.match(L.formatDefaults(d), /nothing changed \(adopt never lowers it\)/)
+      assert.match(V.formatDefaults(d), /nothing changed \(adopt never lowers it\)/)
     }
   })
 })
@@ -477,12 +478,12 @@ describe("theme commands with a strategy", () => {
 
   test("a strategy for playful, refused for professional", () => {
     assert.equal(L.themeCommand("daily", {}, avail, "playful").overrides.playful, "daily")
-    assert.match(L.themeCommand("shuffle professional", {}, avail, "playful").error, /cannot be the professional theme/)
+    assert.match(V.replyText("theme", L.themeCommand("shuffle professional", {}, avail, "playful")), /cannot be the professional theme/)
     assert.deepEqual({ ...L.parseThemeOverrides('{"professional":"shuffle","playful":"daily"}') }, { playful: "daily" })
   })
 
   test("themes marks the pool, the excluded and the next, and names the strategy", () => {
-    const out = L.formatThemeList(L.themeCatalog([], avail.map((n) => n + ".json")), { professional: "classic", playful: "shuffle" },
+    const out = V.formatThemeList(L.themeCatalog([], avail.map((n) => n + ".json")), { professional: "classic", playful: "shuffle" },
                                   { exclude: ["boss"], next: "shiba" })
     assert.match(out, /^boss\s+shipped, excluded$/m)
     assert.match(out, /^classic\s+shipped\s+<- professional$/m)
@@ -507,7 +508,7 @@ describe("theme commands with a strategy", () => {
 
   test("a refused name is quoted and escaped", () => {
     const r = L.themeCommand("x\u202ey", {}, ["marine"], "playful")
-    assert.match(r.error, /^no theme "x\\u202ey"; available/)
+    assert.match(V.replyText("theme", r), /^no theme "x\\u202ey"; available/)
   })
 })
 
@@ -520,8 +521,10 @@ describe("defaults with values from the panel", () => {
       const d = L.defaultsCommand("defaults", "", ctx({ panelKeys: ["leadSeconds"] }))
       const kept = d.kept.find((k) => k.key === "leadSeconds")
       assert.ok(kept, "leadSeconds kept")
-      assert.equal(kept.where, "the panel")
-      assert.equal(kept.undo, 'omarchy-shell ominous reset "leadSeconds"')
+      assert.equal(kept.source, "panel")
+      const by = V.KEPT_BY.panel(kept.key)
+      assert.equal(by.where, "the panel")
+      assert.equal(by.undo, 'omarchy-shell ominous reset "leadSeconds"')
       assert.ok(!d.changes.some((c) => c.key === "leadSeconds"))
       const without = L.defaultsCommand("defaults", "", ctx())
       assert.ok(without.changes.some((c) => c.key === "leadSeconds"))

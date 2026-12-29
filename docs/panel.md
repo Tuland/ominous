@@ -2,23 +2,23 @@
 
 ![The bar panel: the next meeting's time, then the settings used most](images/panel-basic.png)
 
-A click on the bomb in the bar opens the panel. Its header shows the next meeting's start
+A click on the bomb in the bar opens the panel; `Esc`, a second click or a click elsewhere closes
+it. Its header shows the next meeting's start
 ("Next meeting 14:30", the weekday first when it is not today), never its title; the same line
 is the icon's tooltip. When no meeting is ahead because the `omacal` command was not found and
 there is no calendar file, the line reads **OmaCal not found** instead, and so does the icon's
-tooltip; hovering the line says that Ominous reads your meetings from OmaCal, that you install
-OmaCal from omacal.app, as Ominous does not install it, or that you can save an export of your
-calendar as `~/.config/omarchy/ominous.ics`.
+tooltip. Under it the panel says what to do: install OmaCal from omacal.app (Ominous does not
+install it), or save an export of your calendar as `~/.config/omarchy/ominous.ics`.
 
 While the calendar file is the source (without OmaCal), a caption under the header line says how
-old the file is, "Calendar file, 3 days old", or why it cannot be read ("Calendar file too
-large"), and hovering the line says "From your calendar file, exported 3 days ago". The age
+old the file is, "Calendar file, 3 days old", or why it cannot be read and what to do ("Calendar
+file too large: export fewer meetings"), and hovering the line says "From your calendar file, exported 3 days ago". The age
 counts calendar days from the file's last change, so a copy made after its export reads as
 younger than the export.
 Under it, while something is set here and not yet in `ominous.json` (a setting, or the mode or
 a theme chosen on the card, in the panel or with `theme`), a short line
-says so; its tooltip says that these win over the file until you save them with **Save to config
-file**. Then the settings, in four sections; what each does
+says so and where to save: **More settings**, then **Save to config file**. Its tooltip says that
+these win over the file until you do. Then the settings, in four sections; what each does
 shows on its name, as a tooltip. Only the ones used most are always there: **Only meetings with
 a link**, **Calendars**, **Mode**, **Playful character** (with a strategy, the **Next character**
 too) and **Card appears**. The rest wait behind **More settings**, which opens with one click
@@ -41,14 +41,14 @@ them was changed here or the pool leaves a character out.
 - **Timing:** **Card appears** and **Turns tense**, in seconds before the start (Turns tense 0 =
   never), and **Full tense intro**.
 - **Card:** the **Veil**, how dark the screen around the card gets: **Theme** for the theme's
-  own, or **Custom** and a slider from 0 (none) to 1 (black); and **Back from another monitor
-  at start**, which brings a card you moved to another monitor back when the meeting starts.
+  own, or **Custom** and a slider from 0 (none) to 1 (black); and **Back from another
+  monitor**, which brings a card you moved to another monitor back when the meeting starts.
 
 A setting changed here shows **Reset**, which brings back `ominous.json`'s value or the
 default; see [Settings from the panel](configuration.md#settings-from-the-panel). **More
 settings** ends with three buttons:
 
-- **Save to config file** moves the choices made here, the mode chosen on the card and the
+- **Save to config file** moves the settings made here, the mode chosen on the card and the
   characters into `ominous.json`, keeping the file as it was in `ominous.json.bak`; see
   [Saving to the file](configuration.md#saving-to-the-file). It asks first.
 - **Reset settings** brings every setting back to `ominous.json` or the default, the mode too;
@@ -56,9 +56,12 @@ settings** ends with three buttons:
 - **Terminal commands** opens a terminal with the list of commands (`omarchy-shell ominous help`),
   and a prompt under it to try them.
 
-What a save or a reset did, or why it did nothing, shows under the line about the file until
-the panel closes. At the bottom, **Test card** shows a test card and **Open config** opens
-`ominous.json` in your editor. The words follow the [glossary](glossary.md).
+A question opens with Cancel selected: the arrows or `Tab` choose, `Enter` answers, `Esc` cancels.
+
+What a save or a reset did, or why it did nothing, shows over the line about the file until you
+close it with its ✕ or the panel closes; the same commands in a terminal can say more. At the bottom, **Test card** shows a test
+card and **Open config** opens `ominous.json` in your editor. The words follow the
+[glossary](glossary.md).
 
 Before the service has read its files, the panel says "Ominous is starting".
 

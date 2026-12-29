@@ -133,7 +133,7 @@ MARINE: Theme = {
         # a standoff: the bust, one held close-up on entering the phase, then the bust in a loop
         "tense": {"caption": "Incoming.", "frameMs": 900, "loopFrom": 8, "frames": MARINE_FRAMES["tense"]},
         # ignition once, then a loop: a burst of laughter (the jolt lands on it), then the furious face burning
-        "angry": {"color": "urgent", "caption": "YOU ARE LATE.", "frameMs": 120, "shake": True, "loopFrom": 10,
+        "angry": {"color": "urgent", "caption": "YOU'RE AWOL, MARINE!", "frameMs": 120, "shake": True, "loopFrom": 10,
                   "frames": MARINE_FRAMES["angry"]},
     },
 }
@@ -172,11 +172,11 @@ SHIBA: Theme = {
     "progress": False,
     "palette": SHIBA_PALETTE,
     "phases": {
-        "relaxed": {"color": "accent", "caption": "such calm. very agenda.", "frames": SHIBA_FRAMES["relaxed"]},
+        "relaxed": {"color": "accent", "caption": "woof. wow.", "frames": SHIBA_FRAMES["relaxed"]},
         # eyes darting and a sweat drop: the bust, one held close-up on entering the phase, then the bust in a loop
-        "tense": {"caption": "much soon. wow.", "frameMs": 900, "loopFrom": 8, "frames": SHIBA_FRAMES["tense"]},
+        "tense": {"caption": "woof?", "frameMs": 900, "loopFrom": 8, "frames": SHIBA_FRAMES["tense"]},
         # night falls and the eyes light up, then a storm loop: barks, then a snarl (the jolt lands on the first strike)
-        "angry": {"color": "urgent", "caption": "very late. so meeting.", "frameMs": 120, "shake": True, "loopFrom": 10,
+        "angry": {"color": "urgent", "caption": "WOOF! WOOF!", "frameMs": 120, "shake": True, "loopFrom": 10,
                   "frames": SHIBA_FRAMES["angry"]},
     },
 }
@@ -219,7 +219,7 @@ BOSS: Theme = {
         # holding his temper, eyes darting and a sweat drop: one held close-up on entering the phase, then the bust in a loop
         "tense": {"caption": "Can you see my screen?", "frameMs": 900, "loopFrom": 8, "frames": BOSS_FRAMES["tense"]},
         # red climbs his skin as smoke gathers, then a loop: a held yell (the jolt lands on it), then the scowl
-        "angry": {"color": "urgent", "caption": "Again? The whole team is waiting.", "frameMs": 120, "shake": True,
+        "angry": {"color": "urgent", "caption": "Late again? The whole team is waiting.", "frameMs": 120, "shake": True,
                   "loopFrom": 10, "frames": BOSS_FRAMES["angry"]},
     },
 }

@@ -27,6 +27,11 @@ All notable changes to Ominous are listed here. The format follows
 ### Fixed
 - `preview relaxed` stays relaxed whatever `tenseSeconds` you set; with 600 or more it used to
   open in tense.
+- Join hosts in the bar panel says "1 change", not "1 changes".
+- `Esc` closes the bar panel; it only cancelled a confirmation or closed a menu.
+- `Enter` answers the bar panel's confirmations, which now open with Cancel selected; the keyboard
+  could only cancel them.
+- Beside a long host, the card's buttons go to a second line instead of sticking out of the card.
 - `save` named the wrong key when a refused key under `themes` held a `:`.
 - Refused values of `ominous.json` and `overrides.json`, calendar names among them, no longer
   reach the shell's log: it names their keys, and `status` keeps the values.
@@ -34,13 +39,27 @@ All notable changes to Ominous are listed here. The format follows
   minute (1440 lines a day without OmaCal).
 
 ### Changed
-- The "OmaCal not found" tooltip in the bar panel also names the calendar file.
+- Under **OmaCal not found**, the bar panel says what to do, the calendar file included, without
+  hovering; a calendar file that cannot be read says what to do too.
+- The bar panel's line about settings not yet in `ominous.json` says where to save them.
 - The plugin's description names the calendar file beside OmaCal and its services (Google Calendar,
   iCloud, CalDAV).
 - OmaCal 6.8 and later leave declined meetings out of the agenda, so a meeting declined while
   its card is open reads as "Removed from your calendar". See [the open card](docs/usage.md).
 - On Omarchy 4.6.2 and later, Close all windows closes the card, which does not reopen, and the
   bar panel, which ends a running demo.
+- After **Save to config file** or **Reset settings**, the bar panel says what happened in one
+  short text, never cut, that you can close; the terminal's reply stays as it was. On a bar that
+  replaces Omarchy's, it shows the first 400 characters of the terminal's reply.
+- The bar panel's "Back from another monitor at start" is now **Back from another monitor**, whole
+  beside Reset.
+- New captions: the shiba barks ("woof. wow.", "woof?", "WOOF! WOOF!"), and late, the marine says
+  "YOU'RE AWOL, MARINE!" and the boss "Late again? The whole team is waiting."
+- For a link Ominous does not recognize, the card says so in a line over the buttons, always in view,
+  and warns when the URL has unusual letters. It replaces the "?" and its tooltip, which showed
+  only on Join, covered the countdown and invited you to add the site.
+- Clearer words in the bar panel: "settings" for what you set there, a shorter note for a host
+  that is refused, and the tooltips of Playful character and Turns tense.
 
 ## [0.5.0] - 2026-12-25
 
