@@ -5,7 +5,9 @@
 // `leadSeconds` is Card appears, `tenseSeconds` is Turns tense.
 //
 // The modules, each re-exported here; QML imports only this file:
-//   values ........ the checks of untrusted values, meeting links and hosts
+//   values ........ the checks of untrusted values, cleaned text, values as text
+//   links ......... meeting links and hosts: what Join recognizes and what may open
+//   dates ......... the bound of a time, two digits, the local calendar day
 //   config ........ ominous.json: its keys, defaults, checks, printed form and schema
 //   overrides ..... the panel's settings over the config file, and save
 //   agenda ........ what alerts, OmaCal's calendar list
@@ -18,6 +20,8 @@
 //   log ........... the lines written to the shell's log, and their level
 
 export * from "./values.mjs"
+export * from "./links.mjs"
+export * from "./dates.mjs"
 export * from "./config.mjs"
 export * from "./overrides.mjs"
 export * from "./agenda.mjs"

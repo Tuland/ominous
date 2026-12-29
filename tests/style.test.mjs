@@ -436,7 +436,7 @@ describe("the journal", () => {
   })
 })
 
-// docs/contributing/development.md, "Design": a decision never reads text meant for the user.
+// docs/contributing/design.md: a decision never reads text meant for the user.
 // The part a test can see: no comparison with a string of two words or more.
 const COMPARED = /(?:[!=]==?\s*|\bcase\s+)("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')\s*[!=]==?/g
 
@@ -826,6 +826,29 @@ describe("logic/: the modules behind logic/index.mjs", () => {
   })
 })
 
+describe("the paths of ominous.json and of the state folder", () => {
+  // One place for each path: logic/config.mjs. If the card's and the service's state folder ever
+  // differed, the card would save the mode where the service does not look.
+  const paths = [["configPath", "CONFIG_PATH", ".config/omarchy/ominous.json", ["Service.qml", "BarWidget.qml"]],
+                 ["stateDir", "STATE_DIR", ".local/state/ominous", ["Service.qml", "Alert.qml"]]]
+  const code = (file) => read(file).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "")
+  for (const [property, name, path, files] of paths) {
+    test(name + " is " + path, () => assert.equal(L[name], path))
+    for (const file of files)
+      test(file + " reads " + property + " from Logic." + name, () =>
+        assert.ok(code(file).split("\n").includes('  readonly property string ' + property + ': Quickshell.env("HOME") + "/" + Logic.' + name)))
+    test("no QML file writes " + path + " outside a comment", () => {
+      for (const file of ["Alert.qml", "Service.qml", "BarWidget.qml", ...list("components", ".qml")])
+        assert.ok(!code(file).includes(path), file)
+    })
+  }
+  test("tests/live.sh, which cannot read them, uses the same paths", () => {
+    const lines = read("tests/live.sh").split("\n")
+    assert.ok(lines.includes("CONFIG=$HOME/" + L.CONFIG_PATH), "CONFIG")
+    assert.ok(lines.includes("STATE_DIR=$HOME/" + L.STATE_DIR), "STATE_DIR")
+  })
+})
+
 describe("lists written by hand that must not fall behind", () => {
   test("every component is named in docs/contributing/development.md", () => {
     for (const file of list("components", ".qml")) {
@@ -835,7 +858,7 @@ describe("lists written by hand that must not fall behind", () => {
     }
   })
 
-  // docs/contributing/development.md, "Design": a closed set of strings is one list with a
+  // docs/contributing/design.md: a closed set of strings is one list with a
   // literal-union type. The type is derived from the list (one place), or, for NoticeKind,
   // whose list is the keys of NOTICES, tied to it by this test.
   for (const [type, file, list] of [["Mode", "logic/config.mjs", "MODES"], ["Phase", "logic/themes.mjs", "PHASES"],

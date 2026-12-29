@@ -29,14 +29,14 @@ Item {
   property var pluginRegistry: null
 
   readonly property string pluginId: (root.manifest && root.manifest.id) || "io.github.tuland.ominous"
-  readonly property string configPath: Quickshell.env("HOME") + "/.config/omarchy/ominous.json"
+  readonly property string configPath: Quickshell.env("HOME") + "/" + Logic.CONFIG_PATH
   readonly property string calendarFilePath: Quickshell.env("HOME") + "/" + Logic.CALENDAR_FILE_PATH
 
   readonly property string userThemesDir: Quickshell.env("HOME") + "/.config/omarchy/ominous/themes"
   readonly property string shippedThemesDir: decodeURIComponent(Qt.resolvedUrl("themes").toString().replace(/^file:\/\//, ""))
   // state.json holds the mode: the overlay writes it when the card's switch is toggled, this
   // service when the panel or `mode` sets it. Both write the same shape, whole.
-  readonly property string stateDir: Quickshell.env("HOME") + "/.local/state/ominous"
+  readonly property string stateDir: Quickshell.env("HOME") + "/" + Logic.STATE_DIR
   // True once mkdir has run for the state and user themes folders (if it failed, the files
   // report themselves missing): the files inside them take their paths from it, so each one
   // loads and is watched as soon as it can be, with no reload call.

@@ -2,9 +2,10 @@
 // (shuffle, daily), and the next, exclude and defaults commands.
 
 import { nextDue, upcomingStarts } from "./agenda.mjs"
-import { FALLBACK_THEMES, LATEST_EPOCH, SETTING_KEYS, defaultsFor, inlineJson, isStrategy, knownEpoch, settingMode, settingValue } from "./config.mjs"
+import { FALLBACK_THEMES, LATEST_EPOCH, SETTING_KEYS, defaultsFor, isStrategy, knownEpoch, settingMode, settingValue } from "./config.mjs"
 import { configSources } from "./overrides.mjs"
-import { hasOwn, isPlainObject, isThemeName, pad2, parseCappedJson, quoted, sameJson } from "./values.mjs"
+import { localDay } from "./dates.mjs"
+import { commandText, hasOwn, inlineJson, isPlainObject, isThemeName, parseCappedJson, quoted, sameJson, unique } from "./values.mjs"
 /** @import { AgendaEvent } from "./agenda.mjs" */
 /** @import { Config, ThemeChoice } from "./config.mjs" */
 /** @import { ConfigSource } from "./overrides.mjs" */
@@ -225,7 +226,7 @@ export function dealRound(pool, last, rand) {
  * @returns {ServiceState} The same state when nothing changed.
  */
 export function reconcileBag(st, pool, rand) {
-  var bag = st.bag.filter(function(n, i) { return pool.indexOf(n) >= 0 && st.bag.indexOf(n) === i })
+  var bag = unique(st.bag.filter(function(n) { return pool.indexOf(n) >= 0 }))
   var round = st.round.filter(function(n) { return pool.indexOf(n) >= 0 })
   if (bag.length === 0) {
     round = []
@@ -259,20 +260,6 @@ export function fnv1a(s) {
     h = Math.imul(h, 16777619) >>> 0
   }
   return h >>> 0
-}
-
-/**
- * A local calendar day as YYYY-MM-DD, `offset` days from the day of `ms`; built from the
- * calendar, never by adding 24 hours, which skips or repeats a day around a DST change.
- *
- * @param {number} ms Epoch milliseconds.
- * @param {number} offset Days to add (negative for earlier).
- * @returns {string}
- */
-export function localDay(ms, offset) {
-  var d = new Date(ms)
-  var day = new Date(d.getFullYear(), d.getMonth(), d.getDate() + offset, 12)
-  return day.getFullYear() + "-" + pad2(day.getMonth() + 1) + "-" + pad2(day.getDate())
 }
 
 /**
@@ -456,7 +443,7 @@ export function poolRefusal(name, ctx) {
  */
 export function nextCommand(verb, spec, ctx) {
   var strategy = isStrategy(ctx.playful) ? ctx.playful : ""
-  var o = verb === "pin" ? pinName(String(spec || "").trim(), strategy, ctx) : { ok: true, action: "show" }
+  var o = verb === "pin" ? pinName(commandText(spec), strategy, ctx) : { ok: true, action: "show" }
   var base = { strategy: strategy, next: ctx.next, pinned: ctx.state.pinned !== "" && ctx.state.pinned === ctx.next,
                pool: rotationPool(ctx.catalog, ctx.professional, ctx.state.exclude) }
   // The command's own fields first, then the base's others.
@@ -541,7 +528,7 @@ export var EXCLUDE_REFUSALS = {
  * @returns {CommandResult & {exclude: string[], pool: string[]}}
  */
 export function excludeCommand(verb, spec, ctx) {
-  var name = String(spec || "").trim()
+  var name = commandText(spec)
   /** @type {Object<string, *>} */
   var o
   if (verb === "excluded") o = { ok: true, action: "list" }
@@ -672,7 +659,7 @@ export function defaultsDiff(from, to, setKeys, savedMode, savedThemes, panelKey
  */
 export function defaultsCommand(verb, spec, ctx) {
   var adopt = verb === "adopt"
-  var word = adopt ? String(spec || "").trim() : ""
+  var word = adopt ? commandText(spec) : ""
   var saved = ctx.state.epoch === null ? 1 : ctx.state.epoch
   var known = []
   for (var i = 1; i <= LATEST_EPOCH; i++) known.push(i)

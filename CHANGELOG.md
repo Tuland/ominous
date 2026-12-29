@@ -35,6 +35,8 @@ All notable changes to Ominous are listed here. The format follows
 
 ### Changed
 - The "OmaCal not found" tooltip in the bar panel also names the calendar file.
+- The plugin's description names the calendar file beside OmaCal and its services (Google Calendar,
+  iCloud, CalDAV).
 - OmaCal 6.8 and later leave declined meetings out of the agenda, so a meeting declined while
   its card is open reads as "Removed from your calendar". See [the open card](docs/usage.md).
 - On Omarchy 4.6.2 and later, Close all windows closes the card, which does not reopen, and the

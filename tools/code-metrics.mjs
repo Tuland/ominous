@@ -12,7 +12,7 @@
 // its parent's complexity, not of its parent's size; a `/` starts a
 // regex literal when it follows an operator, an opening bracket or a keyword such as `return`,
 // which is a heuristic. A measuring aid: the Review grades its complexity numbers as the
-// "Design" section of docs/contributing/development.md says ("Complexity"), and a code-quality
+// "Complexity" section of docs/contributing/design.md says, and a code-quality
 // round (the ominous-refactor skill) reads them all; the tool itself fails nothing. It writes no file and runs no program.
 // Exit status: 0 done, 1 a file cannot be read, 2 bad usage.
 import { readFileSync, readdirSync } from "node:fs"

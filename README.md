@@ -159,7 +159,8 @@ rm -f  ~/.config/omarchy/ominous.ics    # your calendar file, if you saved one
 - [Themes](docs/themes.md) — the shipped characters, frame by frame, and how to choose one
 - [Configuration](docs/configuration.md) — `ominous.json` and where your choices are saved
 - [Making a theme](docs/custom-themes.md) — the theme file format
-- [Development](docs/contributing/development.md) — layout, tests, code style, design, drawing the characters
+- [Development](docs/contributing/development.md) — layout, tests, code style, drawing the characters
+- [Design](docs/contributing/design.md) — where code goes, one rule in one place, how a review grades
 - [Security](docs/contributing/security.md) — the review levels, the map of untrusted data, the APIs not allowed
 - [Review gates](docs/contributing/review-gates.md) — the review setup (hook, per-change and release reviews) and why
 - [Changelog](CHANGELOG.md) — what each version changed

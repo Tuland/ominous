@@ -4,7 +4,9 @@
 import { HOLD_MAX_SECONDS, NOTICE_FIELDS, NOTICE_KINDS } from "./card.mjs"
 import { DEFAULTS, MODES, TIMING_MAX_SECONDS, isVeil } from "./config.mjs"
 import { PHASES, normalizeTheme } from "./themes.mjs"
-import { CALENDAR_TEXT_MAX, MEETING_TEXT_MAX, cleanText, hasOwn, hostList, isDateMs, numberOrNaN, resolveJoinHosts, safeUrl } from "./values.mjs"
+import { isDateMs } from "./dates.mjs"
+import { hostList, resolveJoinHosts, safeUrl } from "./links.mjs"
+import { CALENDAR_TEXT_MAX, MEETING_TEXT_MAX, cleanText, commandText, hasOwn, numberOrNaN } from "./values.mjs"
 /** @import { AgendaEvent } from "./agenda.mjs" */
 /** @import { Notice } from "./card.mjs" */
 /** @import { Config } from "./config.mjs" */
@@ -231,7 +233,7 @@ export var PREVIEW_PHASES = {
  *     leadSeconds, tenseSeconds) replace the look's own.
  */
 export function previewPayload(spec, nowMs) {
-  var words = String(spec || "").trim().split(/\s+/)
+  var words = commandText(spec).split(/\s+/)
   var look = hasOwn(PREVIEW_PHASES, words[0]) ? PREVIEW_PHASES[words[0]] : null
   if (!look) return { error: "usage: preview <" + PHASES.join("|") + "> [" + MODES.join("|") + "] [title...]" }
   var hasMode = /** @type {readonly string[]} */ (MODES).indexOf(words[1]) >= 0

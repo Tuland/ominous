@@ -53,10 +53,14 @@ describe("what the marketplace search reads", () => {
     assert.match(manifest.name, /\bMeeting\b/)
   })
 
-  test("the description names OmaCal and the calendar words people search", () => {
-    for (const word of ["Meeting", "alert", "OmaCal", "calendar"])
-      assert.ok(manifest.description.includes(word), "description mentions " + word)
+  test("the description names OmaCal, the calendar services it reads and the calendar file", () => {
+    const words = ["Meeting", "alert", "OmaCal", "Google Calendar", "iCloud", "CalDAV", "calendar file"]
+    assert.deepEqual(words.filter((word) => !manifest.description.includes(word)), [], "words missing from the description")
     assert.doesNotMatch(manifest.description, /meetingbar/i, "no other product's name as a search hook")
+  })
+
+  test("the bar widget's description is the manifest's", () => {
+    assert.equal(manifest.barWidget.description, manifest.description)
   })
 })
 

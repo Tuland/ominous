@@ -5,9 +5,8 @@ description: Steps, pitfalls and past patterns for keeping Ominous one-rule-one-
 
 # Designing a change in Ominous
 
-The rules, their grading and the exceptions are in the "Design" section of
-`docs/contributing/development.md`. Read it first; this skill states no rule of its own, only
-how to apply them safely.
+The rules, their grading and the exceptions are in `docs/contributing/design.md` ("Design" from here on).
+Read it first; this skill states no rule of its own, only how to apply them safely.
 
 ## Steps
 

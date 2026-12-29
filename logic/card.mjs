@@ -3,7 +3,8 @@
 
 import { alertRefusal, eventKey } from "./agenda.mjs"
 import { eventPayload } from "./payloads.mjs"
-import { hasOwn, isDateMs, pad2, valuesByName } from "./values.mjs"
+import { isDateMs, pad2 } from "./dates.mjs"
+import { commandText, hasOwn, valuesByName } from "./values.mjs"
 /** @import { AgendaEvent, AgendaSourceName } from "./agenda.mjs" */
 /** @import { Config } from "./config.mjs" */
 /** @import { Phase, PhaseLook } from "./themes.mjs" */
@@ -284,7 +285,7 @@ export function holdsAlerts(closingUntilMs, isOpen, nowMs) {
  *     and what to print, or why the argument is refused.
  */
 export function holdCommand(arg, nowMs) {
-  var t = String(arg === undefined || arg === null ? "" : arg).trim()
+  var t = commandText(arg)
   var s = /^[0-9]{1,3}$/.test(t) ? Number(t) : NaN
   if (!(s >= 0 && s <= HOLD_MAX_SECONDS)) return { error: "hold takes whole seconds from 0 to " + HOLD_MAX_SECONDS + " (0 ends the hold)" }
   return s === 0 ? { untilMs: 0, message: "hold ended" } : { untilMs: nowMs + s * 1000, message: "ok" }

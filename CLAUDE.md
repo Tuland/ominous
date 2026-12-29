@@ -8,7 +8,7 @@ checks config keys, IPC commands, themes and links).
 ## Layout
 
 Paths and what each is: `docs/contributing/development.md`, "Layout"; where each kind of code
-goes: its "Design" section. Notes for agents:
+goes: `docs/contributing/design.md`. Notes for agents:
 
 - The shell's own plugins (`/usr/share/omarchy/shell/plugins/`) are read only: never edit them.
 - In QML, colors are always `Commons.Color`, through `import qs.Commons as Commons`: Qt 6.12
@@ -56,8 +56,8 @@ goes: its "Design" section. Notes for agents:
   this exemption on its own judgment: before skipping OpenSpec it tells the user the kind, the
   files and why the diff changes no project rule, and the user decides. It says so explicitly
   when a file holds project rules (`.claude/skills/ominous-release/`, `CLAUDE.md`,
-  `openspec/config.yaml`, `docs/contributing/security.md`, the "Design" section of
-  `docs/contributing/development.md`).
+  `openspec/config.yaml`, `docs/contributing/security.md`,
+  `docs/contributing/design.md`).
 - After archiving a change, read the section "When a release is worth it" of
   `.claude/skills/ominous-release/SKILL.md` (that section only, not the whole skill) and do what
   it says. Releases follow the `ominous-release` skill.

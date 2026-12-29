@@ -1,7 +1,8 @@
 // The calendar file as a meeting source, read only while OmaCal is not found: the user's export
 // at a fixed path, the command that reads it within fixed bounds, and what each read gives.
 
-import { CALENDAR_TEXT_MAX, calendarKey, cleanText, isDateMs, utf8Over } from "../values.mjs"
+import { isDateMs } from "../dates.mjs"
+import { CALENDAR_TEXT_MAX, calendarKey, cleanText, utf8Over } from "../values.mjs"
 import { AGENDA_TIMEOUT_SECONDS, boundedCommand } from "./omacal.mjs"
 import { icsWindow, readIcs } from "./ics.mjs"
 /** @import { AgendaError, AgendaEvent, RuleAnswer } from "../agenda.mjs" */

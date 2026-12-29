@@ -186,7 +186,7 @@ describe("ominous skills", () => {
 })
 
 describe("one home per rule", () => {
-  // docs/contributing/development.md, "Design": a rule is written in one contributor file and
+  // docs/contributing/design.md, "Docs": a rule is written in one contributor file and
   // the others point to it. Each anchor is a distinctive phrase of one rule's conditions, with
   // the only file allowed to hold it; white space is collapsed, so a wrapped line still matches.
   const HOMES = [
@@ -194,11 +194,11 @@ describe("one home per rule", () => {
     ["hold 0 ends it", "docs/contributing/development.md"],                           // Checks
     ["`Globals:`", "docs/contributing/development.md"],                               // Code style
     ["approximates what they want", "docs/contributing/development.md"],              // Settings
-    ["Only copies the diff adds count", "docs/contributing/development.md"],          // Design, grading
-    ["never reaching into the file that uses them", "docs/contributing/development.md"], // Architecture
-    ["never against a loose string literal", "docs/contributing/development.md"],    // Design, closed sets
-    ["Icon names, layout values and ids are not user text", "docs/contributing/development.md"], // Design, QML text
-    ["never on every poll or tick", "docs/contributing/development.md"],             // Design, log lines
+    ["Only copies the diff adds count", "docs/contributing/design.md"],          // Design, grading
+    ["never reaching into the file that uses them", "docs/contributing/design.md"], // Architecture
+    ["never against a loose string literal", "docs/contributing/design.md"],    // Design, closed sets
+    ["Icon names, layout values and ids are not user text", "docs/contributing/design.md"], // Design, QML text
+    ["never on every poll or tick", "docs/contributing/design.md"],             // Design, log lines
     ["Unit tests, lint, art check", "docs/contributing/security.md"],                 // the three review levels
     ["one security review per diff", "openspec/config.yaml"],                         // the Review task
     ["Audit: full at", ".claude/skills/ominous-release/SKILL.md"],                    // the audit record

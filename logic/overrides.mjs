@@ -1,8 +1,9 @@
 // The panel's settings (overrides.json) over the config file, the commands that set and reset
 // them, and `save`, which writes the settings in use back to ominous.json.
 
-import { CONFIG_FIELDS, DEFAULTS, LATEST_EPOCH, MAX_CONFIG_CHARS, MODES, SETTING_KEYS, checkConfig, inlineJson, resolveMode, resolveThemes, settingMode, settingValue, stripJsonc } from "./config.mjs"
-import { JOIN_DIFF_KEYS, clone, hasOwn, isPlainObject, quoted, resolveJoinHosts, sameJson } from "./values.mjs"
+import { CONFIG_FIELDS, DEFAULTS, LATEST_EPOCH, MAX_CONFIG_CHARS, MODES, SETTING_KEYS, checkConfig, resolveMode, resolveThemes, settingMode, settingValue, stripJsonc } from "./config.mjs"
+import { JOIN_DIFF_KEYS, resolveJoinHosts } from "./links.mjs"
+import { clone, commandText, hasOwn, inlineJson, isPlainObject, quoted, sameJson } from "./values.mjs"
 /** @import { Config, Mode, ThemeChoice } from "./config.mjs" */
 
 // ---------------------------------------------------------------- Panel settings
@@ -263,7 +264,7 @@ export function setValues(key, value, values, fileConfig) {
  *     when ok and changed, is the new set to save.
  */
 export function resetCommand(spec, values) {
-  var key = String(spec || "").trim()
+  var key = commandText(spec)
   if (key === "all")
     return { ok: true, all: true, values: {}, message: "every panel setting, the saved mode and the saved characters back to ominous.json or the default; " + NEXT_ALERT }
   if (OVERRIDE_KEYS.indexOf(key) < 0) return { ok: false, message: "unknown key " + quoted(key) + "; " + SET_USAGE }
@@ -281,7 +282,7 @@ export function resetCommand(spec, values) {
  * @returns {{mode: string, error: string}} mode is "" when refused.
  */
 export function modeCommand(spec) {
-  var m = String(spec || "").trim()
+  var m = commandText(spec)
   if (MODES.indexOf(/** @type {Mode} */ (m)) < 0) return { mode: "", error: 'usage: mode "professional" or mode "playful"' }
   return { mode: m, error: "" }
 }

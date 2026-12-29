@@ -487,7 +487,7 @@ describe("names every object has, in a parsed status", () => {
 })
 
 describe("the panel's controls", () => {
-  // docs/contributing/development.md, "Design": a table keyed by a closed set has an invariant
+  // docs/contributing/design.md: a table keyed by a closed set has an invariant
   // test. PANEL_CONTROLS is the set; PANEL_ROWS draws each row with one of them, and
   // ROW_BUILDERS has one builder for each.
   test("PANEL_CONTROLS, the controls of PANEL_ROWS and the keys of ROW_BUILDERS are the same set", () => {

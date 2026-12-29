@@ -1,7 +1,9 @@
 // The agenda and the calendar list: which events alert and when, OmaCal's calendar list, and
 // the status snapshot. Each meeting source reads its own data: logic/sources/.
 
-import { CALENDAR_TEXT_MAX, MAX_CALENDARS, calendarKey, cleanText, isDateMs, safeUrl, utf8Over, valuesByName } from "./values.mjs"
+import { isDateMs } from "./dates.mjs"
+import { safeUrl } from "./links.mjs"
+import { CALENDAR_TEXT_MAX, MAX_CALENDARS, calendarKey, cleanText, utf8Over, valuesByName } from "./values.mjs"
 import { OMACAL_SOURCE, boundedCommand, omacalScript } from "./sources/omacal.mjs"
 import { CALENDAR_FILE_SOURCE, calendarFileWindow } from "./sources/calendar-file.mjs"
 /** @import { CalendarFile } from "./sources/calendar-file.mjs" */

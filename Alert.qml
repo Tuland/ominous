@@ -26,7 +26,7 @@ Item {
   id: root
 
   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
-  readonly property string stateDir: Quickshell.env("HOME") + "/.local/state/ominous"
+  readonly property string stateDir: Quickshell.env("HOME") + "/" + Logic.STATE_DIR
   property var shell: null
   property var manifest: null
 

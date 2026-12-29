@@ -3,7 +3,7 @@
 
 import { rotationPool } from "./characters.mjs"
 import { FALLBACK_THEMES, MODES, STRATEGY_NAMES, isStrategy } from "./config.mjs"
-import { cleanText, hasOwn, isPlainObject, isThemeName, numberOrNaN, quoted, sameJson, valuesByName } from "./values.mjs"
+import { cleanText, commandText, hasOwn, isPlainObject, isThemeName, numberOrNaN, parseCappedJson, quoted, sameJson, valuesByName } from "./values.mjs"
 /** @import { Mode, ThemeChoice } from "./config.mjs" */
 
 // ---------------------------------------------------------------- Themes
@@ -229,11 +229,7 @@ export function themeEmoji(raw) {
  *     emoji (themeEmoji) or "", and "ok" or "invalid".
  */
 export function parseThemeText(text) {
-  /** @type {*} */
-  var raw = null
-  if (text.length <= MAX_THEME_CHARS) {
-    try { raw = JSON.parse(text) } catch (e) { raw = null }
-  }
+  var raw = parseCappedJson(text, MAX_THEME_CHARS)
   var theme = raw === null ? null : normalizeTheme(raw)
   return { theme: theme, emoji: themeEmoji(raw), status: theme ? "ok" : "invalid" }
 }
@@ -527,7 +523,7 @@ export function themeTable(rows, effective) {
  *     the new saved choice.
  */
 export function themeCommand(spec, overrides, available, activeMode) {
-  var words = String(spec || "").trim().split(/\s+/).filter(function(w) { return w !== "" })
+  var words = commandText(spec).split(/\s+/).filter(function(w) { return w !== "" })
   var mode = words.length === 2 ? words[1] : ""
   if (words.length < 1 || words.length > 2 || (mode !== "" && /** @type {readonly string[]} */ (MODES).indexOf(mode) < 0)) return { error: THEME_USAGE }
   /** @type {ThemeChoice} */

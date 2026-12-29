@@ -192,16 +192,19 @@ describe("demo status", () => {
   })
 })
 
+/** Whether a running demo refuses a command, with everything else ready. */
+const refusedInDemo = (verb) => L.commandRefusal(verb, { demo: true, ready: true, cardReady: true }) === L.DEMO_REFUSAL
+
 describe("during a demo", () => {
   test("the commands that change something are refused; the ones that print are not", () => {
     for (const v of ["set", "reset", "save", "mode", "theme", "pin", "exclude", "include", "adopt", "test", "preview", "calendars"])
-      assert.equal(L.demoRefuses(v), true, v)
+      assert.equal(refusedInDemo(v), true, v)
     for (const v of ["status", "config", "themes", "defaults", "help", "hold", "demo", "next", "excluded"])
-      assert.equal(L.demoRefuses(v), false, v)
+      assert.equal(refusedInDemo(v), false, v)
   })
 
   test("the refused verbs, as a set (pinned before the command table)", () => {
-    assert.deepEqual([...L.DEMO_REFUSED].sort(),
+    assert.deepEqual(Object.keys(L.COMMANDS).filter(refusedInDemo).sort(),
       ["adopt", "calendars", "exclude", "include", "mode", "pin", "preview", "reset", "save", "set", "test", "theme"])
   })
 
@@ -235,7 +238,6 @@ describe("the command table", () => {
   test("names every object has, and a non-string, are no command", () => {
     for (const v of ["__proto__", "constructor", "toString", "hasOwnProperty", 7, null, undefined, ["set"], { toString: () => "set" }]) {
       assert.equal(L.commandOf(v), null, String(v))
-      assert.equal(L.demoRefuses(v), false, String(v))
       assert.equal(L.commandRefusal(v, { demo: true, ready: false, cardReady: false }), "", String(v))
     }
   })

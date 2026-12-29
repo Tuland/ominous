@@ -3,7 +3,7 @@
 // events it does not read. A "wall" time is a date and time's fields taken as if UTC, so day
 // arithmetic on it never meets a change of offset.
 
-import { hasOwn } from "../values.mjs"
+import { hasOwn, unique } from "../values.mjs"
 /** @import { AgendaError, AgendaEvent } from "../agenda.mjs" */
 
 // The properties an event's join link is read from: the first one the event holds. Never a
@@ -256,7 +256,7 @@ export function icsNumbers(value, limit, signed) {
   if (texts.length > ICS_MAX_LIST) return null
   var numbers = texts.map(function(t) { return /^[+-]?\d+$/.test(t) ? Number(t) : 0 })
   if (numbers.some(function(n) { return n === 0 || Math.abs(n) > limit || (n < 0 && !signed) })) return null
-  return numbers.filter(function(n, i) { return numbers.indexOf(n) === i })
+  return unique(numbers)
 }
 
 /**

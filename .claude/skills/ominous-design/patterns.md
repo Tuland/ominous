@@ -1,6 +1,6 @@
 # Patterns: how past changes applied the rules
 
-The rules are in the "Design" section of `docs/contributing/development.md` and in the map of
+The rules are in `docs/contributing/design.md` ("Design" from here on) and in the map of
 `docs/contributing/security.md`; this file states none of its own. Each entry is a lesson paid
 for in an archived change: what the code did first, what was adopted, the recipe, and the
 change folders it came from (archived, `ls openspec/changes/archive/`, or still open under
@@ -83,7 +83,7 @@ Read only the sections that `SKILL.md`'s index names for what you are writing.
 ### A regex on untrusted text
 - Did: trailing dots were stripped with `/\.+$/`, which backtracks quadratically on a long
   input.
-- Better: a loop (`hostOf` in `logic/values.mjs`).
+- Better: a loop (`hostOf` in `logic/links.mjs`).
 - Recipe: on untrusted text, avoid a regex whose repeated part can fail late (a repeat at its
   end, nested repeats); write a loop, and add a timing test on a very long input.
 - Precedent: 2026-10-07-harden-join-and-config, n = 1

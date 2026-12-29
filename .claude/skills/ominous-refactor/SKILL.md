@@ -5,10 +5,10 @@ description: Run a guided code-quality round on Ominous and turn it into an Open
 
 # A code-quality round in Ominous
 
-A round finds what makes the code hard to change, checks every finding on the files, and ends in
-an OpenSpec change scoped as rules. The rules it applies are in the "Design" section of
-`docs/contributing/development.md`; this skill states none of its own. How to apply them while
-writing code: the `ominous-design` skill.
+A round finds what makes the code hard to change, checks every finding on the files, and ends in an
+OpenSpec change scoped as rules. The rules it applies are in `docs/contributing/design.md`
+("Design" from here on); this skill states none of its own. How to apply them while writing code:
+the `ominous-design` skill.
 
 ## When
 
@@ -24,12 +24,12 @@ writing code: the `ominous-design` skill.
    literals compared, repeated numbers) and take `git grep -c` counts for the
    patterns you suspect. Only measurements go in the brief as settled facts, each with the
    command that gave it.
-2. **Brief two readers in separate contexts**, with the same neutral brief and nothing of your
-   own findings or hypotheses. The brief holds:
+2. **Brief a reader in a separate context**, with a neutral brief and nothing of your own
+   findings or hypotheses. The brief holds:
    - the scope (the folders of the area);
    - read-only rules: no writes anywhere, no network, no command that changes files, the session
      or the shell IPC;
-   - the project's constraints: the "Design" section, the APIs not allowed in
+   - the project's constraints: the "Design" page, the APIs not allowed in
      `docs/contributing/security.md`, and no names made at run time (the IPC functions are typed
      one per verb, `tsc` checks the modules, and the release audit looks names up literally);
    - four lenses, each described by its content:
@@ -42,15 +42,15 @@ writing code: the `ominous-design` skill.
        arguments (`withLook` with null arguments); temporary fields (the `save*` fields of
        `Service.qml`); pairs where named fields belong (`JOIN_SERVICES`); and the usual long
        function, duplicated code, shotgun surgery, feature envy. These are lenses for the
-       round: only the "Design" section grades a finding;
+       round: only the "Design" page grades a finding;
      - conventions and declarative tables with literal keys, within the constraints above;
      - where a log line on a change would have shortened a past debugging, and what must never
        be logged;
    - the answer as a table: rule, place (file:line), reason, cost, risk; a split names the
      questions each new function answers (Design, "Complexity"), never a line count.
-3. **Merge** the two answers into one table by area. Each row says who found it and where the
-   readers disagree; your own findings join here as a third source. Check every row on the
-   files, and drop what does not hold with its reason.
+3. **Merge** the reader's answer with your own findings into one table by area. Each row says
+   who found it and where you disagree. Check every row on the files, and drop what does not
+   hold with its reason.
 4. **Check the rejected list** below. An item comes back only when its condition is met.
 5. **Scope with the user.** The resulting change names only rules, principles and constraints,
    never a line-by-line plan, and it is placed before the change it makes easier.
@@ -85,7 +85,7 @@ longer holds, and then the whole conclusion is weighed again, not only the part 
   `tests/style.test.mjs` reads the blocks in place. Decision 1 of
   `2026-12-20-service-files-and-commands` still holds.
 - **`CONFIG_FIELDS` carrying the name of its check** (`logic/config.mjs`): rejected, as a
-  schema-driven checker is an abstraction the "Design" section avoids ("Free, signals, avoid").
+  schema-driven checker is an abstraction the "Design" page avoids ("Free, signals, avoid").
 - **The ok/loading/invalid loop of `pickTheme` as a table** (`logic/themes.mjs`): rejected, as
   the precedence (the user's file, the shipped one, the fallback) is documented in that order
   and reads best as that order.

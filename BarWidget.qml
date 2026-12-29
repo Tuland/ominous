@@ -31,7 +31,7 @@ BarWidget {
   id: root
 
   readonly property string pluginId: root.moduleName || "io.github.tuland.ominous"
-  readonly property string configPath: Quickshell.env("HOME") + "/.config/omarchy/ominous.json"
+  readonly property string configPath: Quickshell.env("HOME") + "/" + Logic.CONFIG_PATH
   // The md-bomb glyph (U+F0691), the same in every state.
   readonly property string icon: "\uDB81\uDE91"
 

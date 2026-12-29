@@ -1077,6 +1077,21 @@ describe("every file parser refuses a text over its cap", () => {
     })
 })
 
+describe("shared helpers", () => {
+  test("unique keeps each value once, in the order it first appears, in a new list", () => {
+    const list = ["b", "a", "b", "c", "a"]
+    assert.deepEqual(L.unique(list), ["b", "a", "c"])
+    assert.deepEqual(list, ["b", "a", "b", "c", "a"])
+    assert.deepEqual(L.unique([]), [])
+  })
+
+  test("commandText trims a command's argument, and gives an empty text for none", () => {
+    assert.equal(L.commandText("  marine playful "), "marine playful")
+    assert.equal(L.commandText("0"), "0")
+    for (const none of ["", "   ", null, undefined]) assert.equal(L.commandText(none), "", String(none))
+  })
+})
+
 describe("setting keys", () => {
   // Lists that must agree: SETTING_KEYS is DEFAULTS with `themes` as one key per mode.
   test("SETTING_KEYS: the keys of DEFAULTS, themes split by MODES, in order", () => {

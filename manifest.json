@@ -5,7 +5,7 @@
   "version": "0.5.0",
   "author": "Tullio Landoni",
   "license": "MIT",
-  "description": "Meeting alerts from OmaCal (or an exported calendar file): a big card in the middle of the screen before each meeting, professional or with angry pixel-art faces.",
+  "description": "Meeting alerts from OmaCal (Google Calendar, iCloud, CalDAV) or an exported calendar file: a big card in the middle of the screen before each meeting, professional or with angry pixel-art faces.",
   "kinds": [
     "service",
     "overlay",
@@ -18,7 +18,7 @@
   },
   "barWidget": {
     "displayName": "Ominous Meeting",
-    "description": "Meeting alerts from OmaCal (or an exported calendar file): a big card in the middle of the screen before each meeting, professional or with angry pixel-art faces.",
+    "description": "Meeting alerts from OmaCal (Google Calendar, iCloud, CalDAV) or an exported calendar file: a big card in the middle of the screen before each meeting, professional or with angry pixel-art faces.",
     "category": "Time",
     "defaultSection": "right",
     "allowMultiple": false

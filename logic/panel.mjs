@@ -3,13 +3,15 @@
 
 import { agendaErrorText } from "./agenda.mjs"
 import { HOLD_MAX_SECONDS, clockLabel } from "./card.mjs"
-import { isCharacterName, localDay, rotationPool } from "./characters.mjs"
+import { isCharacterName, rotationPool } from "./characters.mjs"
 import { LATEST_EPOCH, MODES, STRATEGY_NAMES, defaultsFor, isStrategy, isVeil } from "./config.mjs"
 import { VEIL_THEME_WORD, configSources, fileValues, setSpec, withOverrides } from "./overrides.mjs"
 import { FALLBACK_EMOJI, STRATEGY_GROUPS, themeEmoji } from "./themes.mjs"
 import { CALENDAR_FILE_PATH, CALENDAR_FILE_SOURCE } from "./sources/calendar-file.mjs"
 import { OMACAL_SOURCE } from "./sources/omacal.mjs"
-import { CALENDAR_TEXT_MAX, DEFAULT_JOIN_HOSTS, JOIN_DIFF_KEYS, JOIN_SERVICE_NAMES, OPTIONAL_JOIN_HOSTS, cleanText, clone, hasOwn, hostsOfServices, isServiceHost, sameJson, serviceHostsIn, valuesByName } from "./values.mjs"
+import { localDay } from "./dates.mjs"
+import { DEFAULT_JOIN_HOSTS, JOIN_DIFF_KEYS, JOIN_SERVICE_NAMES, OPTIONAL_JOIN_HOSTS, hostsOfServices, isServiceHost, serviceHostsIn } from "./links.mjs"
+import { CALENDAR_TEXT_MAX, cleanText, clone, commandText, hasOwn, sameJson, unique, valuesByName } from "./values.mjs"
 /** @import { AgendaError, AgendaSourceName, ReadResult } from "./agenda.mjs" */
 /** @import { Config, ThemeChoice } from "./config.mjs" */
 /** @import { ConfigSource } from "./overrides.mjs" */
@@ -762,7 +764,7 @@ export function joinServicesRemoved(on, cfg) {
   var kept = (cfg.joinServicesRemove || []).filter(function(n) {
     return on.indexOf(menuValue("service", n)) < 0 && serviceHostsIn(n, baseHosts).length === 0
   })
-  return unticked.concat(kept.filter(function(n, i) { return unticked.indexOf(n) < 0 && kept.indexOf(n) === i }))
+  return unticked.concat(unique(kept.filter(function(n) { return unticked.indexOf(n) < 0 })))
 }
 
 /**
@@ -778,7 +780,7 @@ export function joinHostsRemoved(on, cfg) {
   var unticked = (cfg.joinHosts || []).filter(function(h) {
     return !isServiceHost(h) && on.indexOf(menuValue("host", h)) < 0
   })
-  var all = before.concat(unticked.filter(function(h, i) { return before.indexOf(h) < 0 && unticked.indexOf(h) === i }))
+  var all = before.concat(unique(unticked.filter(function(h) { return before.indexOf(h) < 0 })))
   return all.filter(function(h) { return on.indexOf(menuValue("host", h)) < 0 })
 }
 
@@ -795,8 +797,7 @@ export function joinHostsAdded(on, cfg, servicesRemove) {
   var baseHosts = cfg.joinHosts || []
   var removedByService = hostsOfServices(servicesRemove)
   var hosts = on.map(parseMenuValue).filter(function(entry) { return entry.kind === "host" && entry.name !== "" }).map(function(entry) { return entry.name })
-  var added = hosts.filter(function(h) { return !(baseHosts.indexOf(h) >= 0 && removedByService.indexOf(h) < 0) })
-  return added.filter(function(h, i) { return added.indexOf(h) === i })
+  return unique(hosts.filter(function(h) { return !(baseHosts.indexOf(h) >= 0 && removedByService.indexOf(h) < 0) }))
 }
 
 /**
@@ -927,9 +928,6 @@ export var DEMO_CHARACTERS = [{ name: "boss", emoji: "👔" }, { name: "marine",
 /** OmaCal's calendars as a demo lists them (the shape of parseCalendars's list). */
 export var DEMO_CALENDARS = [{ name: "Personal", value: "personal" }, { name: "work@example.com", value: "work@example.com" }]
 
-/** The commands refused while a demo runs (COMMANDS, `demo: "refuse"`). */
-export var DEMO_REFUSED = Object.keys(COMMANDS).filter(function(v) { return COMMANDS[v].demo === "refuse" })
-
 /**
  * Reads the `demo` command: `0` ends a demo; `"<scene> <seconds>"` starts one, a scene of
  * DEMO_SCENES and whole seconds from 1 to DEMO_MAX_SECONDS, digits only.
@@ -939,7 +937,7 @@ export var DEMO_REFUSED = Object.keys(COMMANDS).filter(function(v) { return COMM
  *     seconds, or why the argument is refused.
  */
 export function demoCommand(spec) {
-  var t = String(spec === undefined || spec === null ? "" : spec).trim()
+  var t = commandText(spec)
   if (t === "0") return { scene: "", seconds: 0 }
   var m = /^([a-z]+)\s+([0-9]{1,2})$/.exec(t)
   var s = m ? Number(m[2]) : NaN
@@ -1086,18 +1084,6 @@ export function demoStatus(scene, run) {
   ])
   status.demo = { scene: scene, look: { moreOpen: sc.look.moreOpen, top: sc.look.top } }
   return status
-}
-
-/**
- * Whether a command is refused while a demo runs (COMMANDS). `status`, `config`, `themes`,
- * `defaults`, `help`, `hold`, `demo` and the other commands that only print are not.
- *
- * @param {*} verb The command; untrusted.
- * @returns {boolean}
- */
-export function demoRefuses(verb) {
-  var c = commandOf(verb)
-  return !!c && c.demo === "refuse"
 }
 
 /**

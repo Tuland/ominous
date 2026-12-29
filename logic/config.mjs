@@ -3,7 +3,8 @@
 // choices kept in the state files.
 
 import { OVERRIDE_KEYS, overrideLabel } from "./overrides.mjs"
-import { DEFAULT_JOIN_HOSTS, JOIN_SERVICE_NAMES, MAX_CALENDARS, OPTIONAL_JOIN_HOSTS, THEME_NAME_PATTERN, calendarKey, checkHostList, clone, hasOwn, isPlainObject, isThemeName, numberOrNaN, parseCappedJson, quoted, valuesByName } from "./values.mjs"
+import { DEFAULT_JOIN_HOSTS, JOIN_SERVICE_NAMES, OPTIONAL_JOIN_HOSTS, checkHostList } from "./links.mjs"
+import { MAX_CALENDARS, THEME_NAME_PATTERN, calendarKey, clone, hasOwn, inlineJson, isPlainObject, isThemeName, numberOrNaN, parseCappedJson, quoted, valuesByName } from "./values.mjs"
 
 // ---------------------------------------------------------------- Config and saved state
 
@@ -516,6 +517,15 @@ export function stripJsonc(text) {
   return res
 }
 
+/** Where ominous.json is, from the home folder. No setting and no command change it. */
+export var CONFIG_PATH = ".config/omarchy/ominous.json"
+
+/**
+ * The folder of the files Ominous writes by itself, from the home folder. The card and the
+ * service share its state.json.
+ */
+export var STATE_DIR = ".local/state/ominous"
+
 /**
  * The longest ominous.json read or saved, in characters: it is parsed on the shell's thread.
  * Over it the file reads as one that cannot be read, and the save refuses it.
@@ -561,19 +571,6 @@ export function parseConfig(text, epoch) {
   var checked = checkConfig(raw, epoch)
   return { config: checked.config, error: error, unknownKeys: unknownKeys, ignored: checked.ignored, ignoredKeys: checked.ignoredKeys,
           setKeys: checked.setKeys }
-}
-
-/**
- * A value as JSON on one line, with a space after each comma and colon.
- *
- * @param {*} v A string, number, boolean, null, list or plain object.
- * @returns {string}
- */
-export function inlineJson(v) {
-  if (Array.isArray(v)) return "[" + v.map(inlineJson).join(", ") + "]"
-  if (v && typeof v === "object")
-    return "{" + Object.keys(v).map(function(/** @type {string} */ k) { return " " + JSON.stringify(k) + ": " + inlineJson(v[k]) }).join(",") + (Object.keys(v).length ? " " : "") + "}"
-  return JSON.stringify(v)
 }
 
 /**
