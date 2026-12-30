@@ -15,7 +15,7 @@ import { FALLBACK_EMOJI, STRATEGY_GROUPS, themeEmoji } from "../logic/themes.mjs
 import { CALENDAR_TEXT_MAX, cleanText, hasOwn, sameJson, valuesByName } from "../logic/values.mjs"
 /** @import { Config, Mode } from "../logic/config.mjs" */
 /** @import { ConfigSource } from "../logic/overrides.mjs" */
-/** @import { JoinNote } from "../logic/panel.mjs" */
+/** @import { CommandOutcomes, JoinNote } from "../logic/panel.mjs" */
 
 // ---------------------------------------------------------------- Rows and texts
 // What the bar panel shows, built from the `status` object (Service.statusObject, or the JSON of
@@ -606,7 +606,8 @@ var RESULT_KEYS_MAX = 5
  * The panel's line for each outcome (OUTCOMES) of the two commands whose result it shows: a save,
  * and a reset of every setting. A test ties the kinds.
  *
- * @type {{save: Record<typeof OUTCOMES.save[number], (o: *) => string>, reset: {all: (o: *) => string}}}
+ * @type {{save: Record<typeof OUTCOMES.save[number], (o: CommandOutcomes["save"]) => string>,
+ *     reset: {all: (o: CommandOutcomes["reset"]) => string}}}
  */
 export var RESULT_LINES = {
   save: {

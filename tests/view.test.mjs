@@ -214,6 +214,82 @@ describe("every outcome has its words", () => {
   })
 })
 
+// A field misspelt in a text, or no longer given, reads as "undefined". tsc sees it where logic/
+// makes the outcome (CommandOutcomes); it does not read Service.qml, which makes the others.
+describe("no reply says \"undefined\"", () => {
+  const NAMES = ["boss", "classic", "marine", "shiba"]
+  const clean = (said, what) => {
+    assert.ok(said.length > 0, what + " says nothing")
+    assert.doesNotMatch(said, /undefined|null|NaN|\[object/, what)
+  }
+
+  /** The fields of an outcome that Service.qml writes: each must be in the function that writes it. */
+  const fromService = (name, fields) => {
+    const body = read("Service.qml").split("  function " + name + "(")[1].split("\n  }\n")[0]
+    for (const k of Object.keys(fields)) assert.match(body, new RegExp("[{,]\\s*" + k + ": "), name + " gives no " + k)
+    return fields
+  }
+
+  test("each outcome of each command, in the terminal and in the panel", () => {
+    const theme = (spec) => L.themeCommand(spec, {}, NAMES, "professional")
+    const set = (spec, values = {}) => L.setCommand(spec, values, L.normalizeConfig({}))
+    const failed = ["state.json"]
+    const keys = ["mode", "dim"]
+    const outcomes = {
+      test: [{ kind: "ok" }, { kind: "failed" }],
+      preview: [L.previewPayload("no-phase", 0), { kind: "ok" }, { kind: "failed" }],
+      themes: [fromService("cmdThemes", { kind: "list", catalog: NAMES.map((name) => ({ name, source: "shipped" })),
+                                          effective: { professional: "classic", playful: "shuffle" }, rotation: { exclude: ["boss"], next: "shiba" } })],
+      theme: ["", "shuffle professional", "nobody", "reset", "reset playful", "shiba playful", "marine professional"].map(theme),
+      set: [set("x".repeat(L.MAX_OVERRIDES_CHARS + 1)), set(""), set("joinHosts []"), set("leadSeconds soon"),
+            set("leadSeconds 90", { calendars: ["c".repeat(L.MAX_OVERRIDES_CHARS)] }), set("leadSeconds 60"), set("leadSeconds 90")],
+      reset: [...["joinHosts", "dim", "leadSeconds"].map((key) => L.resetCommand(key, { leadSeconds: 90 })),
+              { ...L.resetCommand("all", {}), ...fromService("cmdReset", { failed }) }],
+      mode: ["", "playful"].map(L.modeCommand),
+      hold: ["soon", "0", "30"].map((spec) => L.holdCommand(spec, 0)),
+      demo: ["", "0", "basic 5"].map(L.demoCommand),
+      config: [fromService("cmdConfig", { kind: "text", text: "{}" })],
+      save: [{ kind: "unreadable" }, { kind: "changed" }, L.sizeRefusal(L.MAX_CONFIG_CHARS + 1), L.saveRefusal({ error: "broken", ignoredKeys: [] }),
+             L.saveRefusal({ error: "", ignoredKeys: keys }), L.saveRefusal({ error: "", ignoredKeys: Array(9).fill("dim") }),
+             fromService("saveWrite", { kind: "not-written", file: "ominous.json" }),
+             ...["restored", "not-restored"].map((kind) => fromService("saveReadBack", { kind, keys })),
+             fromService("cmdSave", { kind: "nothing", failed }), fromService("cmdSave", { kind: "saved", keys, backup: true, failed })],
+      help: [{ kind: "text" }],
+      calendars: [{ kind: "reading" }]
+    }
+    for (const [verb, kinds] of Object.entries(L.OUTCOMES)) {
+      assert.deepEqual([...new Set(outcomes[verb].map((o) => o.kind))].sort(), [...kinds].sort(), verb)
+      for (const o of outcomes[verb]) {
+        clean(V.replyText(verb, o), verb + " " + o.kind)
+        if (V.RESULT_LINES[verb]?.[o.kind]) clean(V.resultLine(verb, o), "the panel's " + verb + " " + o.kind)
+      }
+    }
+    clean(V.replyText("nope", { kind: "unknown-command", verb: "nope" }), "unknown-command")
+  })
+
+  test("each report: next, pin, the pool and the defaults", () => {
+    const state = (o) => ({ ...L.parseServiceState(""), ...o })
+    const ctx = (o) => ({ state: state({ exclude: ["boss"] }), catalog: [...NAMES, "extra"], professional: "classic", playful: "shuffle", next: "shiba", ...o })
+    const next = (verb, spec, o) => [verb, { ...fromService(verb === "pin" ? "cmdPin" : "cmdNext", { playful: ctx(o).playful }), ...L.nextCommand(verb, spec, ctx(o)) }]
+    const pool = (verb, spec, o) => [verb, L.excludeCommand(verb, spec, ctx(o))]
+    const defaults = (verb, spec, epoch) => [verb, L.defaultsCommand(verb, spec, { state: state({ epoch }), setKeys: ["dim"], savedMode: true, savedThemes: { playful: "shiba" }, panelKeys: ["leadSeconds"] })]
+    const full = state({ exclude: Array.from({ length: L.MAX_STATE_NAMES }, (_, i) => "gone" + i) })
+    const reports = [
+      next("next", ""), next("next", "", { playful: "marine" }), next("pin", ""), next("pin", "shiba", { playful: "marine" }),
+      ...["nobody", "classic", "boss", "shiba"].map((name) => next("pin", name)),
+      pool("excluded", ""), pool("excluded", "", { state: state({}), catalog: [] }), pool("include", ""), pool("include", "shiba"), pool("include", "boss"),
+      ...["", "nobody", "classic", "boss", "shiba"].map((name) => pool("exclude", name)),
+      pool("exclude", "shiba", { catalog: NAMES }), pool("exclude", "shiba", { state: full }),
+      ...[1, L.LATEST_EPOCH, L.LATEST_EPOCH + 1].map((epoch) => defaults("defaults", "", epoch)),
+      ...["latest", "1", "nope"].map((spec) => defaults("adopt", spec, 1)), defaults("adopt", "latest", L.LATEST_EPOCH + 1)
+    ]
+    assert.deepEqual([...new Set(reports.map(([verb]) => verb))].sort(), Object.keys(V.REPORTS).sort())
+    assert.deepEqual([...new Set(reports.map(([, d]) => d.reason).filter(Boolean))].sort(), [...L.REFUSE_REASONS].sort())
+    assert.deepEqual([...new Set(reports.map(([, d]) => d.action))].sort(), [...L.COMMAND_ACTIONS].sort())
+    for (const [verb, d] of reports) clean(V.replyText(verb, d), [verb, d.action, d.reason].join(" "))
+  })
+})
+
 describe("the lists of view/ and of logic/ agree", () => {
   test("a card's word for each notice field, mode and kind of host", () => {
     assert.deepEqual(Object.keys(V.NOTICE_FIELD_TEXTS), L.NOTICE_FIELDS.map((f) => f[0]))

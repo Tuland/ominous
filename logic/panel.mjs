@@ -11,6 +11,8 @@ import { JOIN_DIFF_KEYS, JOIN_SERVICE_NAMES, OPTIONAL_JOIN_HOSTS, hostsOfService
 import { clone, commandText, hasOwn, sameJson, unique } from "./values.mjs"
 /** @import { AgendaError, AgendaSourceName, ReadResult } from "./agenda.mjs" */
 /** @import { Config, ThemeChoice } from "./config.mjs" */
+/** @import { SaveRefusal, SetOutcome, modeCommand, resetCommand } from "./overrides.mjs" */
+/** @import { ThemeOutcome } from "./themes.mjs" */
 
 // ---------------------------------------------------------------- Menus
 // What the panel's menus of ticks send, and the entries of the Join hosts menu.
@@ -295,6 +297,26 @@ export var OUTCOMES = /** @type {const} */ ({
   help: ["text"],
   calendars: ["reading"]
 })
+
+/**
+ * @typedef {Object} CommandOutcomes  What a reply may read of each command's outcome besides `kind`:
+ *     what its function in logic/ returns, and what Service.qml writes, which `tsc` does not read
+ *     (tests/view.test.mjs says every reply). `{}`: nothing.
+ * @property {{}} test
+ * @property {{}} preview
+ * @property {{catalog: {name: string, source: string}[], effective: {professional: string, playful: string},
+ *     rotation: {exclude: string[], next: string}}} themes
+ * @property {Required<ThemeOutcome>} theme
+ * @property {Required<SetOutcome>} set
+ * @property {ReturnType<typeof resetCommand> & {failed: string[]}} reset
+ * @property {ReturnType<typeof modeCommand>} mode
+ * @property {{}} hold
+ * @property {{}} demo
+ * @property {{text: string}} config
+ * @property {Pick<SaveRefusal, "keys"> & {file: string, backup: boolean, failed: string[]}} save
+ * @property {{}} help
+ * @property {{}} calendars
+ */
 
 /**
  * Why a command is refused now, in the order the service checks: a running demo that refuses

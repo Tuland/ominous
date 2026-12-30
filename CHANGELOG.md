@@ -9,7 +9,8 @@ All notable changes to Ominous are listed here. The format follows
 ### Added
 - Without OmaCal, meetings come from a calendar file you export and save as
   `~/.config/omarchy/ominous.ics` (Google Calendar, Outlook or any iCalendar export), with fewer
-  features; with OmaCal installed nothing changes. See [Without OmaCal](README.md#without-omacal).
+  features; with OmaCal installed nothing changes. The file is read whatever language your system
+  uses. See [Without OmaCal](README.md#without-omacal).
   The bar panel shows the file's age, and `status` names the source in use (`agendaSource`,
   `agendaSources`).
 - With the calendar file, a card whose meeting is marked cancelled says "Cancelled in your

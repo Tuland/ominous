@@ -27,10 +27,11 @@ export var CALENDAR_FILE_PATH = ".config/omarchy/ominous.ics"
 export var CALENDAR_FILE_MAX_BYTES = 8388608
 // What the command runs, within the agenda read's bounds: fixed words, with the path as `$1` and
 // the last read's stamp as `$2`. The stamp is the change time in nanoseconds, the size and the
-// inode, so a new export is seen even in the same second or with an old change time. Exit 3 is
-// a missing file; the text follows the stamp line only when the stamp changed.
+// inode, so a new export is seen even in the same second or with an old change time. LC_ALL=C keeps
+// the point in it: elsewhere `stat` can write a comma, which readCalendarFile refuses. Exit 3 is a
+// missing file; the text follows the stamp line only when the stamp changed.
 export var CALENDAR_FILE_SCRIPT = '[ -e "$1" ] || exit 3\n' +
-  "s=$(stat -L -c '%.9Y %s %i' -- \"$1\")\n" +
+  "s=$(LC_ALL=C stat -L -c '%.9Y %s %i' -- \"$1\")\n" +
   "printf '%s\\n' \"$s\"\n" +
   '[ "$s" = "$2" ] && exit 0\n' +
   "head -c " + (CALENDAR_FILE_MAX_BYTES + 1) + ' -- "$1"'

@@ -10,7 +10,7 @@ import { PHASES } from "../logic/themes.mjs"
 import { hasOwn, inlineJson, quoted } from "../logic/values.mjs"
 /** @import { KeptKey, defaultsCommand, excludeCommand, nextCommand } from "../logic/characters.mjs" */
 /** @import { ConfigSource } from "../logic/overrides.mjs" */
-/** @import { COMMAND_REFUSALS, OUTCOMES } from "../logic/panel.mjs" */
+/** @import { COMMAND_REFUSALS, CommandOutcomes, OUTCOMES } from "../logic/panel.mjs" */
 
 // ---------------------------------------------------------------- Usages
 
@@ -309,7 +309,7 @@ export function readBackText(keys) {
   return "nothing saved: ominous.json read back different (" + (keys.length > 0 ? keys.join(", ") : "the file") + "); "
 }
 
-/** What any command answers when it is refused before it runs. @type {Record<typeof COMMAND_REFUSALS[number], (o: *) => string>} */
+/** What any command answers when it is refused before it runs. @type {Record<typeof COMMAND_REFUSALS[number], (o: {verb: string}) => string>} */
 export var REFUSAL_REPLIES = {
   demo: function() { return "demo running: nothing changed" },
   "not-ready": function() { return "not ready yet, try again" },
@@ -320,7 +320,7 @@ export var REFUSAL_REPLIES = {
  * What each command answers for each of its outcomes (OUTCOMES), from the outcome. A test ties
  * the two.
  *
- * @type {{[V in keyof typeof OUTCOMES]: Record<typeof OUTCOMES[V][number], (o: *) => string>}}
+ * @type {{[V in keyof typeof OUTCOMES]: Record<typeof OUTCOMES[V][number], (o: CommandOutcomes[V]) => string>}}
  */
 export var REPLIES = {
   test: {
@@ -413,14 +413,14 @@ export var REPLIES = {
 }
 
 /**
- * What the commands with an `action` answer, from their whole result (characters.mjs); `next` and
- * `pin` also carry `playful`, the playful theme or strategy.
- *
- * @type {Object<string, (o: *) => string>}
+ * @typedef {ReturnType<typeof nextCommand> & {playful: string}} NextOutcome  `next` and `pin`: also
+ *     the playful theme or strategy, which Service.qml writes.
  */
+
+/** What the commands with an `action` answer, from their whole result (characters.mjs). */
 export var REPORTS = {
-  next: function(o) { return formatNext(o, o.playful) },
-  pin: function(o) { return formatNext(o, o.playful) },
+  next: function(/** @type {NextOutcome} */ o) { return formatNext(o, o.playful) },
+  pin: function(/** @type {NextOutcome} */ o) { return formatNext(o, o.playful) },
   excluded: formatExclude,
   exclude: formatExclude,
   include: formatExclude,
@@ -438,7 +438,7 @@ export var REPORTS = {
  */
 export function replyText(verb, outcome) {
   if (hasOwn(REFUSAL_REPLIES, outcome.kind)) return REFUSAL_REPLIES[/** @type {keyof typeof REFUSAL_REPLIES} */ (outcome.kind)](outcome)
-  if (hasOwn(REPORTS, verb)) return REPORTS[verb](outcome)
+  if (hasOwn(REPORTS, verb)) return REPORTS[/** @type {keyof typeof REPORTS} */ (verb)](outcome)
   /** @type {Object<string, (o: *) => string>} */
   var replies = hasOwn(REPLIES, verb) ? REPLIES[/** @type {keyof typeof REPLIES} */ (verb)] : {}
   return hasOwn(replies, outcome.kind) ? replies[outcome.kind](outcome) : ""
