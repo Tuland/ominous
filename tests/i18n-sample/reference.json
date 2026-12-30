@@ -1,0 +1,12 @@
+{
+  "names": ["Ominous", "ominous.json"],
+
+  "": {
+    "must": ["Every %1 and %2 of the English text is also in yours."],
+    "note": "Not shipped: the texts tests/i18n-folder.test.mjs starts from, in the form of i18n/. Their words are their own, and do not follow the ones of i18n/. Some lengths are chosen to be just at a limit: ui.card.field.calendar and ui.panel.header.starting in Italian, the row of buttons in Portuguese, the two lines of ui.panel.file.tooLarge. ui.panel.note.resetGives fits with the button's label, not with its key."
+  },
+
+  "ui": {
+    "note": "Labels, messages and buttons."
+  }
+}

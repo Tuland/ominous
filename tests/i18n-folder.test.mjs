@@ -1,23 +1,33 @@
-// The rules of tests/language-checks.mjs and the records of tools/i18n.mjs, on a copy of i18n/ in a
-// temporary folder: each rule must catch a language made wrong on purpose.
+// The rules of tests/language-checks.mjs and the records of tools/i18n.mjs, on copies of
+// tests/i18n-sample/ in a temporary folder: each rule must catch a language made wrong on purpose.
+// Never on i18n/: a language or a label added there changes nothing here.
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, describe, test } from "node:test"
 import { pathToFileURL } from "node:url"
-import { AREAS, FOLDER, TELL, WEIGHTS, blindList, check, languages, listToCheck, measure, plain, readJson, recordStatus, report, review, standingOf, statusChanges, tally, unread, wouldChange } from "../tools/i18n.mjs"
+import { AREAS, TELL, WEIGHTS, allAreas, blindList, check, english, languages, listToCheck, measure, plain, readJson, recordStatus, report, review, standingOf, statusChanges, tally, unread, wouldChange } from "../tools/i18n.mjs"
 import { FILE_MAX, hasWords, problems } from "./language-checks.mjs"
 
 const temporary = mkdtempSync(join(tmpdir(), "ominous-i18n-"))
 after(() => rmSync(temporary, { recursive: true, force: true }))
 
+const DAY = "2026-01-31"
+/** The sample as the tool would keep it: with the English files, every text read by a person, and no evidence. */
+const SAMPLE = pathToFileURL(join(temporary, "sample") + "/")
+cpSync(new URL("i18n-sample/", import.meta.url), SAMPLE, { recursive: true })
+for (const area of Object.keys(AREAS)) writeFileSync(new URL(area + "/en.json", SAMPLE), JSON.stringify(english(area, SAMPLE), null, 2) + "\n")
+for (const name of ["evidence", "rejected"]) mkdirSync(new URL(name, SAMPLE))
+review("reviewed", languages(SAMPLE), ["ui", "theme"], DAY, SAMPLE)
+recordStatus(SAMPLE)
+
 let copies = 0
-/** A fresh copy of i18n/, with some files changed: a function gets the file's object and edits it. */
+/** A fresh copy of the sample, with some files changed: a function gets the file's object and edits it. */
 const copyWith = (edits) => {
   const path = join(temporary, String(copies++))
-  cpSync(FOLDER, path, { recursive: true })
+  cpSync(SAMPLE, path, { recursive: true })
   const folder = pathToFileURL(path + "/")
   for (const [file, edit] of Object.entries(edits)) {
     const content = readJson(file, folder)
@@ -61,18 +71,12 @@ describe("a wrong language is named", () => {
     assert.ok(problems("it", folder).includes("it themes/it.json: no such file"))
   })
 
-  test("the copy itself has no problem", () => { assert.deepEqual(problems("it", copyWith({})), []) })
+  test("the copy itself has no problem", () => { for (const code of ["en", "it", "pt-BR"]) assert.deepEqual(problems(code, copyWith({})), []) })
 })
 
 describe("the record of what a person has read", () => {
   const why = (folder, code = "it") => Object.fromEntries(unread(code, folder).map((u) => [u.key, u.why]))
   const KEY = "ui.card.untitled"
-  /** A copy where a person has read every text of every language. */
-  const readCopy = () => {
-    const folder = copyWith({})
-    review("reviewed", languages(folder), ["ui", "theme"], "2026-01-31", folder)
-    return folder
-  }
   const edit = (folder, file, key, text) => {
     const content = readJson(file, folder)
     writeFileSync(new URL(file, folder), JSON.stringify({ ...content, [key]: text }))
@@ -86,11 +90,11 @@ describe("the record of what a person has read", () => {
     const record = readJson("reviews/it.json", folder)
     assert.equal(record[KEY].lastReview, "2026-01-31")
     assert.match(record[KEY].mark, /^[0-9a-f]{12}$/)
-    assert.deepEqual(Object.keys(record), Object.keys(readJson("reviews/it.json")))
+    assert.deepEqual(Object.keys(record), Object.keys(allAreas((area) => english(area, folder))))
   })
 
   test("a change of the translation or of the English makes it unread; valid keeps the date", () => {
-    const folder = readCopy()
+    const folder = copyWith({})
     edit(folder, "card/it.json", KEY, "Incontro")
     assert.deepEqual(why(folder), { [KEY]: "changed" })
     assert.deepEqual(why(folder, "pt-BR"), {})
@@ -102,7 +106,7 @@ describe("the record of what a person has read", () => {
   })
 
   test("reread empties the mark in every language, for a key and all that goes on after its dot", () => {
-    const folder = readCopy()
+    const folder = copyWith({})
     review("reread", languages(folder), ["ui.card.field"], "2026-02-28", folder)
     for (const code of languages(folder)) {
       assert.deepEqual(Object.values(why(folder, code)), Array(5).fill("read again"), code)
@@ -111,7 +115,7 @@ describe("the record of what a person has read", () => {
   })
 
   test("the start of a name is not the start of a key", () => {
-    const folder = readCopy()
+    const folder = copyWith({})
     review("reread", ["it"], ["ui.panel.button.more"], "2026-02-28", folder)
     assert.deepEqual(why(folder), { "ui.panel.button.more": "read again" }, "and not moreChanged")
   })
@@ -249,7 +253,6 @@ const world = (evidence = {}) => {
   recordStatus(folder)
   return folder
 }
-const DAY = "2026-01-31"
 const read = (folder, code, ...names) => review("reviewed", [code], names, DAY, folder)
 const weightOf = (folder, code, key) => standingOf(code, folder).texts.find((text) => text.key === key).weight
 const statusIn = (folder, code) => standingOf(code, folder).status
@@ -378,7 +381,7 @@ describe("the status of a language", () => {
     read(folder, "es", "theme.boss", "ui.card.field.end")
     const lines = report("es", folder)
     assert.equal(lines[0], "es: ai")
-    assert.match(lines[1], /^ {2}read by a person: 3 of 9 lines of the characters, 0% of the labels' weight$/)
+    assert.match(lines[1], /^ {2}read by a person: 3 of 9 lines of the characters, 2% of the labels' weight$/)
     assert.equal(lines[2], "  common labels: 1 of 1 among the three most used translations")
     assert.equal(lines[3], "  " + (lines.length - 4) + " to read, the heaviest first:")
     const weights = lines.slice(4).map((line) => Number(line.trim().split(" ")[0]))
@@ -389,7 +392,7 @@ describe("the status of a language", () => {
 })
 
 /**
- * A copy of what the script needs, so that the command line itself runs on a copy of i18n/ (world()):
+ * A copy of what the script needs, so that the command line itself runs on a copy of the sample (world()):
  * its folder, a function that runs it, and one that reads the recorded status.
  */
 const program = () => {
@@ -594,7 +597,7 @@ describe("a check by two reviewers", () => {
 
   test("a contested label weighs 1, until its text changes or a person reads it as it is", () => {
     const folder = heavyRead()
-    assert.deepEqual(check("es", [UNTITLED, BEFORE], folder), { read: labelsOf(folder) - 8, contested: 2 })
+    assert.deepEqual(check("es", [UNTITLED, BEFORE], folder), { read: labelsOf(folder) - 5, contested: 2 })
     assert.deepEqual([UNTITLED, BEFORE, TITLE].map((key) => weightOf(folder, "es", key)), [1, 1, 0.5])
     assert.equal(weightOf(folder, "it", UNTITLED), 0.5, "in that language alone")
     write(folder, UNTITLED, "Reunión")
@@ -614,7 +617,7 @@ describe("a check by two reviewers", () => {
     assert.deepEqual(record(folder).labels[BEFORE], kept, "the others keep their check")
     assert.deepEqual(record(folder).first, { labels: labelsOf(folder), contested: 1 }, "the first result stays")
     assert.equal(statusIn(folder, "es"), "partial")
-    assert.match(statusChanges(folder).join("\n"), /^es: ai -> partial: 17 heavy texts read, the other labels passed, 0% contested at the first check$/)
+    assert.match(statusChanges(folder).join("\n"), /^es: ai -> partial: 14 heavy texts read, the other labels passed, 2% contested at the first check$/)
     recordStatus(folder)
     change(folder, "card/reference.json", (r) => { r["ui.card.button.join"].en = "Enter %1" })
     assert.ok(statusChanges(folder).includes("es: partial -> ai: to read ui.card.button.join (1.00); not passed by two reviewers ui.card.button.join (1.00)"), statusChanges(folder).join("\n"))
@@ -652,11 +655,11 @@ describe("a check by two reviewers", () => {
     }
   })
 
-  test("the limit in numbers: 26 of 132, not 27", () => {
-    for (const [contested, status] of [[26, "partial"], [27, "ai"]]) {
+  test("the limit in numbers: 7 of 35, not 8", () => {
+    for (const [contested, status] of [[7, "partial"], [8, "ai"]]) {
       const folder = heavyRead()
       check("es", [], folder)
-      change(folder, "checks/es.json", (c) => { c.first = { labels: 132, contested } })
+      change(folder, "checks/es.json", (c) => { c.first = { labels: 35, contested } })
       assert.equal(statusIn(folder, "es"), status, String(contested))
     }
   })
@@ -665,7 +668,7 @@ describe("a check by two reviewers", () => {
     const wrong = [
       [(c) => { c.first = {} }, "checks/es.json: no valid count of the first check"],
       [(c) => { c.first = { labels: 0, contested: 0 } }, "checks/es.json: no valid count of the first check"],
-      [(c) => { c.first = { labels: 132 } }, "checks/es.json: no valid count of the first check"],
+      [(c) => { c.first = { labels: 35 } }, "checks/es.json: no valid count of the first check"],
       [(c) => { delete c.labels[UNTITLED].contested }, UNTITLED + ": not a valid entry of the check record"],
       [(c) => { c.labels[UNTITLED].contested = 0 }, UNTITLED + ": not a valid entry of the check record"]
     ]
@@ -731,7 +734,7 @@ describe("a check by two reviewers", () => {
     assert.deepEqual(listToCheck("es", folder), [])
     write(folder, UNTITLED, "Reunión")
     assert.ok(listToCheck("es", folder).includes("  es: Reunión"))
-    assert.deepEqual(blindList("es", folder), ["1. \"Reunión\"", "   where: Card, the meeting's title", ""], "short, but written again after being contested")
+    assert.deepEqual(blindList("es", folder), ["1. \"Reunión\"", "   where: Card, the title of a meeting that has none", ""], "short, but written again after being contested")
     for (const list of [listToCheck, blindList]) assert.throws(() => list("../card/it", folder), /no such language or text/)
   })
 

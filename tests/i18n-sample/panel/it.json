@@ -1,0 +1,18 @@
+{
+  "ui.panel.header.starting": "Ominous si sta avviando: le riunioni arrivano tra poco.",
+  "ui.panel.header.next": "Prossima alle %1",
+  "ui.panel.file.tooLarge": "File troppo grande: esporta meno riunioni, o solo quelle di un mese",
+  "ui.panel.row.mode": "Modalità",
+  "ui.panel.row.calendars": "Calendari",
+  "ui.panel.value.all": "Tutti",
+  "ui.panel.value.none": "Nessuno",
+  "ui.panel.value.changes": { "one": "%1 modifica", "other": "%1 modifiche" },
+  "ui.panel.note.resetGives": "Scelto qui; “%2” dà %1",
+  "ui.panel.button.reset": "Ripristina",
+  "ui.panel.button.save": "Salva",
+  "ui.panel.button.more": "Altro",
+  "ui.panel.button.moreChanged": "Altro (modificato)",
+  "ui.panel.tip.reset": "“%1” riporta il valore di ominous.json.",
+  "ui.panel.ask.save": "Salvare queste impostazioni?\n\nIl vecchio file resta.",
+  "ui.panel.ask.reset": "Ripristinare ogni impostazione fatta qui?"
+}

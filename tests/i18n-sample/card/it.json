@@ -1,0 +1,21 @@
+{
+  "ui.card.untitled": "Riunione",
+  "ui.card.countdown.before": "tra %1",
+  "ui.card.countdown.now": "ora",
+  "ui.card.notice.changed": "Cambiata: %1",
+  "ui.card.field.title": "titolo",
+  "ui.card.field.end": "fine",
+  "ui.card.field.place": "luogo",
+  "ui.card.field.calendar": "calendario",
+  "ui.card.field.link": "link",
+  "ui.card.notice.moved": "Spostata: %1",
+  "ui.card.notice.removed": "Rimossa",
+  "ui.card.notice.closing": "%1 - si chiude tra %2 s",
+  "ui.card.button.join": "Entra su %1",
+  "ui.card.button.dismiss": "Chiudi",
+  "ui.card.button.nextMonitor": "Altro schermo",
+  "ui.card.link.unknown": "Sito sconosciuto: leggi prima l'indirizzo.",
+  "ui.card.hint.dismiss": "chiudi",
+  "ui.card.hint.nextMonitor": "altro schermo",
+  "ui.card.aside.keyboardFree": "Tastiera libera"
+}

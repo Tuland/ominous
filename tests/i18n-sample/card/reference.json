@@ -1,0 +1,57 @@
+{
+  "ui.card": { "note": "The alert in the middle of the screen." },
+
+  "ui.card.untitled": { "en": "Meeting", "where": "Card, the title of a meeting that has none", "max": 60 },
+  "ui.card.countdown.before": {
+    "en": "in %1",
+    "where": "Card, the largest text",
+    "when": "Before the start",
+    "args": { "%1": { "is": "minutes and seconds left", "example": "12:34" } },
+    "max": 22
+  },
+  "ui.card.countdown.now": { "en": "now", "where": "Card, the largest text", "when": "At the start", "max": 22 },
+
+  "ui.card.notice": { "must": ["The subject is the meeting."] },
+  "ui.card.notice.changed": {
+    "en": "Changed: %1",
+    "where": "Card, line under the countdown",
+    "args": { "%1": { "is": "one or more of the ui.card.field words", "example": "title, end, place, calendar, link" } },
+    "max": 59
+  },
+  "ui.card.field.title": { "en": "title", "where": "Inside ui.card.notice.changed", "note": "The meeting's title.", "max": 10 },
+  "ui.card.field.end": { "en": "end", "where": "Inside ui.card.notice.changed", "max": 10 },
+  "ui.card.field.place": { "en": "place", "where": "Inside ui.card.notice.changed", "max": 10 },
+  "ui.card.field.calendar": { "en": "calendar", "where": "Inside ui.card.notice.changed", "max": 10 },
+  "ui.card.field.link": { "en": "link", "where": "Inside ui.card.notice.changed", "max": 10 },
+  "ui.card.notice.moved": {
+    "en": "Moved: %1",
+    "where": "Card, line under the countdown",
+    "args": { "%1": { "is": "the new start", "example": "Tue 09:00" } },
+    "max": 38
+  },
+  "ui.card.notice.removed": { "en": "Removed", "where": "Card, line under the countdown", "max": 38 },
+  "ui.card.notice.closing": {
+    "en": "%1 - closing in %2 s",
+    "where": "Card, line under the countdown",
+    "args": { "%1": { "is": "one of the notices above", "example": "Removed" }, "%2": { "is": "seconds left", "example": "15" } },
+    "max": 59
+  },
+
+  "ui.card.button": {
+    "note": "Three buttons in one row.",
+    "group": { "max": 40, "lines": ["{ui.card.button.join}{ui.card.button.dismiss}{ui.card.button.nextMonitor}"] }
+  },
+  "ui.card.button.join": {
+    "en": "Join on %1",
+    "calculable": false,
+    "where": "Card, first button",
+    "args": { "%1": { "is": "the service", "example": "ExampleCall" } }
+  },
+  "ui.card.button.dismiss": { "en": "Dismiss", "calculable": false, "where": "Card, second button" },
+  "ui.card.button.nextMonitor": { "en": "Next monitor", "where": "Card, third button" },
+  "ui.card.link.unknown": { "en": "Unknown site: read its address first.", "calculable": false, "where": "Card, line over the buttons", "max": 110 },
+
+  "ui.card.hint.dismiss": { "en": "dismiss", "where": "Card, last line", "note": "Same word as the Dismiss button.", "max": 12 },
+  "ui.card.hint.nextMonitor": { "en": "next monitor", "where": "Card, last line", "max": 16 },
+  "ui.card.aside.keyboardFree": { "en": "Keyboard free", "where": "Card, last line", "max": 60 }
+}

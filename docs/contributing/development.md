@@ -81,7 +81,7 @@ goes is in [design.md](design.md).
 | `.claude/skills/ominous-theme/` | The agent skill for drawing and reviewing characters. |
 | `.claude/skills/ominous-release/`, `.claude/skills/ominous-design/`, `.claude/skills/ominous-refactor/`, `.claude/skills/ominous-i18n/` | The agent skills for cutting a release (with its audit), for applying the Design rules (`patterns.md`: how past changes applied them), for a code-quality round that ends in an OpenSpec change, and for writing the texts of a language. |
 | `.agents/skills/` | The OpenSpec skills. `openspec update` links them into `.claude/skills/openspec-*`; git ignores the links, because the marketplace refuses a plugin folder that holds a symlink (a unit test checks that git tracks none). |
-| `tests/` | Unit tests by concern (`*.test.mjs`) sharing `helpers.mjs` (and, for the languages, `language-checks.mjs`), live checks against the running shell (`live.sh`, `theme-check.sh`), and `run.sh` to run them all. |
+| `tests/` | Unit tests by concern (`*.test.mjs`) sharing `helpers.mjs` (and, for the languages, `language-checks.mjs`), `i18n-sample/` (a small `i18n/`, which `i18n-folder.test.mjs` copies and breaks on purpose), live checks against the running shell (`live.sh`, `theme-check.sh`), and `run.sh` to run them all. |
 | `openspec/` | Specs and changes. |
 
 ### The service's cycle

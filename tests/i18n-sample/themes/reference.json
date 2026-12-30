@@ -1,0 +1,13 @@
+{
+  "theme": { "calculable": false, "note": "What a character says on the card, one line under the countdown." },
+
+  "theme.marine.relaxed": { "en": "Quiet so far.", "where": "Card, line under the countdown", "max": 59 },
+  "theme.marine.tense": { "en": "Something moves.", "where": "Card, line under the countdown", "max": 59 },
+  "theme.marine.angry": { "en": "RUN, SOLDIER!", "where": "Card, line under the countdown", "max": 59 },
+  "theme.shiba.relaxed": { "en": "Woof.", "where": "Card, line under the countdown", "max": 59 },
+  "theme.shiba.tense": { "en": "Woof?", "where": "Card, line under the countdown", "max": 59 },
+  "theme.shiba.angry": { "en": "WOOF!", "where": "Card, line under the countdown", "max": 59 },
+  "theme.boss.relaxed": { "en": "We have time.", "where": "Card, line under the countdown", "max": 59 },
+  "theme.boss.tense": { "en": "Is everybody here?", "where": "Card, line under the countdown", "max": 59 },
+  "theme.boss.angry": { "en": "LATE AGAIN!", "where": "Card, line under the countdown", "max": 59 }
+}

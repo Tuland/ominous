@@ -1,0 +1,42 @@
+{
+  "ui.panel": { "note": "The settings panel that opens from the bar." },
+
+  "ui.panel.header.starting": { "en": "Ominous is starting: the meetings come in a moment", "where": "Panel, small line under the title", "max": 55 },
+  "ui.panel.header.next": {
+    "en": "Next one at %1",
+    "where": "Panel, small line under the title",
+    "args": { "%1": { "is": "the start", "example": "14:30" } },
+    "max": 55
+  },
+  "ui.panel.file.tooLarge": { "en": "File too large: export fewer meetings, or only the ones of a month", "where": "Panel, second small line under the title", "note": "It wraps on a second line.", "max": 110 },
+
+  "ui.panel.row.mode": { "en": "Mode", "where": "Panel, name of a setting", "max": 25 },
+  "ui.panel.row.calendars": { "en": "Calendars", "where": "Panel, name of a setting", "max": 25 },
+  "ui.panel.value.all": { "en": "All", "where": "Panel, after the name of a setting", "max": 20 },
+  "ui.panel.value.none": { "en": "None", "where": "Panel, after the name of a setting", "max": 20 },
+  "ui.panel.value.changes": {
+    "en": { "one": "%1 change", "other": "%1 changes" },
+    "where": "Panel, after the name of a setting",
+    "args": { "%1": { "is": "how many", "example": "12" } },
+    "max": 20
+  },
+  "ui.panel.note.resetGives": {
+    "en": "Set here; “%2” gives %1",
+    "where": "Panel, small line under a setting",
+    "args": { "%1": { "is": "one of the ui.panel.value texts", "example": "None" }, "%2": { "is": "the label of a button", "control": "ui.panel.button.reset", "example": "Reset" } },
+    "max": 45
+  },
+
+  "ui.panel.button": { "note": "A button." },
+  "ui.panel.button.reset": { "en": "Reset", "where": "Panel, beside a setting", "max": 12 },
+  "ui.panel.button.save": { "en": "Save", "where": "Panel, last line", "max": 20 },
+  "ui.panel.button.more": { "en": "More", "where": "Panel, line that opens the other settings", "max": 40 },
+  "ui.panel.button.moreChanged": { "en": "More (changed)", "where": "Same line, closed", "max": 40 },
+  "ui.panel.tip.reset": {
+    "en": "“%1” brings back the value of ominous.json.",
+    "where": "Panel, tooltip of 'Reset'",
+    "args": { "%1": { "is": "the label of the button", "control": "ui.panel.button.reset", "example": "Reset" } }
+  },
+  "ui.panel.ask.save": { "en": "Save these settings?\n\nThe old file is kept.", "calculable": false, "where": "Panel, question after 'Save'" },
+  "ui.panel.ask.reset": { "en": "Reset every setting made here?", "calculable": false, "where": "Panel, question after 'Reset'" }
+}
