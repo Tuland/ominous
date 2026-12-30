@@ -5,14 +5,15 @@ context: |
   (permanent). Service.qml polls `omacal agenda --json` (OmaCal's offline DB) and summons
   Alert.qml, an overlay card centred on the focused monitor, before a meeting starts; three
   phases (relaxed, tense, angry), a professional and a playful mode, JSON themes.
-  The pure logic (ES modules in logic/) and the texts people read (view/) run under node; where each kind of code goes:
+  The pure logic (ES modules in logic/) and the functions that word what people read (view/, from the
+  texts in i18n/) run under node; where each kind of code goes:
   docs/contributing/design.md. Config keys, IPC commands and theme format are
   documented in docs/; CLAUDE.md has the agent's rules; docs/contributing/development.md
   has the layout, the checks (`tests/run.sh`: unit, art, lint, live) and the code style
   ("Code style"), and docs/contributing/security.md the map of untrusted data.
   Behavior, config, commands and packaging changes get spec deltas; tooling, tests, CI and
   agent skills set skip_specs: true. User-visible changes go under Unreleased in CHANGELOG.md.
-  Everything in English. No personal or employer data in code, docs, tests or examples.
+  Everything in English but the translations in i18n/. No personal or employer data in code, docs, tests or examples.
   A diff needs no change only when it is wholly one of the kinds CLAUDE.md lists after
   "Every change goes through OpenSpec"; a mixed diff opens a change.
 

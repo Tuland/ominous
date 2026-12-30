@@ -2,11 +2,17 @@
 // helpers every test file uses.
 // Run all tests: node --test tests/      (tests/run.sh also runs the live checks)
 import { readFileSync, readdirSync } from "node:fs"
+import { allAreas, readJson, textsOf } from "../tools/i18n.mjs"
 import { L, V } from "../tools/logic.mjs"
 export { L, V }
 
+/** The English texts, as components/Texts.qml gives them to view/ in the shell. */
+export const T = textsOf("en")
+
 /** A file's text, by its path from the repository root. */
 export const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8")
+/** The English texts by key, as the shell reads them: a text, or its plural forms. */
+export const TEXTS = allAreas((area) => readJson(area + "/en.json"))
 /** A JSON round trip, a plain copy for deepEqual: it drops undefined fields and functions, and
  * turns objects from another realm (logicAt's) into this one's. */
 export const plain = (v) => JSON.parse(JSON.stringify(v))

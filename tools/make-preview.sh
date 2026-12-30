@@ -12,7 +12,7 @@
 #
 # The cards take the colors of the Omarchy theme in use and the layout's colors were chosen
 # under `ethereal`: under any other theme the script writes nothing and says so (switch the
-# theme yourself; the script never does). Title, tagline and hint use JetBrains Mono Nerd Font
+# theme yourself; the script never does), and the same unless Omarchy is in English. Title, tagline and hint use JetBrains Mono Nerd Font
 # (Omarchy's default font); the script stops if it is missing rather than use another font.
 # Real alerts are held for the whole run (renewed before each card, ended on exit). Look at the
 # result before committing it.
@@ -21,6 +21,7 @@ set -u
 cd "$(dirname "$0")/.." || exit 2
 # shellcheck source=tools/capture.sh
 source tools/capture.sh
+need_english
 theme_name=$(omarchy_theme_name)
 if [[ $theme_name != ethereal ]]; then
   echo "preview.png is made under the Omarchy theme ethereal (now: ${theme_name:-unknown}); switch to it and run again" >&2

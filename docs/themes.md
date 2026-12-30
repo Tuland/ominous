@@ -83,6 +83,21 @@ the list of available themes.
 
 To draw your own, see [making a theme](custom-themes.md).
 
+## Change a phrase
+
+To make a character say something of yours, put the line in `captions` in
+[`ominous.json`](configuration.md), under the character's name and the phase:
+
+```json
+{ "captions": { "marine": { "angry": "You are late!" }, "shiba": { "relaxed": "" } } }
+```
+
+Name only the phases you want to change (`relaxed`, `tense`, `angry`): the others keep their line. An empty
+line (`""`) means none, and the card leaves no gap for it. A line is plain text, cut at 80 characters.
+There is no need to copy the theme's file, and `captions` has no control in the bar panel.
+
+It works for any theme, one of your own included. The change applies from the next card.
+
 ## Random characters
 
 Instead of one theme, the playful mode can name a **strategy** that picks a character for each

@@ -29,6 +29,9 @@ Item {
   property var manifest: null
   property var pluginRegistry: null
 
+  // The characters' lines, and the words of the made-up meetings of `test` and `preview`.
+  readonly property Texts texts: Texts {}
+
   readonly property string pluginId: (root.manifest && root.manifest.id) || "io.github.tuland.ominous"
   readonly property string configPath: Quickshell.env("HOME") + "/" + Logic.CONFIG_PATH
   readonly property string calendarFilePath: Quickshell.env("HOME") + "/" + Logic.CALENDAR_FILE_PATH
@@ -485,12 +488,6 @@ Item {
   function cardReady(): bool { return root.ready && !playfulTheme.picked.pending }
 
   /**
-   * The playful character on a card summoned now: playfulName, or the fallback the slot sends
-   * instead, or "" when even that is missing (pickTheme then sends plain defaults).
-   */
-  function shownName(): string { return Logic.shownCharacter(playfulTheme.picked.source, root.playfulName()) }
-
-  /**
    * The meeting with what every alert carries besides it: timing, dimming and the look. Both
    * themes travel with it so the card's switch can flip modes without a round trip to this
    * service.
@@ -588,7 +585,7 @@ Item {
     var ev = Logic.claimDue(root.events, Date.now(), root.effectiveConfig, root.fired)
     if (!ev) return
     const character = root.playfulName()
-    const shownCharacter = root.shownName()
+    const shownCharacter = playfulTheme.shownName
     const playful = playfulTheme.theme
     const payload = root.payloadFor(ev)
     const ok = root.summon(payload)
@@ -1047,6 +1044,8 @@ Item {
     name: root.themeNames.professional
     userDir: root.dirsReady ? root.userThemesDir : ""
     shippedDir: root.shippedThemesDir
+    texts: root.texts
+    captions: root.effectiveConfig.captions
   }
 
   ThemeSlot {
@@ -1056,6 +1055,8 @@ Item {
     name: root.ready ? root.playfulName() : ""
     userDir: root.dirsReady ? root.userThemesDir : ""
     shippedDir: root.shippedThemesDir
+    texts: root.texts
+    captions: root.effectiveConfig.captions
   }
 
   onThemeErrorChanged: root.event(Logic.themeErrorLine(root.themeError))
@@ -1169,7 +1170,7 @@ Item {
   /** `test`: a synthetic meeting 60 s out, no calendar needed; shows the next character without using it up. */
   function cmdTest(): var {
     const no = root.guard("test"); if (no !== "") return { kind: no }
-    return root.summonSynthetic(root.withLook(Logic.testPayload(Date.now(), View.testMeeting()), null, null))
+    return root.summonSynthetic(root.withLook(Logic.testPayload(Date.now(), View.testMeeting(root.texts)), null, null))
   }
 
   /**
@@ -1182,7 +1183,7 @@ Item {
     const ok = root.summon(p)
     if (ok) {
       root.shown = null
-      root.cardCharacter = root.shownName()
+      root.cardCharacter = playfulTheme.shownName
     }
     return { kind: ok ? "ok" : "failed" }
   }
@@ -1194,7 +1195,7 @@ Item {
    */
   function cmdPreview(spec: string): var {
     const no = root.guard("preview"); if (no !== "") return { kind: no }
-    var r = Logic.previewPayload(spec, Date.now(), View.previewMeeting())
+    var r = Logic.previewPayload(spec, Date.now(), View.previewMeeting(root.texts))
     if (!r.payload) return r
     return root.summonSynthetic(Object.assign(root.withLook(r.payload, null, null), r.overrides))
   }

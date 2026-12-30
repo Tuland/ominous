@@ -17,10 +17,10 @@ counts calendar days from the file's last change, so a copy made after its expor
 younger than the export.
 Under it, while something is set here and not yet in `ominous.json` (a setting, or the mode or
 a theme chosen on the card, in the panel or with `theme`), a short line
-says so and where to save: **More settings**, then **Save to config file**. Its tooltip says that
-these win over the file until you do. Then the settings, in four sections; what each does
-shows on its name, as a tooltip. Only the ones used most are always there: **Only meetings with
-a link**, **Calendars**, **Mode**, **Playful character** (with a strategy, the **Next character**
+says so and where to save: **More settings**, then **Save to config file**. Until
+then Ominous uses these, even where the file differs. Then the settings, in four sections; a name that
+does not say it all explains itself in a tooltip. Only the ones used most are always there:
+**Only meetings with a link**, **Calendars**, **Mode**, **Playful character** (with a strategy, the **Next character**
 too) and **Card appears**. The rest wait behind **More settings**, which opens with one click
 and is closed each time the panel opens; while it is closed, a hint beside it says when one of
 them was changed here or the pool leaves a character out.

@@ -102,6 +102,7 @@ describe("README for the marketplace", () => {
     assert.match(s, /\[OmaCal\]\(https:\/\/omacal\.app\)/)
     assert.match(s, /`omacal`/)
     assert.match(s, /omarchy plugin/)
+    assert.match(s, /Omarchy 4\.5 or later/)
   })
 
   test("says installing Ominous does not install OmaCal, with no package-manager command", () => {

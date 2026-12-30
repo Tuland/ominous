@@ -2,7 +2,8 @@
 import { readdirSync, existsSync } from "node:fs"
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
-import { L, V, read } from "./helpers.mjs"
+import { L, T, TEXTS, V, read } from "./helpers.mjs"
+import { languages } from "../tools/i18n.mjs"
 import { generated } from "../tools/make-config-docs.mjs"
 
 const exists = (path) => existsSync(new URL("../" + path, import.meta.url))
@@ -19,6 +20,12 @@ describe("README", () => {
 
   test("indexes every page in docs/ and docs/contributing/", () => {
     for (const f of [...docs, ...contributing]) assert.ok(readme.includes("](" + f + ")"), "README links " + f)
+  })
+
+  test("names the languages of i18n/, and usage.md the same", () => {
+    const name = new Intl.DisplayNames("en", { type: "language" })
+    const said = new Intl.ListFormat("en-GB").format(["English", ...languages().map((code) => name.of(code))])
+    for (const f of ["README.md", "docs/usage.md"]) assert.ok(read(f).replace(/\s+/g, " ").includes(": " + said + "."), f + " says: " + said)
   })
 
   test("every local link leads to a file", () => {
@@ -49,6 +56,16 @@ describe("docs", () => {
     for (const key of ["leadSeconds", "tenseSeconds"]) {
       const row = md.split("\n").find((l) => l.startsWith("| `" + key + "` |"))
       assert.match(row, new RegExp("\\(0–" + L.TIMING_MAX_SECONDS + "\\)"), key)
+    }
+  })
+
+  test("every example of ominous.json in the docs is read whole", () => {
+    const blocks = ["README.md", ...docs].flatMap((f) => [...read(f).matchAll(/^[ ]*```jsonc?\n([^]*?)```/gm)].map((m) => [f, m[1]]))
+      .filter(([, text]) => text.startsWith("{") && !text.includes('"phases"'))
+    assert.ok(blocks.some(([f]) => f === "docs/configuration.md") && blocks.some(([f, text]) => f === "docs/themes.md" && text.includes('"captions"')))
+    for (const [f, text] of blocks) {
+      const r = L.parseConfig(text)
+      assert.deepEqual([r.error, r.unknownKeys, r.ignored], ["", [], []], f + ": " + text)
     }
   })
 
@@ -147,7 +164,7 @@ describe("ominous skills", () => {
   const skills = readdirSync(new URL("../.claude/skills/", import.meta.url)).filter((d) => d.startsWith("ominous-"))
 
   test("exist", () => {
-    for (const s of ["ominous-theme", "ominous-release", "ominous-design", "ominous-refactor"]) assert.ok(skills.includes(s), "skill " + s)
+    for (const s of ["ominous-theme", "ominous-release", "ominous-design", "ominous-refactor", "ominous-i18n"]) assert.ok(skills.includes(s), "skill " + s)
   })
 
   for (const s of skills) {
@@ -156,7 +173,7 @@ describe("ominous skills", () => {
       for (const page of pages) {
         const text = read(".claude/skills/" + s + "/" + page)
         // Backticked repo paths, e.g. `tools/shoot-card.sh` or `tests/themes.test.mjs`.
-        const paths = [...text.matchAll(/`((?:tools|tests|docs|themes|openspec|components|logic)\/[\w./-]+?)`/g)]
+        const paths = [...text.matchAll(/`((?:tools|tests|docs|themes|openspec|components|logic|view|i18n)\/[\w./-]+?)`/g)]
           .map((m) => m[1]).filter((p) => !p.includes("<"))
         // The floor proves the regex still finds paths; the other pages may name only a few.
         if (page === "SKILL.md") assert.ok(paths.length >= 5, "found the paths " + s + "/SKILL.md names")
@@ -207,6 +224,7 @@ describe("one home per rule", () => {
     ["validate-plugin-update.mjs", ".claude/skills/ominous-release/SKILL.md"],        // release gates
     ["Before a breaking change starts", ".claude/skills/ominous-release/SKILL.md"],   // after an archive
     ["relaxed 1; tense 3", ".claude/skills/ominous-theme/SKILL.md"],                  // film counts
+    ["never makes an exception", "docs/contributing/translations.md"],                // the rules about the rules
     ["a 0/1 Repeater per kind inside each row", ".claude/skills/ominous-refactor/SKILL.md"], // the rejected list
   ]
   const skillFiles = (dir) => readdirSync(new URL("../" + dir, import.meta.url), { withFileTypes: true })
@@ -233,14 +251,14 @@ describe("glossary", () => {
 
   test("names every label and section of the bar panel", () => {
     for (const sec of V.PANEL_ROWS) {
-      assert.ok(glossary.includes("**" + V.text(sec.title) + "**"), "the glossary does not name the section " + V.text(sec.title))
-      for (const row of sec.rows) assert.ok(glossary.includes(V.text(row.label)), "the glossary does not name the label " + V.text(row.label))
+      assert.ok(glossary.includes("**" + V.text(T, sec.title) + "**"), "the glossary does not name the section " + V.text(T, sec.title))
+      for (const row of sec.rows) assert.ok(glossary.includes(V.text(T, row.label)), "the glossary does not name the label " + V.text(T, row.label))
     }
   })
 
   test("names the panel's buttons, More settings and OmaCal not found", () => {
     const labels = ["ui.panel.button.more", ...[...V.PANEL_BUTTONS, ...V.PANEL_MORE_BUTTONS].map((b) => b.label), "ui.panel.header.noOmacal"]
-    for (const k of labels) assert.ok(glossary.includes("**" + V.text(k) + "**"), "the glossary does not name " + V.text(k))
+    for (const k of labels) assert.ok(glossary.includes("**" + V.text(T, k) + "**"), "the glossary does not name " + V.text(T, k))
   })
 
   test("names only keys that ominous.json has", () => {
@@ -260,7 +278,7 @@ describe("glossary", () => {
   })
 
   test("the card's, the panel's and the help's texts use no retired term", () => {
-    const strings = Object.values(V.TEXTS).flatMap((t) => typeof t === "string" ? [t] : [t.one, t.other]).concat([V.HELP_TEXT])
+    const strings = Object.values(TEXTS).flatMap((t) => typeof t === "string" ? [t] : Object.values(t)).concat([V.HELP_TEXT])
     for (const text of strings) for (const term of retired)
       assert.doesNotMatch(text, new RegExp("\\b" + term.replace(/ /g, "\\s+") + "\\b", "i"), text)
   })

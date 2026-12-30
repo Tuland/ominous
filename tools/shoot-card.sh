@@ -40,8 +40,9 @@ theme=$1 mode=$2 phase=$3 out=$4 title=${5:-Quarterly planning} link=${6:-https:
 [[ -f $theme_file ]] || { echo "no theme file: $theme_file"; exit 1; }
 frame=${OMINOUS_SHOOT_FRAME:-0} wait=${OMINOUS_SHOOT_WAIT:-1.6}
 [[ $frame =~ ^[0-9]+$ ]] || { echo "OMINOUS_SHOOT_FRAME must be a whole number from 0: $frame" >&2; exit 2; }
-# The payload, from logic/ (tools/still-payload.mjs); it refuses an unknown mode, phase or notice.
-payload=$(node tools/still-payload.mjs "$mode" "$phase" "$theme_file" "$title" "$link" "$notice" "$frame") || exit 2
+# The payload, from logic/ (tools/still-payload.mjs), the character's lines in Omarchy's language as
+# the rest of the card; it refuses an unknown mode, phase or notice.
+payload=$(node tools/still-payload.mjs "$mode" "$phase" "$theme_file" "$title" "$link" "$notice" "$frame" "$(omarchy_language)") || exit 2
 # At most 30 s: the hold lasts 60 s and is renewed only before each try, and a still card never
 # closes by itself, so a longer wait could let a real alert replace the card before the capture.
 if ! [[ $wait =~ ^([0-9]+(\.[0-9]*)?|\.[0-9]+)$ ]] || ! python3 -I -c 'import sys; sys.exit(float(sys.argv[1]) > 30)' "$wait"; then

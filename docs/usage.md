@@ -75,8 +75,8 @@ Which meetings alert:
   `Enter`/`Space` or a click activates. Only `https://` links are opened.
 - Join is selected only for a link to a [recognized host](configuration.md#join-hosts). For any other
   link **Dismiss** is selected, the button shows the real host ("Join on evil.example"), and a line
-  over the buttons says that the site is not recognized, or that the URL has unusual letters and may
-  be fake. For a site you trust, add its host to `joinHosts`: Join is then the default for it.
+  over the buttons says that the site is not recognized, or that the URL may be fake, as it has
+  unusual letters. For a site you trust, add its host to `joinHosts`: Join is then the default for it.
 - `Esc` or a click outside the card: dismiss.
 - `M`, or the small switch at the top right: flip between the **professional** and the
   **playful** mode. The choice is remembered for the next alerts; see [themes](themes.md).
@@ -127,6 +127,24 @@ alert opens on the focused monitor.
 
 The bomb in the bar opens a panel with the settings used most; it has its own page:
 [Bar panel](panel.md).
+
+## Languages
+
+The card and the bar panel, tooltips and questions included, are in the language set in Omarchy
+(`omarchy language it`), when Ominous has it: English, Italian and Brazilian Portuguese. In any other
+language they are in English. Ominous has no language setting.
+
+These stay the same in every language:
+
+- what you wrote: a meeting's title, place and calendar name, and your
+  [own phrases](themes.md#change-a-phrase);
+- names: the characters, `shuffle` and `daily`, the keys of `ominous.json`, files and sites;
+- the replies of the `omarchy-shell ominous` commands, `status`, the shell's log, and the comments of
+  the `ominous.json` that Ominous prints or saves: English. A bar that replaces Omarchy's shows those
+  replies in the panel as they are;
+- times, in the 24-hour form. Weekdays, counts and percentages follow the language.
+
+To correct a text or add a language, see [Translations](contributing/translations.md).
 
 ## The calendar file
 

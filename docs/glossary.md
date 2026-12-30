@@ -11,7 +11,7 @@ thing has one name: when a label and a config key differ, the table says which g
 | **Veil** | The darkened screen around the card. Its opacity is `dim`: the theme's own (**Theme**), or one of yours (**Custom**). |
 | **Phase** | How close the meeting is: **relaxed** when the card appears, **tense** shortly before the start, **angry** once the meeting has started. |
 | **Countdown** | The time left to the start, or since it, in large figures. |
-| **Caption** | The one line under the countdown, from the theme. |
+| **Caption** | The one line under the countdown, said by the character: ours, or yours from [`captions`](configuration.md). |
 | **Join**, **Dismiss** | The card's two buttons: open the meeting's link, or close the card. Join shows the service or the host: **Join on …** ("Join on Meet"). |
 | **Set aside** | The card moved to another monitor with **Next monitor** (`N`): no veil, no keyboard. **Back** brings it home. |
 | **Cancelled in your calendar** | The card's note when its meeting is marked cancelled: like a removed meeting, it closes after a countdown. |
@@ -33,7 +33,7 @@ thing has one name: when a label and a config key differ, the table says which g
 | Term | Meaning |
 |---|---|
 | **Mode** | **Professional** or **Playful**: which theme the card uses (`omarchy-shell ominous mode`). |
-| **Theme** | One file of colors, captions and, for a character, pixel art (`omarchy-shell ominous theme`). |
+| **Theme** | One file of colors and, for a character, pixel art and captions (`omarchy-shell ominous theme`). |
 | **Character** | A playful theme with pixel art: marine, shiba, boss, or one you add. |
 | **Playful character** | The playful mode's theme, or a strategy. |
 | **Strategy** | `shuffle` or `daily`: picks the character for you (`daily` keeps one for the day). |

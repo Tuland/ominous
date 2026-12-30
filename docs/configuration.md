@@ -19,6 +19,7 @@ only when you ask it to: **Save to config file** in the bar panel, or `omarchy-s
 | `returnWhenStarted` | Back from another monitor | `false` | `true` = a card [set aside](usage.md#set-the-card-aside) on another monitor comes back, with the veil and the keyboard, when its meeting starts. A card counting down to close stays aside. |
 | `mode` | Mode | `"playful"` ([older installs](#defaults-across-versions): `"professional"`) | `"professional"` or `"playful"`: the mode used until you first flip the switch on the card. |
 | `themes` | Playful character | `{ "professional": "classic", "playful": "shuffle" }` (older installs: `"playful": "marine"`) | Which [theme](themes.md) each mode uses. `playful` may also name a [strategy](themes.md#random-characters), `shuffle` or `daily`, that picks the character for you. Either key may be left out. |
+| `captions` | — | `{}` | Your own lines for a character, by theme name (at most 64) and phase: they replace ours in every language, and `""` means no line. See [Change a phrase](themes.md#change-a-phrase). |
 
 ```json
 { "calendars": ["work@example.com"], "leadSeconds": 60, "themes": { "playful": "shiba" } }
@@ -129,8 +130,8 @@ your company's `acme.zoom.us`, and nothing else.
 
 For any other host, the card opens with **Dismiss** selected, so `Enter` opens nothing. The
 button reads "Join on" and the host the browser would open (shortened with "…" when long), and a
-line over the buttons says that the site is not recognized, or that the URL has unusual letters and
-may be fake. Choose Join to open the link anyway. Only the host counts: a link
+line over the buttons says that the site is not recognized, or that the URL may be fake, as it has
+unusual letters. Choose Join to open the link anyway. Only the host counts: a link
 such as `https://meet.google.com@evil.example/` has the host `evil.example`. A character outside
 plain ASCII in a host is shown as its escape (`\u202e`, `\u0435`), so a host cannot hide or
 imitate another one.

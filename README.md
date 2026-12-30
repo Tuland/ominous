@@ -64,9 +64,15 @@ A bomb in the bar opens the panel: the next meeting's time, the settings used mo
 character, and **More settings** for the rest, **Save to config file**, **Reset settings** and
 **Terminal commands**; then **Test card** and **Open config**. See [Bar panel](docs/panel.md).
 
+## Languages
+
+The card and the bar panel follow the language of Omarchy: English, Italian and Brazilian Portuguese.
+In any other language they are in English. There is nothing to set in Ominous. Commands, `status` and the
+log are always in English; see [Languages](docs/usage.md#languages).
+
 ## Requirements
 
-- Omarchy with shell plugins (the `omarchy plugin` command).
+- Omarchy 4.5 or later (the `omarchy plugin` command).
 - [OmaCal](https://omacal.app) ([install](https://omacal.app/download)), with the `omacal`
   command on your `PATH` and at least one calendar synced.
   Installing Ominous does not install OmaCal: install it first, from its own site.
@@ -162,6 +168,7 @@ rm -f  ~/.config/omarchy/ominous.ics    # your calendar file, if you saved one
 - [Development](docs/contributing/development.md) — layout, tests, code style, drawing the characters
 - [Design](docs/contributing/design.md) — where code goes, one rule in one place, how a review grades
 - [Security](docs/contributing/security.md) — the review levels, the map of untrusted data, the APIs not allowed
+- [Translations](docs/contributing/translations.md) — correct a text or add a language
 - [Review gates](docs/contributing/review-gates.md) — the review setup (hook, per-change and release reviews) and why
 - [Changelog](CHANGELOG.md) — what each version changed
 

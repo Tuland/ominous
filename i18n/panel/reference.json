@@ -1,0 +1,732 @@
+{
+  "ui.panel": {
+    "must": [
+      "A mark that stands for the name of a button or a setting keeps quotation marks around it, your language's as Omarchy writes them (English “ ”, German „ “, French « », Japanese 「 」). The name itself comes from that control's own text: never write it out."
+    ],
+    "note": "The settings panel that opens from the bomb in the bar. Narrow: a text that is too long is cut with an ellipsis. The card has three phases (relaxed, tense, angry): a sentence says 'the tense phase'; a label, where space is short, says the short word alone.",
+    "disambiguation": {
+      "card": "the alert in the middle of the screen, not a playing card or a bank card",
+      "character": "the figure drawn on the card, such as the marine, not a letter",
+      "config": "the file ominous.json, not the settings as a whole. If your language has one word for both (Portuguese 'configuração'), say 'file' when you mean the file",
+      "host": "the address of a site, such as meet.google.com, not the person who runs the meeting",
+      "pool": "the characters that can be picked, not a swimming pool",
+      "reset": "go back to the value of ominous.json, or to the default. Not restart, and not restore a copy saved earlier. If your language has a word for each (Portuguese 'redefinição' and 'restauração'), take the first, the same as on the button",
+      "setting": "one value the user changes here (Italian 'impostazione'), not the whole configuration",
+      "tense": "nervous, not the tense of a verb"
+    }
+  },
+  "ui.panel.header": {
+    "note": "Under the panel's title, in small type; also the tooltip of the icon in the bar."
+  },
+  "ui.panel.header.next": {
+    "en": "Next meeting %1",
+    "where": "Panel, small line under the title",
+    "args": {
+      "%1": {
+        "is": "the start: a time (14:30), or a short weekday and a time when it is not today",
+        "example": "Tue 14:30"
+      }
+    },
+    "must": [
+      "Reads well with both forms of %1: no preposition that fits only a time."
+    ],
+    "max": 55
+  },
+  "ui.panel.header.none": {
+    "en": "No meeting ahead",
+    "where": "Panel, small line under the title",
+    "when": "No meeting in the next two days",
+    "max": 55
+  },
+  "ui.panel.header.starting": {
+    "en": "Ominous is starting",
+    "where": "Panel, small line under the title",
+    "when": "For a second after login",
+    "max": 55
+  },
+  "ui.panel.header.noOmacal": {
+    "en": "OmaCal not found",
+    "where": "Panel, small line under the title",
+    "when": "The calendar app Ominous reads is not installed",
+    "max": 55
+  },
+  "ui.panel.header.noOmacalFix": {
+    "en": "No alerts until you install it from omacal.app or save a calendar export as %1.",
+    "where": "Panel, under 'OmaCal not found', on two lines",
+    "max": 110,
+    "must": [
+      "omacal.app stays as it is."
+    ],
+    "args": {
+      "%1": {
+        "is": "the path of the calendar file",
+        "example": "~/.config/omarchy/ominous.ics"
+      }
+    }
+  },
+  "ui.panel.file": {
+    "note": "The calendar file: an export of the user's calendar, read when OmaCal is not installed."
+  },
+  "ui.panel.file.unknownAge": {
+    "en": "Calendar file",
+    "where": "Panel, second small line under the title",
+    "when": "The file's date is not known",
+    "max": 55
+  },
+  "ui.panel.file.today": {
+    "en": "Calendar file, from today",
+    "where": "Panel, second small line under the title",
+    "when": "The file was exported today",
+    "max": 55
+  },
+  "ui.panel.file.days": {
+    "en": {
+      "one": "Calendar file, %1 day old",
+      "other": "Calendar file, %1 days old"
+    },
+    "where": "Panel, second small line under the title",
+    "when": "The file was exported some days ago",
+    "args": {
+      "%1": {
+        "is": "number of days",
+        "example": "12"
+      }
+    },
+    "max": 55
+  },
+  "ui.panel.file.tooLarge": {
+    "en": "Calendar file too large: export fewer meetings",
+    "where": "Panel, second small line under the title",
+    "max": 110,
+    "note": "It wraps on a second line."
+  },
+  "ui.panel.file.unreadable": {
+    "en": "Calendar file unreadable: export it again",
+    "where": "Panel, second small line under the title",
+    "max": 110,
+    "note": "It wraps on a second line."
+  },
+  "ui.panel.file.timedOut": {
+    "en": "Calendar file timed out: trying again every minute",
+    "where": "Panel, second small line under the title",
+    "when": "Reading the file took too long, so it was stopped",
+    "max": 110,
+    "note": "It wraps on a second line."
+  },
+  "ui.panel.unsaved": {
+    "en": "Settings not yet in ominous.json: save in “%1”",
+    "where": "Panel, small line above the settings",
+    "when": "A setting was changed in the panel and is not yet in the settings file",
+    "args": {
+      "%1": {
+        "is": "the label of a button",
+        "control": "ui.panel.button.more",
+        "example": "More settings"
+      }
+    },
+    "max": 110,
+    "note": "It wraps on a second line."
+  },
+  "ui.panel.section": {
+    "note": "Small bold title over a group of settings."
+  },
+  "ui.panel.section.meetings": {
+    "en": "Meetings",
+    "where": "Panel, section title",
+    "max": 30
+  },
+  "ui.panel.section.character": {
+    "en": "Character",
+    "where": "Panel, section title",
+    "note": "Holds the mode (professional or playful) and the character. If your word for the row ui.panel.row.playful is the same, name both things here.",
+    "max": 30
+  },
+  "ui.panel.section.timing": {
+    "en": "Timing",
+    "where": "Panel, section title",
+    "note": "When the card appears and when it turns tense.",
+    "max": 30
+  },
+  "ui.panel.section.card": {
+    "en": "Card",
+    "where": "Panel, section title",
+    "note": "The card is the alert in the middle of the screen. Pick one plain word for it, such as 'alert', and use it in every text.",
+    "max": 30
+  },
+  "ui.panel.row": {
+    "note": "The name of a setting, on the left of its control. Keep it short: when it leaves something to explain, a tooltip does it (ui.panel.tip); a name with no tooltip has to say it all.",
+    "group": {
+      "max": 35,
+      "lines": [
+        "{ui.panel.row.onlyWithLink}{ui.panel.button.reset}",
+        "{ui.panel.row.fullTenseIntro}{ui.panel.button.reset}",
+        "{ui.panel.row.returnWhenStarted}{ui.panel.button.reset}"
+      ]
+    }
+  },
+  "ui.panel.row.onlyWithLink": {
+    "en": "Only meetings with a link",
+    "where": "Panel, name of a setting",
+    "note": "A switch."
+  },
+  "ui.panel.row.calendars": {
+    "en": "Calendars",
+    "where": "Panel, name of a setting",
+    "note": "A dot and the choice follow it.",
+    "max": 20
+  },
+  "ui.panel.row.joinHosts": {
+    "en": "Join hosts",
+    "where": "Panel, name of a setting",
+    "note": "The sites where Join is the first choice on the card, such as meet.google.com. Same word as 'recognized' in ui.card.link.unknown.",
+    "max": 20
+  },
+  "ui.panel.row.mode": {
+    "en": "Mode",
+    "where": "Panel, name of a setting",
+    "note": "Professional or playful.",
+    "max": 30
+  },
+  "ui.panel.row.playful": {
+    "en": "Playful character",
+    "where": "Panel, name of a setting",
+    "note": "Who appears on the card in the playful mode. 'Character' alone is enough, unless the section has the same title.",
+    "max": 30
+  },
+  "ui.panel.row.next": {
+    "en": "Next character",
+    "where": "Panel, name of a setting",
+    "max": 30
+  },
+  "ui.panel.row.pool": {
+    "en": "Picked from",
+    "where": "Panel, name of a setting",
+    "when": "A strategy picks the character",
+    "note": "The characters that can be picked; a dot and '2 / 3' follow it. 'Available' is fine.",
+    "max": 30
+  },
+  "ui.panel.seconds": {
+    "note": "One line: name, Reset, a number field, then the unit.",
+    "group": {
+      "max": 25,
+      "lines": [
+        "{ui.panel.seconds.appears}{ui.panel.button.reset}{ui.panel.seconds.before}",
+        "{ui.panel.seconds.tense}{ui.panel.button.reset}{ui.panel.seconds.before}"
+      ]
+    }
+  },
+  "ui.panel.seconds.appears": {
+    "en": "Card appears",
+    "where": "Panel, name of a setting",
+    "note": "Card appears [60] s before: read it aloud with the number and the words after it. It says what happens, and never sounds like the start of the meeting. A verb alone ('Appears') sounds cut short; a request to the app works well (Italian 'Avvisami', alert me)."
+  },
+  "ui.panel.seconds.tense": {
+    "en": "Turns tense",
+    "where": "Panel, name of a setting",
+    "note": "Turns tense [15] s before. When the second phase of the card starts."
+  },
+  "ui.panel.seconds.before": {
+    "en": "s before",
+    "where": "Panel, after the number field",
+    "note": "Seconds before the start of the meeting."
+  },
+  "ui.panel.seconds.never": {
+    "en": "Never",
+    "where": "Panel, after the number field, in place of 's before'",
+    "when": "Turns tense is 0",
+    "max": 8
+  },
+  "ui.panel.row.fullTenseIntro": {
+    "en": "Full tense intro",
+    "where": "Panel, name of a setting",
+    "note": "A switch: the tense phase starts a little earlier, so its first animation is seen whole."
+  },
+  "ui.panel.row.dim": {
+    "en": "Veil",
+    "where": "Panel, name of a setting",
+    "note": "How dark the screen around the card gets. A dot and a percentage may follow it.",
+    "max": 20
+  },
+  "ui.panel.row.returnWhenStarted": {
+    "en": "Back from another monitor",
+    "where": "Panel, name of a setting",
+    "note": "A switch: the card, moved to another monitor, comes back when the meeting starts. The tooltip says when."
+  },
+  "ui.panel.value": {
+    "note": "What is chosen for a setting: after its name and a dot, or in the note under it.",
+    "group": {
+      "max": 46,
+      "lines": [
+        "{ui.panel.row.calendars} · {ui.panel.value.allCalendars}",
+        "{ui.panel.row.joinHosts} · {ui.panel.value.builtIn}",
+        "{ui.panel.row.joinHosts} · {ui.panel.value.fileList}",
+        "{ui.panel.row.joinHosts} · {ui.panel.value.changes}{ui.panel.button.reset}",
+      "{ui.panel.row.dim} · {ui.panel.value.percent}{ui.panel.button.reset}"
+      ]
+    }
+  },
+  "ui.panel.value.allCalendars": {
+    "en": "All calendars",
+    "where": "Panel, after 'Calendars'",
+    "note": "'All' is enough: the name is beside it."
+  },
+  "ui.panel.value.builtIn": {
+    "en": "Built-in list",
+    "where": "Panel, after 'Join hosts'",
+    "when": "The user changed nothing",
+    "note": "The list that comes with Ominous."
+  },
+  "ui.panel.value.fileList": {
+    "en": "Your list from ominous.json",
+    "where": "Panel, after 'Join hosts'",
+    "when": "The user wrote an own list in the settings file"
+  },
+  "ui.panel.value.percent": {
+    "en": "%1%",
+    "where": "Panel, after 'Veil'",
+    "args": {
+      "%1": {
+        "is": "a whole number, 0 to 100",
+        "example": "100"
+      }
+    },
+    "note": "A percentage as your language writes it: with a space or without, the sign after the number or before it (French '70 %', Turkish '%70')."
+  },
+  "ui.panel.value.changes": {
+    "en": {
+      "one": "%1 change",
+      "other": "%1 changes"
+    },
+    "where": "Panel, after 'Join hosts'",
+    "when": "The user added or removed sites",
+    "args": {
+      "%1": {
+        "is": "how many",
+        "example": "12"
+      }
+    }
+  },
+  "ui.panel.note.resetGives": {
+    "en": "Set here; “%2” gives %1",
+    "where": "Panel, small line under a setting",
+    "when": "The user changed a list in the panel",
+    "args": {
+      "%1": {
+        "is": "one of the ui.panel.value texts, or '2 / 5'",
+        "example": "All calendars"
+      },
+      "%2": {
+        "is": "the label of the button",
+        "control": "ui.panel.button.reset",
+        "example": "Reset"
+      }
+    },
+    "must": [
+      "Fits max with the longest of your own ui.panel.value texts too."
+    ],
+    "max": 55
+  },
+  "ui.panel.note.omacalChoice": {
+    "en": "Your OmaCal calendar choice is kept",
+    "where": "Panel, small line under Calendars",
+    "when": "The calendar file is in use: the calendars chosen before come back with OmaCal",
+    "max": 55
+  },
+  "ui.panel.note.pool": {
+    "en": "Untick a character to leave it out; two always stay in.",
+    "where": "Panel, small line under 'Picked from'",
+    "max": 110,
+    "note": "One line is 55; a longer text wraps on a second line."
+  },
+  "ui.panel.choice": {
+    "note": "Two buttons side by side, or an entry of a menu."
+  },
+  "ui.panel.choice.all": {
+    "en": "All",
+    "where": "Panel, one of two buttons side by side",
+    "note": "All the calendars.",
+    "max": 20
+  },
+  "ui.panel.choice.choose": {
+    "en": "Choose",
+    "where": "Panel, one of two buttons side by side",
+    "note": "Opens the list of calendars to tick.",
+    "max": 20
+  },
+  "ui.panel.choice.professional": {
+    "en": "Professional",
+    "where": "Panel, one of two buttons side by side",
+    "note": "The other button is ui.card.mode.playful, the same text as on the card.",
+    "max": 20
+  },
+  "ui.panel.choice.characters": {
+    "en": "Characters",
+    "where": "Panel, one of two buttons side by side",
+    "note": "The user picks one character, always the same. It answers 'who appears?' together with the other button, ui.panel.choice.strategies: two words of the same kind, such as 'fixed' and 'automatic'.",
+    "max": 20
+  },
+  "ui.panel.choice.strategies": {
+    "en": "Strategies",
+    "where": "Panel, one of two buttons side by side",
+    "must": [
+      "Does not say 'random': today's strategies are, later ones may not be."
+    ],
+    "note": "Ominous picks the character by a rule the user chooses in the menu below: today one for each card or one a day, tomorrow perhaps by calendar or by hour. 'Strategies' is this project's own name for these rules: when the literal word sounds heavy in your language, say who picks instead. 'Automatic' is fine (Italian: 'Fisso' and 'Automatico').",
+    "max": 20
+  },
+  "ui.panel.choice.theme": {
+    "en": "Theme",
+    "where": "Panel, one of two buttons side by side",
+    "note": "The darkness the character's own theme gives.",
+    "max": 20
+  },
+  "ui.panel.choice.custom": {
+    "en": "Custom",
+    "where": "Panel, one of two buttons side by side",
+    "max": 20
+  },
+  "ui.panel.choice.optional": {
+    "en": "optional",
+    "where": "Panel, menu of sites, small text under a site",
+    "note": "A site Ominous knows but does not trust until you tick it.",
+    "max": 44
+  },
+  "ui.panel.choice.added": {
+    "en": "added by you; untick to remove",
+    "where": "Panel, menu of sites, small text under a site",
+    "max": 46
+  },
+  "ui.panel.host.add": {
+    "en": "Add host, such as meet.example.com",
+    "where": "Panel, grey text in an empty field",
+    "must": [
+      "meet.example.com stays as it is."
+    ],
+    "max": 43
+  },
+  "ui.panel.host.bad": {
+    "en": "Not a host name. Example: meet.example.com",
+    "where": "Panel, small line under that field",
+    "when": "The user typed something that is not a site's name: a whole link, one word without a dot, a text with spaces",
+    "must": [
+      "meet.example.com stays as it is."
+    ],
+    "max": 55
+  },
+  "ui.panel.button": {
+    "note": "A button."
+  },
+  "ui.panel.button.reset": {
+    "en": "Reset",
+    "where": "Panel, beside a setting changed here; also the button that confirms ui.panel.ask.reset",
+    "note": "Gives back the value from before the change. Prefer the word your language's programs use."
+  },
+  "ui.panel.button.more": {
+    "en": "More settings",
+    "where": "Panel, line that opens the other settings",
+    "max": 40
+  },
+  "ui.panel.button.moreChanged": {
+    "en": "More settings · some changed here",
+    "where": "Same line, closed",
+    "when": "Something behind it was changed",
+    "max": 40
+  },
+  "ui.panel.button.saveConfig": {
+    "en": "Save to config file",
+    "where": "Panel, wide button",
+    "max": 42
+  },
+  "ui.panel.button.resetSettings": {
+    "en": "Reset settings",
+    "where": "Panel, wide button",
+    "max": 42
+  },
+  "ui.panel.button.terminal": {
+    "en": "Terminal commands",
+    "where": "Panel, wide button",
+    "max": 42
+  },
+  "ui.panel.button.test": {
+    "en": "Test card",
+    "where": "Panel, button at the bottom",
+    "note": "Shows the card now, with a made-up meeting.",
+    "max": 20
+  },
+  "ui.panel.button.openConfig": {
+    "en": "Open config",
+    "where": "Panel, button at the bottom",
+    "note": "Opens the settings file, ominous.json, in the editor. The file's name is fine.",
+    "max": 20
+  },
+  "ui.panel.button.cancel": {
+    "en": "Cancel",
+    "where": "Panel, question before saving or resetting",
+    "max": 20
+  },
+  "ui.panel.button.save": {
+    "en": "Save",
+    "where": "Panel, question before saving",
+    "max": 20
+  },
+  "ui.panel.tip": {
+    "note": "A tooltip: whole sentences, wrapped by itself. No limit, but about as long as the English. When it names a button or a setting, use your own text for it."
+  },
+  "ui.panel.tip.joinHosts": {
+    "en": "Meeting sites where Join is the first choice on the card.",
+    "where": "Panel, tooltip of 'Join hosts'",
+    "note": "Join is ui.card.button.join."
+  },
+  "ui.panel.tip.mode": {
+    "en": "Professional or playful card; M on the card switches it too.",
+    "where": "Panel, tooltip of 'Mode'"
+  },
+  "ui.panel.tip.playful": {
+    "en": "The playful character, or a strategy that picks one for you.",
+    "where": "Panel, tooltip of 'Playful character'",
+    "must": [
+      "Does not say 'random'."
+    ]
+  },
+  "ui.panel.tip.tense": {
+    "en": "The card has three phases: relaxed when it appears, tense near the start, angry once the meeting has begun. This is when the tense phase starts.",
+    "where": "Panel, tooltip of 'Turns tense'"
+  },
+  "ui.panel.tip.fullTenseIntro": {
+    "en": "Lets the tense phase (the second of three: relaxed, tense, angry) start a little earlier, so the character's tense animation plays from its beginning.",
+    "where": "Panel, tooltip of 'Full tense intro'"
+  },
+  "ui.panel.tip.dim": {
+    "en": "How dark the screen around the card gets.",
+    "where": "Panel, tooltip of 'Veil'"
+  },
+  "ui.panel.tip.returnWhenStarted": {
+    "en": "A card you moved to another monitor comes back to yours when the meeting starts.",
+    "where": "Panel, tooltip of 'Back from another monitor'"
+  },
+  "ui.panel.tip.file": {
+    "en": "From your calendar file",
+    "where": "Panel, tooltip of the next meeting",
+    "when": "The calendar file is in use, its date is not known"
+  },
+  "ui.panel.tip.fileToday": {
+    "en": "From your calendar file, exported today",
+    "where": "Panel, tooltip of the next meeting",
+    "when": "The calendar file is in use"
+  },
+  "ui.panel.tip.fileDays": {
+    "en": {
+      "one": "From your calendar file, exported %1 day ago",
+      "other": "From your calendar file, exported %1 days ago"
+    },
+    "where": "Panel, tooltip of the next meeting",
+    "when": "The calendar file is in use",
+    "args": {
+      "%1": {
+        "is": "number of days",
+        "example": "12"
+      }
+    }
+  },
+  "ui.panel.tip.reset": {
+    "en": "Set here: “%1” brings back the value of ominous.json or the default.",
+    "where": "Panel, tooltip of 'Reset'",
+    "args": {
+      "%1": {
+        "is": "the label of the button",
+        "control": "ui.panel.button.reset",
+        "example": "Reset"
+      }
+    }
+  },
+  "ui.panel.tip.saveConfig": {
+    "en": "Moves the settings made here into ominous.json, keeping the old file as ominous.json.bak. Asks first.",
+    "where": "Panel, tooltip of 'Save to config file'"
+  },
+  "ui.panel.tip.resetSettings": {
+    "en": "Brings every setting back to ominous.json or the default, the mode too; the pool stays. Asks first.",
+    "where": "Panel, tooltip of 'Reset settings'",
+    "note": "The pool: which characters are left out."
+  },
+  "ui.panel.tip.terminal": {
+    "en": "Opens a terminal with every Ominous command, and a prompt to try them.",
+    "where": "Panel, tooltip of 'Terminal commands'"
+  },
+  "ui.panel.tip.test": {
+    "en": "A made-up meeting one minute away: all three phases in a minute. “%1” is for real meetings.",
+    "where": "Panel, tooltip of 'Test card'",
+    "args": {
+      "%1": {
+        "is": "the name of a setting",
+        "control": "ui.panel.seconds.appears",
+        "example": "Card appears"
+      }
+    }
+  },
+  "ui.panel.tip.openConfig": {
+    "en": "Opens ominous.json in your editor. To change from the file a setting made here, save or reset it first.",
+    "where": "Panel, tooltip of 'Open config'"
+  },
+  "ui.panel.ask": {
+    "note": "A question over the panel, with two buttons. Clear before elegant: it changes the user's file or settings."
+  },
+  "ui.panel.ask.save": {
+    "en": "Save the settings made here into ominous.json?\n\nThe old file is kept as ominous.json.bak, the only copy of its comments, until the next save. Close ominous.json in your editor first, without saving. The card's mode moves into the file; the character pool stays in the panel.",
+    "where": "Panel, question after 'Save to config file'",
+    "must": [
+      "Keeps every warning: the only copy of the comments, and closing the file first without saving."
+    ]
+  },
+  "ui.panel.ask.reset": {
+    "en": "Reset every setting made here? Each goes back to ominous.json or the default, and the mode chosen on the card goes back to the file's. The character pool stays.",
+    "where": "Panel, question after 'Reset settings'"
+  },
+  "ui.panel.result": {
+    "note": "One line after Save to config file or Reset settings. 'Saved', 'Not saved' and 'All' are about the settings: agree with your word for settings.",
+    "disambiguation": {
+      "clear": "take out what the file holds; the file stays, empty. Not delete the file, and not tidy it up. Portuguese 'esvaziar', not 'limpar', which is for a cache or a history"
+    }
+  },
+  "ui.panel.result.saved": {
+    "en": "Saved to ominous.json",
+    "where": "Panel, small line above the settings, after Save or Reset",
+    "when": "The save worked",
+    "max": 55
+  },
+  "ui.panel.result.savedUncleared": {
+    "en": "Saved, but could not clear %1",
+    "where": "Panel, small line above the settings, after Save or Reset",
+    "when": "The save worked, but the panel's own copy could not be emptied",
+    "args": {
+      "%1": {
+        "is": "the file or files, joined by commas",
+        "example": "overrides.json"
+      }
+    },
+    "max": 55
+  },
+  "ui.panel.result.nothing": {
+    "en": "Nothing to save: ominous.json already has it all",
+    "where": "Panel, small line above the settings, after Save or Reset",
+    "when": "The user pressed Save, and the file already has every setting",
+    "max": 55
+  },
+  "ui.panel.result.nothingUncleared": {
+    "en": "Nothing to save, but could not clear %1",
+    "where": "Panel, small line above the settings, after Save or Reset",
+    "when": "As the one before, but the panel's own copy could not be emptied",
+    "args": {
+      "%1": {
+        "is": "the file or files, joined by commas",
+        "example": "overrides.json"
+      }
+    },
+    "max": 55
+  },
+  "ui.panel.result.unreadable": {
+    "en": "Not saved: ominous.json cannot be read",
+    "where": "Panel, small line above the settings, after Save or Reset",
+    "when": "Nothing was saved",
+    "max": 55
+  },
+  "ui.panel.result.changed": {
+    "en": "Not saved: ominous.json has just changed. Try again",
+    "where": "Panel, small line above the settings, after Save or Reset",
+    "when": "Nothing was saved: another program changed the file a moment ago",
+    "max": 55
+  },
+  "ui.panel.result.tooBig": {
+    "en": "Not saved: ominous.json is over 1 MiB",
+    "where": "Panel, small line above the settings, after Save or Reset",
+    "when": "Nothing was saved",
+    "max": 55
+  },
+  "ui.panel.result.invalid": {
+    "en": "Not saved: ominous.json is not valid JSON",
+    "where": "Panel, small line above the settings, after Save or Reset",
+    "when": "Nothing was saved",
+    "max": 55
+  },
+  "ui.panel.result.ignored": {
+    "en": "Not saved: first fix %1 in ominous.json",
+    "where": "Panel, small line above the settings, after Save or Reset",
+    "when": "Nothing was saved: the file has a wrong value the user must correct first",
+    "args": {
+      "%1": {
+        "is": "the name of the wrong setting in the file, never translated",
+        "example": "leadSeconds"
+      }
+    },
+    "max": 55
+  },
+  "ui.panel.result.ignoredMore": {
+    "en": "Not saved: first fix %1 and %2 more in ominous.json",
+    "where": "Panel, small line above the settings, after Save or Reset",
+    "when": "Nothing was saved: the file has more than five wrong values; %1 names five of them",
+    "args": {
+      "%1": {
+        "is": "five names of wrong settings, separated by commas, never translated",
+        "example": "leadSeconds, dim, mode, themes.a, themes.b"
+      },
+      "%2": {
+        "is": "how many more wrong settings there are, 1 or more",
+        "example": "2"
+      }
+    },
+    "max": 110
+  },
+  "ui.panel.result.notWritten": {
+    "en": "Not saved: %1 cannot be written",
+    "where": "Panel, small line above the settings, after Save or Reset",
+    "when": "Nothing was saved",
+    "args": {
+      "%1": {
+        "is": "the file",
+        "example": "ominous.json.bak"
+      }
+    },
+    "max": 55
+  },
+  "ui.panel.result.restored": {
+    "en": "Not saved: the check failed, the old file is back",
+    "where": "Panel, small line above the settings, after Save or Reset",
+    "when": "The new file was wrong when read again, so the old one was put back",
+    "max": 55
+  },
+  "ui.panel.result.notRestored": {
+    "en": "Not saved: the old file is in ominous.json.bak",
+    "where": "Panel, small line above the settings, after Save or Reset",
+    "when": "The new file was wrong and the old one could not be put back: the user finds it in the copy",
+    "max": 55
+  },
+  "ui.panel.result.reset": {
+    "en": "All settings are back to ominous.json or the default",
+    "where": "Panel, small line above the settings, after Save or Reset",
+    "when": "The user confirmed Reset settings",
+    "max": 55
+  },
+  "ui.panel.result.resetUncleared": {
+    "en": "Not all reset: could not clear %1",
+    "where": "Panel, small line above the settings, after Save or Reset",
+    "when": "As the one before, but the panel's own copy could not be emptied",
+    "args": {
+      "%1": {
+        "is": "the file or files, joined by commas",
+        "example": "overrides.json"
+      }
+    },
+    "max": 55
+  },
+  "ui.panel.result.demo": {
+    "en": "A demo is running: nothing changed",
+    "where": "Panel, small line above the settings, after Save or Reset",
+    "when": "A demo shows made-up settings, so Save and Reset do nothing",
+    "max": 55
+  },
+  "ui.panel.result.notReady": {
+    "en": "Not ready yet. Try again",
+    "where": "Panel, small line above the settings, after Save or Reset",
+    "when": "Ominous has just started",
+    "max": 55
+  }
+}

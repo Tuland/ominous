@@ -3,7 +3,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { describe, test } from "node:test"
-import { L, V, plain, rows, row, shippedCharacters } from "./helpers.mjs"
+import { L, T, V, plain, rows, row, shippedCharacters } from "./helpers.mjs"
 
 const start = new Date(2026, 11, 9, 10, 0).getTime()   // local time
 const run = (o = {}) => ({ ready: true, holdSeconds: 0, demoStartMs: start, demoSeconds: 20, demoPanel: null, ...o })
@@ -81,7 +81,7 @@ describe("demo status", () => {
 
   test("each scene's look in the panel", () => {
     const basic = L.demoStatus("basic", run())
-    const m = V.panelModel(basic, start)
+    const m = V.panelModel(T, basic, start)
     assert.equal(basic.demo.look.moreOpen, false)
     assert.equal(row(m, "themes.playful").value, "marine")
     assert.equal(row(m, "next"), undefined)
@@ -91,7 +91,7 @@ describe("demo status", () => {
     assert.equal(L.demoStatus("more", run()).demo.look.moreOpen, true)
 
     const strategy = L.demoStatus("strategy", run())
-    const ms = V.panelModel(strategy, start)
+    const ms = V.panelModel(T, strategy, start)
     assert.equal(strategy.demo.look.moreOpen, true)
     assert.equal(row(ms, "themes.playful").value, "shuffle")
     assert.equal(row(ms, "next").value, "shiba")
@@ -99,7 +99,7 @@ describe("demo status", () => {
     assert.deepEqual(plain(row(ms, "pool").value), ["marine", "shiba"])
 
     const changed = L.demoStatus("changed", run())
-    const mc = V.panelModel(changed, start)
+    const mc = V.panelModel(T, changed, start)
     assert.equal(changed.demo.look.moreOpen, false)
     assert.equal(row(mc, "leadSeconds").value, 120)
     assert.equal(row(mc, "leadSeconds").resettable, true)
@@ -109,7 +109,7 @@ describe("demo status", () => {
     assert.equal(mc.moreChanged, true, "the Veil, behind More settings, was set here")
     // marine is not the default playful theme: saved, so "Save to config file" has something to
     // move and the line about the config file shows; strategy keeps the default and sets nothing.
-    assert.deepEqual(scenes.map((s) => V.panelModel(L.demoStatus(s, run()), start).fileLine !== ""), [true, true, false, true, true])
+    assert.deepEqual(scenes.map((s) => V.panelModel(T, L.demoStatus(s, run()), start).fileLine !== ""), [true, true, false, true, true])
     for (const s of scenes) {
       assert.equal(L.demoStatus(s, run()).mode, "playful")
       assert.equal(L.demoStatus(s, run()).demo.scene, s)
@@ -124,12 +124,12 @@ describe("demo status", () => {
       assert.equal(top, L.DEMO_SCENES[s].look.top)
       if (top === "") continue
       if (top === "more") { assert.equal(moreOpen, true, s); continue }
-      const r = row(V.panelModel(st, start), top)
+      const r = row(V.panelModel(T, st, start), top)
       assert.ok(r, s + ": its panel shows " + top)
       assert.ok(r.always || moreOpen, s + ": " + top + " is in view only with More settings open")
     }
     // The strategy's view holds what the scene is for: the section of the strategy and the next character.
-    const strategy = V.panelModel(L.demoStatus("strategy", run()), start)
+    const strategy = V.panelModel(T, L.demoStatus("strategy", run()), start)
     const character = strategy.sections.find((sec) => sec.rows.some((r) => r.key === "mode"))
     assert.deepEqual(plain(character.rows.filter((r) => r.always).map((r) => r.key)), ["mode", "themes.playful", "next"])
   })
@@ -137,7 +137,7 @@ describe("demo status", () => {
   test("file: the calendar file as the source, named work@example.com, three days old", () => {
     const st = L.demoStatus("file", run())
     assert.deepEqual([st.agendaSource, st.lastError, st.agendaSources.omacal.error], ["calendarFile", "", "notFound"])
-    const m = V.panelModel(st, start)
+    const m = V.panelModel(T, st, start)
     assert.equal(m.header.caption, "Calendar file, 3 days old")
     assert.deepEqual([row(m, "calendars").display, row(m, "calendars").caption], ["All calendars", "work@example.com"])
   })
@@ -177,18 +177,18 @@ describe("demo status", () => {
     assert.equal(s.demoScene, "basic")
     assert.equal(s.demoSeconds, 7)
     assert.deepEqual(plain(s.demoPanel), panel)
-    assert.equal(V.panelModel(s, start).ready, false)
+    assert.equal(V.panelModel(T, s, start).ready, false)
     assert.equal(L.demoStatus("basic", run()).demoPanel, null)
   })
 
   test("the next start: 30 minutes after the demo began, at most 23:59 that day, no weekday", () => {
     assert.equal(Date.parse(L.demoStatus("basic", run()).nextStart), start + 30 * 60_000)
-    assert.equal(V.panelModel(L.demoStatus("basic", run()), start).header.line, "Next meeting 10:30")
+    assert.equal(V.panelModel(T, L.demoStatus("basic", run()), start).header.line, "Next meeting 10:30")
     const late = new Date(2026, 11, 9, 23, 45).getTime()
     const s = L.demoStatus("basic", run({ demoStartMs: late }))
     assert.equal(Date.parse(s.nextStart), new Date(2026, 11, 9, 23, 59).getTime())
-    assert.equal(V.panelModel(s, late).header.line, "Next meeting 23:59")
-    assert.equal(V.panelModel(s, late + 10 * 60_000).header.line, "Next meeting 23:59")
+    assert.equal(V.panelModel(T, s, late).header.line, "Next meeting 23:59")
+    assert.equal(V.panelModel(T, s, late + 10 * 60_000).header.line, "Next meeting 23:59")
   })
 })
 

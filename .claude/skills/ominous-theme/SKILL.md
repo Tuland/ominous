@@ -69,7 +69,13 @@ plugin never ships it). Where codixel and this skill disagree, this skill wins:
 - **Emoji and glossary:** a new character gets its `emoji` (one emoji, shown only in the bar
   panel) in `tools/draw-themes.py`, and any new user-facing term it brings goes in
   `docs/glossary.md`.
-- **Captions:** one ironic line per phase, 80 characters at most, in the character's voice.
+- **Name:** permanent once released, since users' files hold it (`themes`, `captions`,
+  `exclude`). One short word of at most 12 lower-case Latin letters (`tests/themes.test.mjs`
+  checks it), original, never a third-party name or trademark. It is never translated, so pick one
+  that reads well in every language.
+- **Captions:** one ironic line per phase, in the character's voice. The English ones and their
+  rules (the scene, what never to say, the longest length) are in `i18n/themes/reference.json`,
+  the other languages beside it; the theme files hold none.
 - **Colors:** every playful character uses fixed hex colors only (skin, fur, hair, clothes, fire,
   smoke and the sweat drop's fixed light blues, see the standards), so it looks the same under
   every Omarchy theme. An anger mark uses fixed reds too, not `urgent`: a vein stops reading as
@@ -203,7 +209,7 @@ standards above bind.
    The exporter enforces the pixel-to-letter rules (RGBA, distinct letters, the letter budget).
    `tools/draw-themes.py` reads the grids (`read_grids`, which stops on a grid that is not UTF-8,
    has a row of the wrong length, a stray blank line, trailing spaces, a letter missing from
-   the palette or a size over 40x40 or 64 frames, naming the file and line; it does not check the palette's colors) and keeps owning the palette, captions, `frameMs`,
+   the palette or a size over 40x40 or 64 frames, naming the file and line; it does not check the palette's colors) and keeps owning the palette, `frameMs`,
    `loopFrom`, `shake` and the JSON.
 4. Then the checks in "Workflow" below, from step 2.
 

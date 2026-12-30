@@ -1,0 +1,219 @@
+{
+  "ui.card": {
+    "note": "The alert in the middle of the screen before a meeting. Read at a glance, often in a hurry: short, plain words."
+  },
+
+  "ui.card.headline.before": {
+    "en": "MEETING",
+    "where": "Card, top line, small capitals-style label; the calendar's name follows it after a dot",
+    "when": "Before the start",
+    "note": "A label, not a sentence. Capitals only if your script has them.",
+    "max": 24, "ideal": 10
+  },
+  "ui.card.headline.started": {
+    "en": "MEETING STARTED",
+    "where": "Card, top line, in place of MEETING",
+    "when": "From the start on",
+    "max": 24, "ideal": 18
+  },
+  "ui.card.untitled": {
+    "en": "Meeting",
+    "where": "Card, the meeting's title",
+    "when": "The meeting has no title in the calendar",
+    "note": "The everyday word for a meeting, as Google Meet or Teams write it in your language.",
+    "max": 60, "ideal": 30
+  },
+
+  "ui.card.mode.playful": {
+    "en": "Playful",
+    "where": "Card, top right, tiny label left of a switch; shown only while the pointer is on the switch",
+    "must": ["Names a tone, the opposite of 'Professional': never promises that it is funny (the reader decides)."],
+    "note": "Switch on: a pixel-art character with funny lines. Switch off: the professional look. Same word as the Playful mode in the bar panel. There it describes both 'Mode' and 'Character': if those have different genders in your language, prefer a word that fits both. Avoid cute or childish words.",
+    "max": 12, "ideal": 8
+  },
+
+  "ui.card.countdown.before": {
+    "en": "in %1",
+    "where": "Card, the largest text",
+    "when": "Before the start; changes every second",
+    "args": { "%1": { "is": "minutes and seconds left", "example": "12:34" } },
+    "max": 22, "ideal": 15
+  },
+  "ui.card.countdown.now": {
+    "en": "now",
+    "where": "Card, the largest text",
+    "when": "The one second in which the meeting starts",
+    "max": 22, "ideal": 8
+  },
+  "ui.card.countdown.started": {
+    "en": "started %1 ago",
+    "where": "Card, the largest text",
+    "when": "After the start; changes every second",
+    "must": ["The subject is the meeting: the words agree with it."],
+    "note": "Past the ideal length the text gets smaller.",
+    "args": { "%1": { "is": "minutes and seconds since the start", "example": "12:34" } },
+    "max": 22, "ideal": 17
+  },
+
+  "ui.card.notice": {
+    "must": ["The subject is the meeting: the words agree with it."],
+    "note": "One bold line under the countdown: what just changed in the calendar while the card was open."
+  },
+  "ui.card.notice.changed": {
+    "en": "Changed in your calendar: %1",
+    "where": "Card, line under the countdown",
+    "when": "Details of the meeting changed, not its start",
+    "args": { "%1": { "is": "what changed: one or more of the ui.card.field words, joined by commas", "example": "title, end, place, calendar, link" } },
+    "must": ["Fits max even with all five of your own ui.card.field words at once, as in the example."],
+    "note": "'in your calendar' may go when space is short.",
+    "max": 59
+  },
+  "ui.card.field.title": { "en": "title", "where": "Inside ui.card.notice.changed", "note": "The meeting's title.", "max": 10 },
+  "ui.card.field.end": { "en": "end", "where": "Inside ui.card.notice.changed", "note": "The time the meeting ends.", "max": 10 },
+  "ui.card.field.place": { "en": "place", "where": "Inside ui.card.notice.changed", "note": "Where the meeting is: a room or an address.", "max": 10 },
+  "ui.card.field.calendar": { "en": "calendar", "where": "Inside ui.card.notice.changed", "note": "The calendar that holds the meeting.", "max": 10 },
+  "ui.card.field.link": { "en": "link", "where": "Inside ui.card.notice.changed", "note": "The link that opens the video call.", "max": 10 },
+  "ui.card.notice.moved": {
+    "en": "Moved to %1",
+    "where": "Card, line under the countdown",
+    "when": "The meeting has a new start",
+    "args": { "%1": { "is": "the new start: a time (15:30), or a short weekday and a time (Tue 09:00) when it is not today", "example": "Tue 09:00" } },
+    "must": ["Reads well with both forms of %1: no preposition that fits only a time."],
+    "note": "The weekday in %1 already comes in the reader's language.",
+    "max": 38
+  },
+  "ui.card.notice.removed": {
+    "en": "Removed from your calendar",
+    "where": "Card, line under the countdown",
+    "when": "The meeting is no longer in the calendar",
+    "max": 38
+  },
+  "ui.card.notice.cancelled": {
+    "en": "Cancelled in your calendar",
+    "where": "Card, line under the countdown",
+    "when": "The organizer cancelled the meeting; it is still in the calendar, marked cancelled",
+    "max": 38
+  },
+  "ui.card.notice.declined": {
+    "en": "Declined in your calendar",
+    "where": "Card, line under the countdown",
+    "when": "The user answered No to the invitation",
+    "max": 38
+  },
+  "ui.card.notice.quiet": {
+    "en": "Quiet in OmaCal",
+    "where": "Card, line under the countdown",
+    "when": "The meeting's title was put on the Quiet events list of OmaCal, so it no longer alerts",
+    "note": "OmaCal is the calendar app Ominous reads. Quiet is the name of its list, in English: no need to keep it, say that the meeting no longer alerts.",
+    "max": 38
+  },
+  "ui.card.notice.closing": {
+    "en": "%1 - closing in %2 s",
+    "where": "Card, line under the countdown",
+    "when": "The meeting moved or is gone: the card closes by itself, and the number counts down",
+    "args": {
+      "%1": { "is": "one of the notices above, but not ui.card.notice.changed", "example": "Cancelled in your calendar" },
+      "%2": { "is": "seconds left", "example": "15" }
+    },
+    "must": ["What closes is the card, not the meeting."],
+    "note": "The s is for seconds.",
+    "max": 59
+  },
+
+  "ui.card.button": {
+    "must": ["No abbreviations."],
+    "group": {
+      "max": 45,
+      "lines": [
+        "{ui.card.button.join}{ui.card.button.dismiss}{ui.card.button.nextMonitor}",
+        "{ui.card.button.join}{ui.card.button.dismiss}{ui.card.button.back}"
+      ]
+    },
+    "note": "Three buttons in one row, with little room to spare: a label is never cut, it pushes the others out of the card."
+  },
+  "ui.card.button.join": {
+    "en": "Join on %1",
+    "where": "Card, first button",
+    "when": "Only when the meeting has a link",
+    "args": { "%1": { "is": "the service (Meet, Zoom...), or the site when it is not a known one", "example": "RingCentral" } },
+    "note": "Opens the video call in the browser. Prefer the verb your language's Meet or Zoom uses; if they differ, the one people say aloud.",
+    "ideal": 19
+  },
+  "ui.card.button.dismiss": {
+    "en": "Dismiss",
+    "where": "Card, second button",
+    "must": ["Never sounds like declining the meeting or answering anyone."],
+    "note": "Closes the card and nothing else: the meeting stays, no answer is sent to anyone.",
+    "ideal": 8
+  },
+  "ui.card.button.nextMonitor": {
+    "en": "Next monitor",
+    "where": "Card, third button",
+    "when": "Only with two or more monitors",
+    "note": "Moves the card to another monitor and leaves the keyboard free.",
+    "ideal": 12
+  },
+  "ui.card.button.back": {
+    "en": "Back",
+    "where": "Card, third button, in place of Next monitor",
+    "when": "The card is on the other monitor",
+    "must": ["Not 'previous page'."],
+    "note": "Brings the card back to the first monitor.",
+    "ideal": 8
+  },
+
+  "ui.card.link": {
+    "note": "One bold line over the buttons, always in view; it wraps, so a longer text is fine. The site is on the Join button right below. URL and not address: the place, a few lines above, can be a street address."
+  },
+  "ui.card.link.unknown": {
+    "en": "Site not recognized: check the URL below.",
+    "where": "Card, line over the buttons",
+    "max": 110,
+    "when": "The meeting's link goes to a site Ominous does not know",
+    "must": ["A security warning: clear before elegant, no abbreviations."]
+  },
+  "ui.card.link.lookalike": {
+    "en": "Possible fake URL: unusual letters.",
+    "where": "Same line, in place of ui.card.link.unknown",
+    "max": 110,
+    "when": "The site's name has letters outside plain ASCII, such as a Cyrillic a that passes for a Latin a",
+    "must": ["A security warning: clear before elegant, no abbreviations.", "It is clear that the URL is what may be fake, not the warning or the meeting."],
+    "disambiguation": {
+      "fake": "made to look like the address of another site, to deceive; not 'untrue' and not 'wrong'"
+    }
+  },
+
+  "ui.card.hint": {
+    "group": {
+      "max": 80,
+      "lines": [
+        "← →  {ui.card.hint.choose}    {ui.card.key.enter}  {ui.card.hint.confirm}    {ui.card.key.escape}  {ui.card.hint.dismiss}    M  {ui.card.hint.mode}    N  {ui.card.hint.nextMonitor}"
+      ]
+    },
+    "note": "The tiny last line of the card: each key, then what it does. All in one line: one short word each is best. In English: ← →  choose    Enter  confirm    Esc  dismiss    M  mode    N  next monitor"
+  },
+  "ui.card.key.enter": { "en": "Enter", "where": "Card, last line", "must": ["The key's name as printed on your country's keyboards."], "ideal": 5 },
+  "ui.card.key.escape": { "en": "Esc", "where": "Card, last line", "must": ["The key's name as printed on your country's keyboards."], "ideal": 3 },
+  "ui.card.hint.choose": { "en": "choose", "where": "Card, last line, after ← →", "note": "Moves between the buttons.", "ideal": 7 },
+  "ui.card.hint.confirm": { "en": "confirm", "where": "Card, last line, after Enter", "note": "Presses the selected button.", "ideal": 9 },
+  "ui.card.hint.dismiss": { "en": "dismiss", "where": "Card, last line, after Esc", "note": "Same word as the Dismiss button.", "ideal": 7 },
+  "ui.card.hint.mode": { "en": "mode", "where": "Card, last line, after M", "note": "Switches between professional and playful. M is the key and stays M.", "ideal": 6 },
+  "ui.card.hint.nextMonitor": { "en": "next monitor", "where": "Card, last line, after N", "note": "Same words as the Next monitor button. N is the key and stays N.", "ideal": 12 },
+  "ui.card.aside.keyboardFree": {
+    "en": "Keyboard free",
+    "where": "Card, last line, after a keyboard icon, in place of the keys",
+    "when": "The card is on the other monitor",
+    "must": ["Not 'free of charge'."],
+    "note": "You can type in your own windows again: the card no longer takes the keys.",
+    "max": 60, "ideal": 20
+  },
+
+  "ui.card.test": {
+    "note": "A made-up meeting, to see the card without waiting for a real one."
+  },
+  "ui.card.test.title": { "en": "Ominous test meeting", "where": "Card, the meeting's title", "when": "The Test card button of the bar panel", "note": "Ominous is the plugin's name.", "max": 60, "ideal": 30 },
+  "ui.card.test.previewTitle": { "en": "Ominous preview meeting", "where": "Card, the meeting's title", "when": "The preview command, which holds one look of the card on screen", "max": 60, "ideal": 30 },
+  "ui.card.test.place": { "en": "Nowhere in particular", "where": "Card, after the times, where a room or an address would be", "note": "Lightly funny.", "max": 34 },
+  "ui.card.test.calendar": { "en": "test", "where": "Card, top line, as the calendar's name", "max": 12 },
+  "ui.card.test.previewCalendar": { "en": "preview", "where": "Card, top line, as the calendar's name", "max": 12 }
+}

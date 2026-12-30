@@ -11,16 +11,16 @@ import "../view/index.mjs" as View
  * the always-visible rows of View.PANEL_ROWS by section, "More settings" with the other rows and
  * three buttons, then the two buttons. Every string comes from the model (View.panelModel) or
  * View.text. Every Text is plain, one line and elided, since calendar names are free strings; what
- * tells the user something to do is a Note, which wraps.
+ * tells the user something to do is a Note, which wraps, and so is a row's caption.
  *
  * Laid out as the shell's own panels: one left edge for everything, a PanelSectionHeader per
  * section, and each setting on one line (name left, control right, Reset between them when
- * the value was set here), with a menu or a list under it only when needed; what a setting
- * does is the tooltip of its name. Rows behind a closed "More settings" are not created, so
+ * the value was set here), with a menu or a list under it only when needed; what a
+ * name leaves unsaid is its tooltip. Rows behind a closed "More settings" are not created, so
  * the keyboard never reaches them. Save and Reset settings ask first, in a ConfirmDialog laid
  * over the panel that takes every key while it is open.
  *
- * In: `model` (View.panelModel), `bar`, `reply` (the last save or reset reply), `viewTop` and
+ * In: `texts` (Texts), `model` (View.panelModel), `bar`, `reply` (the last save or reset reply), `viewTop` and
  * `viewHeight` (the part on screen, inside a scroll view).
  * Out: `command(verb, spec)` for the service, `openConfig()`, `terminalCommands()`,
  * `closeRequested()` for Esc.
@@ -28,7 +28,8 @@ import "../view/index.mjs" as View
 Item {
   id: panel
 
-  property var model: View.panelModel(null, 0)
+  required property Texts texts
+  property var model: View.panelModel(panel.texts, null, 0)
   property QtObject bar: null
   // The part of the panel on screen, when a scroll view holds it: the confirmation sits there.
   property real viewTop: 0
@@ -318,12 +319,8 @@ Item {
       }
     }
 
-    // Only while something is set outside ominous.json; which one wins is in the tooltip.
-    Note {
-      text: panel.model.fileLine
-
-      HoverTip { tip: View.text("ui.panel.tip.unsaved") }
-    }
+    // Only while something is set outside ominous.json.
+    Note { text: panel.model.fileLine }
   }
 
   Repeater {
@@ -334,7 +331,6 @@ Item {
   // One click or key opens and closes it; closed, a hint says when a row behind it was set here.
   TipButton {
     id: moreButton
-    tip: View.text("ui.panel.tip.more")
     width: panel.width
     focusable: true
     leftAlign: true
@@ -392,9 +388,9 @@ Item {
     opened: panel.confirming !== ""
     // Cancel is selected first, so a second Enter by mistake runs nothing.
     onOpenedChanged: confirm.selectedIndex = 0
-    message: View.text(panel.askingSave ? "ui.panel.ask.save" : "ui.panel.ask.reset")
-    cancelText: View.text("ui.panel.button.cancel")
-    confirmText: View.text(panel.askingSave ? "ui.panel.button.save" : "ui.panel.button.reset")
+    message: View.text(panel.texts, panel.askingSave ? "ui.panel.ask.save" : "ui.panel.ask.reset")
+    cancelText: View.text(panel.texts, "ui.panel.button.cancel")
+    confirmText: View.text(panel.texts, panel.askingSave ? "ui.panel.button.save" : "ui.panel.button.reset")
     onCanceled: panel.confirming = ""
     onConfirmed: {
       const what = panel.confirming
@@ -481,8 +477,8 @@ Item {
               anchors.right: lineControl.left
               anchors.rightMargin: lineControl.implicitWidth > 0 ? Style.spacing.sm : 0
               anchors.verticalCenter: parent.verticalCenter
-              text: View.text("ui.panel.button.reset")
-              tip: View.text("ui.panel.tip.reset")
+              text: View.text(panel.texts, "ui.panel.button.reset")
+              tip: View.panelText(panel.texts, "ui.panel.tip.reset")
               onClicked: {
                 if (row.control === View.PANEL_CONTROL.veil) panel.veilCustom = false
                 if (row.control === View.PANEL_CONTROL.calendars) panel.calendarsChoose = false
@@ -558,7 +554,7 @@ Item {
             width: row.width
             options: row.control === View.PANEL_CONTROL.calendars ? row.modelData.menu : []
             inUse: row.control === View.PANEL_CONTROL.calendars ? row.modelData.value : []
-            noSelectionText: View.text("ui.panel.value.allCalendars")
+            noSelectionText: View.text(panel.texts, "ui.panel.value.allCalendars")
             // Nothing to save when none is ticked (Logic.calendarsCommand).
             apply: function(ticks) {
               const spec = Logic.calendarsCommand(ticks)
@@ -587,7 +583,7 @@ Item {
             property bool refused: false
             visible: row.control === View.PANEL_CONTROL.joinHosts
             width: row.width
-            placeholderText: View.text("ui.panel.host.add")
+            placeholderText: View.text(panel.texts, "ui.panel.host.add")
             onTextChanged: hostField.refused = false
             onAccepted: {
               const checked = Logic.checkHostList([hostField.text])
@@ -604,7 +600,7 @@ Item {
           Text {
             visible: hostField.visible && hostField.refused
             width: row.width
-            text: View.text("ui.panel.host.bad")
+            text: View.text(panel.texts, "ui.panel.host.bad")
             textFormat: Text.PlainText
             elide: Text.ElideRight
             maximumLineCount: 1
@@ -689,18 +685,7 @@ Item {
 
           // A word on how to use a row's menu, where it needs one (the pool), or what stands in
           // for it (the calendar file's calendar).
-          Text {
-            visible: (row.modelData.caption || "") !== ""
-            width: row.width
-            text: row.modelData.caption || ""
-            textFormat: Text.PlainText
-            elide: Text.ElideRight
-            maximumLineCount: 1
-            color: Commons.Color.foreground
-            opacity: 0.7
-            font.family: Style.font.family
-            font.pixelSize: Style.font.caption
-          }
+          Note { text: row.modelData.caption || "" }
 
           // The veil: the theme's own, or an opacity of the user's (the slider, only then).
           Choices {

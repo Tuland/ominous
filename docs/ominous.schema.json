@@ -168,6 +168,30 @@
         "playful": "shuffle"
       },
       "description": "Theme of each mode (see `omarchy-shell ominous themes`); playful may name a strategy: shuffle or daily."
+    },
+    "captions": {
+      "type": "object",
+      "maxProperties": 64,
+      "propertyNames": {
+        "pattern": "^[a-z0-9_-]{1,40}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "relaxed": {
+            "type": "string"
+          },
+          "tense": {
+            "type": "string"
+          },
+          "angry": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "default": {},
+      "description": "Your own lines for a character, by theme name and phase (relaxed, tense, angry); \"\" = no line. Example: { \"marine\": { \"angry\": \"You are late!\" } }"
     }
   },
   "additionalProperties": true

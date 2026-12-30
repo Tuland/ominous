@@ -16,7 +16,8 @@ goes: `docs/contributing/design.md`. Notes for agents:
 
 ## Rules
 
-- Everything in English: code, comments, UI strings, docs, commit messages.
+- Everything in English: code, comments, UI strings, docs, commit messages. The exception is the
+  translations: `i18n/<area>/<code>.json`, and the short examples in the notes of `reference.json`.
 - UI strings and docs use the terms of `docs/glossary.md`; a change that adds or renames a
   user-facing term updates it (`tests/docs.test.mjs` checks the panel labels and retired terms).
 - No personal or employer data anywhere: no real emails, calendar names, meeting links, home

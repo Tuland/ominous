@@ -1,0 +1,90 @@
+// What every language of i18n/ must respect, for the tests: problems() reads one language of a
+// folder and names what is wrong with it. English is checked too, against its own rules.
+import { statSync } from "node:fs"
+import { AREAS, FOLDER, allAreas, english, readJson } from "../tools/i18n.mjs"
+import { L } from "../tools/logic.mjs"
+
+/** The largest translation file, in bytes: the shell reads it whole, with no limit of its own. */
+export const FILE_MAX = 64 * 1024
+/** Characters on a line of the panel's small texts: its width beside the scroll bar, in the default font. */
+export const PANEL_LINE = 55
+
+/** A text's forms: itself, or one per plural category. */
+const forms = (entry) => typeof entry === "string" ? [entry] : Object.values(entry)
+const width = (text) => [...text].length
+const longest = (texts) => texts.reduce((a, b) => width(b) > width(a) ? b : a, "")
+const marks = (text) => [...new Set(text.match(/%[1-9]/g))].sort().join(" ")
+
+/** How many lines a text takes when it wraps between words. */
+export const wrappedLines = (text, room = PANEL_LINE) => text.split(" ").reduce((all, word) => {
+  const longer = all[all.length - 1] + " " + word
+  return width(longer) <= room ? [...all.slice(0, -1), longer] : [...all, word]
+}, [""]).filter((line) => line !== "").length
+
+/** The marks that stand for other texts of the same language: the longest they can become there. */
+const OWN_TEXTS = {
+  "ui.card.notice.changed": { "%1": (starting) => starting("ui.card.field.").join(", ") },
+  "ui.card.notice.closing": { "%1": (starting) => longest(starting("ui.card.notice.", ["ui.card.notice.changed", "ui.card.notice.closing"])) },
+  "ui.panel.note.resetGives": { "%1": (starting) => longest(starting("ui.panel.value.")) }
+}
+
+/**
+ * What is wrong with a language.
+ *
+ * @param {string} code The language's code, "en" included.
+ * @param {URL} [folder] i18n/, or a test's copy of it.
+ * @returns {string[]} One line per problem, naming the text; empty when the language is right.
+ */
+export function problems(code, folder = FOLDER) {
+  const found = []
+  const say = (key, what) => { found.push(code + " " + key + ": " + what) }
+  const en = allAreas((area) => english(area, folder))
+  const rules = allAreas((area) => readJson(area + "/reference.json", folder))
+  const { names } = readJson("reference.json", folder)
+  const texts = allAreas((area) => readJson(area + "/" + code + ".json", folder))
+  const known = Object.keys(texts).filter((key) => Object.hasOwn(en, key))
+
+  for (const area of Object.keys(AREAS)) {
+    const path = area + "/" + code + ".json"
+    const size = statSync(new URL(path, folder), { throwIfNoEntry: false })
+    if (!size) say(path, "no such file")
+    else if (size.size > FILE_MAX) say(path, "over " + FILE_MAX + " bytes")
+    for (const key of Object.keys(readJson(path, folder))) if (!Object.hasOwn(english(area, folder), key)) say(key, "not in the English of " + area)
+  }
+  for (const key of Object.keys(en)) if (!Object.hasOwn(texts, key)) say(key, "missing")
+  const record = readJson("reviews/" + code + ".json", folder)
+  for (const key of Object.keys(record)) if (!Object.hasOwn(en, key)) say(key, "in the review record, not in the English")
+  if (code !== "en" && Object.keys(record).length === 0) say("reviews/" + code + ".json", "no review record")
+
+  // With each mark at its longest: a text of the same language, or the reference's example.
+  const starting = (start, but = []) => known.filter((key) => key.startsWith(start) && !but.includes(key)).map((key) => longest(filled(key)))
+  const filled = (key) => forms(texts[key]).map((text) => Object.entries(rules[key].args || {}).reduce((out, [mark, arg]) =>
+    out.replaceAll(mark, () => OWN_TEXTS[key]?.[mark]?.(starting) ?? (arg.control && texts[arg.control]) ?? arg.example), text))
+
+  for (const key of known) {
+    const plural = typeof en[key] !== "string"
+    if (plural !== (typeof texts[key] !== "string")) { say(key, plural ? "no plural forms" : "plural forms the English does not have"); continue }
+    const asked = plural ? new Set(Array.from({ length: 1001 }, (_, n) => new Intl.PluralRules(code).select(n))) : []
+    for (const form of asked) if (!texts[key][form]) say(key, "no plural form '" + form + "'")
+    const model = forms(en[key]).at(-1)
+    for (const text of forms(texts[key])) {
+      if (text === "") say(key, "empty")
+      if (marks(text) !== marks(model)) say(key, "has the marks '" + marks(text) + "', the English '" + marks(model) + "'")
+      for (const name of names) if (model.includes(name) && !text.includes(name)) say(key, "lost the name " + name)
+      if (text.replaceAll("\n", "").search(L.HIDDEN_CHARACTERS) >= 0) say(key, "a control or direction character")
+      if (text.split("\n").length !== model.split("\n").length) say(key, "not the line breaks of the English")
+    }
+    const { max } = rules[key]
+    for (const text of max ? filled(key) : []) {
+      if (width(text) > max) say(key, width(text) + " characters, at most " + max + ": " + text)
+      if (key.startsWith("ui.panel.") && max > PANEL_LINE && wrappedLines(text) > Math.ceil(max / PANEL_LINE)) say(key, "too many lines: " + text)
+    }
+  }
+  for (const [start, { group }] of Object.entries(rules)) {
+    for (const line of group ? group.lines : []) {
+      const shown = line.replace(/\{([^}]+)\}/g, (_, key) => known.includes(key) ? longest(filled(key)) : "")
+      if (width(shown) > group.max) say(start, "a line of " + width(shown) + " characters, at most " + group.max + ": " + shown)
+    }
+  }
+  return found
+}

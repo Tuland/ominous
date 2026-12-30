@@ -36,6 +36,8 @@ BarWidget {
   // The md-bomb glyph (U+F0691), the same in every state.
   readonly property string icon: "\uDB81\uDE91"
 
+  readonly property Texts texts: Texts {}
+
   property bool panelOpen: false
   // Looked up as the widget loads, every 5 s until found, and whenever the panel opens: the
   // service may register after the widget.
@@ -56,7 +58,7 @@ BarWidget {
 
   readonly property var status: root.service && typeof root.service.statusObject === "function"
                                 ? root.serviceStatus(root.demoScene, root.service.demoStartMs) : root.ipcStatus
-  readonly property var model: View.panelModel(root.status, root.nowMs)
+  readonly property var model: View.panelModel(root.texts, root.status, root.nowMs)
 
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
@@ -201,7 +203,7 @@ BarWidget {
       const outcome = root.service.command(verb, spec)
       // Refused during a demo: the row shows the scene's value again, not what was clicked.
       if (root.holdingDemo) settingsPanel.snapBack()
-      if (root.shown(verb, spec)) root.showReply(View.resultLine(verb, outcome))
+      if (root.shown(verb, spec)) root.showReply(View.resultLine(root.texts, verb, outcome))
       return
     }
     root.queue = root.queue.concat([[verb, spec]])
@@ -341,6 +343,7 @@ BarWidget {
       id: settingsPanel
       // Beside the scroll bar, never under it.
       width: scroller.width - (scroller.interactive ? scrollBar.width + Style.spacing.sm : 0)
+      texts: root.texts
       model: root.model
       demo: root.holdingDemo
       bar: root.bar

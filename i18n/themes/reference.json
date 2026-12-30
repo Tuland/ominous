@@ -1,0 +1,92 @@
+{
+  "theme": {
+    "must": [
+      "Sounds like this character, in this phase: no hurry yet (relaxed), any second now (tense), late (angry).",
+      "Angry speaks to one person, the reader: never a plural.",
+      "No profanity, and no insult about what the reader is: body, origin, sex, intelligence.",
+      "No abbreviations; a real acronym, such as AWOL, is fine."
+    ],
+    "note": "What a pixel-art character says on the card, one line under the countdown, in playful mode. Three phases: relaxed (the card has just appeared, by default a minute before the start), tense (the start is seconds away), angry (the meeting has started and you are not there). Do not translate: be the character. The English line shows how it speaks in English; it is not a text to carry over. Start from the scene (who speaks, to whom, in what mood) and write what it would say in your language. The joke matters more than the words, so you may move far from the English. What people really say aloud beats the exact term: say the line aloud, and if it sounds like a document, write it again. When a joke leans on something your readers do not know, look for its local equivalent; if none works, say the plain meaning in the character's voice. But go easy on words bent for the joke, such as an office English word with a local ending (Italian 'briffare', from 'to brief'): fewer people understand them, and nobody agrees on the spelling. One that everybody uses, well beyond a single trade, is fine. Local slang is welcome where the country has a file of its own (pt-BR, es-MX). Relaxed says how calm the character is, not what is in the calendar: 'nothing in sight' is fine, because the card already shows the meeting and a large countdown, and the contrast is part of the joke. Relaxed and tense may speak to everyone, so a plural is fine there. When a line speaks to the reader alone, prefer words that give the reader no gender; if only a gendered word sounds natural in your language, use the generic one. In the angry phase a mild insult is fine when it is about what the reader does (a slacker)."
+  },
+
+  "theme.marine": {
+    "must": ["Never a quotation from a film."],
+    "note": "Speaker: a battle-worn soldier in a helmet, on guard. Military radio talk: clipped, no pleasantries. Use the real jargon of your country's army or of dubbed war films."
+  },
+  "theme.marine.relaxed": {
+    "en": "All clear.",
+    "where": "Card, line under the countdown",
+    "when": "Relaxed: calm face, the card has just appeared",
+    "must": ["Not 'everything is clean' or 'everything is understood'."],
+    "note": "A sentry's report: no enemy in sight.",
+    "max": 59, "ideal": 40
+  },
+  "theme.marine.tense": {
+    "en": "Incoming.",
+    "where": "Card, line under the countdown",
+    "when": "Tense: eyes darting, a drop of sweat",
+    "note": "The warning shouted when shells or enemies approach. Here the enemy is the meeting.",
+    "max": 59, "ideal": 40
+  },
+  "theme.marine.angry": {
+    "en": "YOU'RE AWOL, MARINE!",
+    "where": "Card, line under the countdown",
+    "when": "Angry: eyes on fire, flames, he yells",
+    "note": "Shouted, hence the capitals. AWOL = absent without leave, not where you should be: being late for a meeting becomes a military matter. He turns into the drill sergeant of a war film. Write what a sergeant would really shout in your language, not the name of a crime in the law books; Italian barks the order to move and calls the reader a slacker. Put a rank where people shout it, or leave it out. AWOL itself stays only where people know it.",
+    "max": 59, "ideal": 40
+  },
+
+  "theme.shiba": {
+    "must": ["It only barks, with the same word in all three phases; the one exception is the 'Wow' of the relaxed phase."],
+    "note": "Speaker: a red shiba dog. Use the everyday word for a dog's bark in your language (Italian 'bau', Spanish 'guau', Japanese 'ワン'). Only the punctuation and the capitals change with its mood, so keep them (a capital first, all capitals when angry); if your script has no capitals, the exclamation marks are enough."
+  },
+  "theme.shiba.relaxed": {
+    "en": "Woof. Wow.",
+    "where": "Card, line under the countdown",
+    "when": "Relaxed: a content dog, the card has just appeared",
+    "must": ["'Wow' is the dog's own word, like a name: it stays as it is, and last, in every language. Only if it means something improper in yours, use the closest small sound of wonder."],
+    "note": "A quiet, happy bark, then the only thing it ever says that is not a bark.",
+    "max": 59, "ideal": 40
+  },
+  "theme.shiba.tense": {
+    "en": "Woof?",
+    "where": "Card, line under the countdown",
+    "when": "Tense: a worried dog, eyes darting",
+    "note": "One doubtful bark: the dog has heard something.",
+    "max": 59, "ideal": 40
+  },
+  "theme.shiba.angry": {
+    "en": "WOOF! WOOF!",
+    "where": "Card, line under the countdown",
+    "when": "Angry: night, lightning, the dog barks and snarls",
+    "note": "Loud barking, hence the capitals.",
+    "max": 59, "ideal": 40
+  },
+
+  "theme.boss": {
+    "note": "Speaker: an older office manager in suit and tie, smug, then furious. Worn-out office clichés: make him the boss your country jokes about. If bosses there mix English into their sentences, so does he, with words everybody understands. Italian, for example, uses a Milanese go-getter who only thinks about invoicing: an example of the freedom you have, not a text to translate."
+  },
+  "theme.boss.relaxed": {
+    "en": "Let's circle back.",
+    "where": "Card, line under the countdown",
+    "when": "Relaxed: a smug smile, the card has just appeared",
+    "must": ["No circles, and nobody walks back."],
+    "note": "Empty jargon for 'we will talk about it again later'. He speaks to everyone, so a plural greeting is fine. He puts it off and is pleased with himself. A statement, not a question: he starts asking only in the tense phase.",
+    "max": 59, "ideal": 40
+  },
+  "theme.boss.tense": {
+    "en": "Can you see my screen?",
+    "where": "Card, line under the countdown",
+    "when": "Tense: holding his temper, sweating",
+    "note": "What everyone says at the start of a video call while sharing the screen. Spoken to the whole call.",
+    "max": 59, "ideal": 40
+  },
+  "theme.boss.angry": {
+    "en": "Late again? THE WHOLE TEAM IS WAITING!",
+    "where": "Card, line under the countdown",
+    "when": "Angry: red face, smoke, he yells",
+    "must": ["Says that you are late again."],
+    "note": "You should feel guilty. The reason can change (the team waiting, money being lost). A sour question first, then he snaps: capitals only on the words he shouts, never on the whole line; if your script has no capitals, an exclamation mark is enough.",
+    "max": 59, "ideal": 40
+  }
+}

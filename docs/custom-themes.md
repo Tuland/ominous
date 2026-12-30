@@ -2,7 +2,8 @@
 
 A theme is a JSON file named `<name>.json`, with `<name>` made of `a-z`, `0-9`, `_` and `-`.
 Put it in `~/.config/omarchy/ominous/themes/`; a file there with the name of a shipped theme
-replaces that theme. Then pick it and look at it:
+replaces its colors and its art, not what it says: to change that, use
+[`captions`](themes.md#change-a-phrase). Then pick it and look at it:
 
 ```bash
 omarchy-shell ominous theme mytheme
@@ -32,7 +33,7 @@ its default theme and `omarchy-shell ominous status` reports the error in `theme
 | `progress` | `true` draws a thin progress bar along the card's bottom edge. |
 | `palette` | Sprite only. One character per color; characters not listed are transparent. |
 | `phases.<relaxed\|tense\|angry>.color` | Signal color of the countdown, the selected button and the bar. Unset: accent, a blend of accent and urgent, urgent. |
-| `phases.*.caption` | One line of plain text under the countdown (80 characters at most). |
+| `phases.*.caption` | One line of plain text under the countdown (80 characters at most). Not used in a file named `marine`, `shiba` or `boss`: those speak their own lines, or yours from [`captions`](themes.md#change-a-phrase). |
 | `phases.*.frames` | Sprite frames: lists of equal-length text rows, each cell one palette character. At most 40x40 and 64 frames per phase, and every frame of every phase has the same size. A phase with no frames (or `[]`) shows no sprite. |
 | `phases.*.frameMs` | Time per frame, 80–5000 ms (default 500). |
 | `phases.*.loopFrom` | The first looped frame: the frames before it play once as an intro, then the frames from it to the last repeat. A whole number below the frame count; anything else means 0 (every frame loops). The intro plays again when the card opens, the phase changes or the mode switches, not when the meeting's details change on an open card. In tense the intro plays whole or not at all: when tense begins on an open card, the intro plays if it fits the tense threshold; when the card opens, or its sprite restarts, already in tense, it plays if it fits the time left to the start. Otherwise the frames start at `loopFrom` (the intro is `loopFrom` x `frameMs`). `fullTenseIntro` turns tense earlier for an intro of at most 15 s; a longer one shows only when `tenseSeconds` covers it. |

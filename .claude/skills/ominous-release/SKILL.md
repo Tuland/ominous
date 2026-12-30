@@ -91,8 +91,8 @@ diff each; this one sees the release.
    name** an external program, a file read or written, an IPC verb or an input field that the
    code at the base does not use (step 1 of the decision). The **shipped files** are the QML
    files at the root, `components/`, every `.js` file at the root, every file in `logic/` and `view/`,
-   `themes/` and `manifest.json` except its `version` line; the **code files**, where names are
-   looked up, are `*.qml`, `components/*.qml`, `*.js`, `logic/*.mjs` and `view/*.mjs` (theme JSON would make
+   `themes/`, `i18n/` and `manifest.json` except its `version` line; the **code files**, where names are
+   looked up, are `*.qml`, `components/*.qml`, `*.js`, `logic/*.mjs` and `view/*.mjs` (theme and translation JSON would make
    an agenda field named like a theme key, `color`, look known, and so would the quoted names in
    the `.mjs` files of `tools/` and `tests/`; `*.js` finds a name in `Logic.js` at a base before
    the logic moved to `logic/`).

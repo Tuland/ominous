@@ -4,7 +4,7 @@ import assert from "node:assert/strict"
 import { readdirSync, readFileSync } from "node:fs"
 import { describe, test } from "node:test"
 import { blank } from "../tools/code-metrics.mjs"
-import { L, V, plain } from "./helpers.mjs"
+import { L, T, TEXTS, V, plain, shippedCharacters } from "./helpers.mjs"
 
 const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8")
 const at = (h, m) => new Date(2026, 11, 9, h, m).getTime()   // local time
@@ -12,15 +12,15 @@ const at = (h, m) => new Date(2026, 11, 9, h, m).getTime()   // local time
 // The texts below were literals of the QML files up to 2fb9d70, copied from there before they moved.
 describe("the card's lines", () => {
   test("the headline: whether it started, then the calendar", () => {
-    assert.equal(V.headline(false, ""), "MEETING")
-    assert.equal(V.headline(true, ""), "MEETING STARTED")
-    assert.equal(V.headline(false, "Work"), "MEETING  ·  Work")
-    assert.equal(V.headline(true, "Work"), "MEETING STARTED  ·  Work")
+    assert.equal(V.headline(T, false, ""), "MEETING")
+    assert.equal(V.headline(T, true, ""), "MEETING STARTED")
+    assert.equal(V.headline(T, false, "Work"), "MEETING  ·  Work")
+    assert.equal(V.headline(T, true, "Work"), "MEETING STARTED  ·  Work")
   })
 
   test("the title, or a word for a meeting without one", () => {
-    assert.equal(V.cardTitle("Weekly sync"), "Weekly sync")
-    assert.equal(V.cardTitle(L.eventPayload({ title: "  " }).title), "Meeting")
+    assert.equal(V.cardTitle(T, "Weekly sync"), "Weekly sync")
+    assert.equal(V.cardTitle(T, L.eventPayload({ title: "  " }).title), "Meeting")
   })
 
   test("the time and place", () => {
@@ -35,15 +35,15 @@ describe("the card's lines", () => {
   })
 
   test("the buttons and the mode switch", () => {
-    assert.equal(V.text("ui.card.button.join", ["Meet"]), "Join on Meet")
-    assert.equal(V.text("ui.card.button.dismiss"), "Dismiss")
-    assert.equal(V.text("ui.card.button.back"), "Back")
-    assert.equal(V.text("ui.card.button.nextMonitor"), "Next monitor")
-    assert.equal(V.text("ui.card.mode.playful"), "Playful")
+    assert.equal(V.text(T, "ui.card.button.join", ["Meet"]), "Join on Meet")
+    assert.equal(V.text(T, "ui.card.button.dismiss"), "Dismiss")
+    assert.equal(V.text(T, "ui.card.button.back"), "Back")
+    assert.equal(V.text(T, "ui.card.button.nextMonitor"), "Next monitor")
+    assert.equal(V.text(T, "ui.card.mode.playful"), "Playful")
   })
 
   test("the keys", () => {
-    const hints = (o) => V.keyHints({ aside: false, hasLink: false, canMove: false, ...o })
+    const hints = (o) => V.keyHints(T, { aside: false, hasLink: false, canMove: false, ...o })
     assert.equal(hints({}), "Enter  confirm    Esc  dismiss    M  mode")
     assert.equal(hints({ hasLink: true }), "← →  choose    Enter  confirm    Esc  dismiss    M  mode")
     assert.equal(hints({ canMove: true }), "Enter  confirm    Esc  dismiss    M  mode    N  next monitor")
@@ -109,7 +109,7 @@ describe("the panel's line after a save or a reset", () => {
   })
 
   test("the lines", () => {
-    const line = (verb, o) => V.resultLine(verb, o)
+    const line = (verb, o) => V.resultLine(T, verb, o)
     assert.equal(line("save", { kind: "saved", keys: ["mode"], backup: true, failed: [] }), "Saved to ominous.json")
     assert.equal(line("save", { kind: "saved", keys: ["mode"], backup: true, failed: [FILE, "themes.json"] }),
                  "Saved, but could not clear state.json, themes.json")
@@ -126,19 +126,19 @@ describe("the panel's line after a save or a reset", () => {
   })
 
   test("a line without a value fits, whole", () => {
-    const fixed = Object.keys(V.TEXTS).filter((k) => k.startsWith("ui.panel.result.") && !V.TEXTS[k].includes("%1"))
+    const fixed = Object.keys(TEXTS).filter((k) => k.startsWith("ui.panel.result.") && !TEXTS[k].includes("%1"))
     assert.ok(fixed.length > 0)
-    for (const k of fixed) assert.ok(V.text(k).length <= 55, k + ": " + V.text(k).length)
+    for (const k of fixed) assert.ok(V.text(T, k).length <= 55, k + ": " + V.text(T, k).length)
   })
 
   test("a refused key with a line break stays one line", () => {
     const refusal = L.saveRefusal(L.parseConfig(JSON.stringify({ themes: { "a\nb": "x" } })))
-    assert.equal(L.cleanText(V.resultLine("save", refusal), V.RESULT_LINE_MAX), 'Not saved: first fix themes."a\\nb" in ominous.json')
+    assert.equal(L.cleanText(V.resultLine(T, "save", refusal), V.RESULT_LINE_MAX), 'Not saved: first fix themes."a\\nb" in ominous.json')
   })
 })
 
 describe("the panel's line, with any number of refused keys", () => {
-  const line = (themes) => V.resultLine("save", L.saveRefusal(L.parseConfig(JSON.stringify({ themes }))))
+  const line = (themes) => V.resultLine(T, "save", L.saveRefusal(L.parseConfig(JSON.stringify({ themes }))))
 
   test("names five, and counts the rest", () => {
     assert.equal(line({ a: 1, b: 1, c: 1, d: 1, e: 1 }),
@@ -159,23 +159,31 @@ describe("the panel's line, with any number of refused keys", () => {
 
 describe("text()", () => {
   test("fills the marks once, and leaves one with no value", () => {
-    assert.equal(V.text("ui.card.notice.closing", ["Moved to %1", 3]), "Moved to %1 - closing in 3 s")
-    assert.equal(V.text("ui.card.button.join"), "Join on %1")
-    assert.equal(V.text("ui.card.button.join", ["$&"]), "Join on $&")
+    assert.equal(V.text(T, "ui.card.notice.closing", ["Moved to %1", 3]), "Moved to %1 - closing in 3 s")
+    assert.equal(V.text(T, "ui.card.button.join"), "Join on %1")
+    assert.equal(V.text(T, "ui.card.button.join", ["$&"]), "Join on $&")
   })
 
   test("one or other, by the first value", () => {
-    const counted = Object.keys(V.TEXTS).filter((k) => typeof V.TEXTS[k] !== "string")
+    const counted = Object.keys(TEXTS).filter((k) => typeof TEXTS[k] !== "string")
     assert.ok(counted.length > 0)
     for (const k of counted) {
-      const { one, other } = V.TEXTS[k]
+      const { one, other } = TEXTS[k]
       for (const [n, want] of [[1, one], ["1", one], [0, other], [2, other], [11, other]])
-        assert.equal(V.text(k, [n]), want.replaceAll("%1", String(n)), k + " " + n)
+        assert.equal(V.text(T, k, [n]), want.replaceAll("%1", String(n)), k + " " + n)
     }
   })
 
+  test("a day of the week, 0 for Sunday as Date.getDay()", () => {
+    const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+    assert.deepEqual(days.map((_, i) => T.weekday(i)), days)
+    // 6 December 2026 is a Sunday; at() gives the 9th, a Wednesday.
+    for (const [i, day] of days.entries())
+      assert.equal(V.clockLabel(T, new Date(2026, 11, 6 + i, 9, 0).getTime(), new Date(2026, 11, 20).getTime()), day + " 09:00")
+  })
+
   test("an unknown key is its own text, and nothing comes from the prototype", () => {
-    for (const k of ["ui.card.none", "toString", "constructor", "__proto__"]) assert.equal(V.text(k), k)
+    for (const k of ["ui.card.none", "toString", "constructor", "__proto__"]) assert.equal(V.text(T, k), k)
   })
 })
 
@@ -261,7 +269,7 @@ describe("no reply says \"undefined\"", () => {
       assert.deepEqual([...new Set(outcomes[verb].map((o) => o.kind))].sort(), [...kinds].sort(), verb)
       for (const o of outcomes[verb]) {
         clean(V.replyText(verb, o), verb + " " + o.kind)
-        if (V.RESULT_LINES[verb]?.[o.kind]) clean(V.resultLine(verb, o), "the panel's " + verb + " " + o.kind)
+        if (V.RESULT_LINES[verb]?.[o.kind]) clean(V.resultLine(T, verb, o), "the panel's " + verb + " " + o.kind)
       }
     }
     clean(V.replyText("nope", { kind: "unknown-command", verb: "nope" }), "unknown-command")
@@ -342,8 +350,31 @@ describe("texts are only in view/", () => {
                           configSchema: "the schema of ominous.json", parseConfig: "status: configError" }
   }
 
+  // A sentence that names a button or a setting takes the name from that control's own text.
+  test("the controls a text names are the ones its reference declares, and only panelText() words it", () => {
+    const rules = JSON.parse(read("i18n/panel/reference.json"))
+    const named = Object.entries(rules).map(([key, r]) => [key, Object.values(r.args || {}).filter((a) => a.control)]).filter(([, args]) => args.length > 0)
+    assert.deepEqual(Object.fromEntries(named.map(([key, args]) => [key, args.map((a) => a.control)])), V.NAMED_CONTROLS)
+    for (const [key, args] of named) {
+      const marks = Object.keys(rules[key].args)
+      assert.deepEqual(marks.slice(-args.length), marks.filter((m) => rules[key].args[m].control), key + ": the names come after the values")
+      const values = marks.slice(0, -args.length).map(() => "x")
+      const said = V.panelText(T, key, values)
+      for (const a of args) {
+        assert.equal(a.example, TEXTS[a.control], key + ": the example is the label")
+        assert.ok(said.includes("“" + V.text(T, a.control) + "”"), key + " names " + a.control)
+      }
+      assert.doesNotMatch(said, /%[1-9]/, key)
+    }
+    // A mark in quotation marks is a control's name, so it is declared as one.
+    const quoted = Object.entries(TEXTS).filter(([, t]) => typeof t === "string" && /“/.test(t)).map(([key]) => key)
+    assert.deepEqual(quoted.sort(), Object.keys(V.NAMED_CONTROLS).sort())
+    const bare = [...qml, ...files("view/", ".mjs")].flatMap((f) => [...read(f).matchAll(/\btext\([\w.]+, "(ui\.[\w.]+)"/g)].map((m) => m[1]))
+    assert.deepEqual(bare.filter((k) => Object.hasOwn(V.NAMED_CONTROLS, k)), [])
+  })
+
   // A single lower-case word ("title", "link") can be an id too: the Review reads for those.
-  const shown = Object.values(V.TEXTS).flatMap((t) => typeof t === "string" ? [t] : Object.values(t)).filter((t) => /^[A-Z]/.test(t))
+  const shown = Object.values(TEXTS).flatMap((t) => typeof t === "string" ? [t] : Object.values(t)).filter((t) => /^[A-Z]/.test(t))
 
   /** The texts of a module of logic/, each with the top-level name whose code holds it. */
   const textsInLogic = (text) => {
@@ -365,10 +396,11 @@ describe("texts are only in view/", () => {
     assert.deepEqual(found, Object.fromEntries(files("logic/", ".mjs").filter((f) => KEPT[f]).map((f) => [f, Object.keys(KEPT[f]).sort()])))
   })
 
-  test("every key used is in TEXTS, and every key of TEXTS is used", () => {
-    const users = [...qml, ...files("view/", ".mjs").filter((f) => f !== "view/texts.mjs")]
-    const used = users.flatMap((f) => literals(read(f)).map((l) => l.s)).filter((s) => /^ui\./.test(s))
-    assert.deepEqual([...new Set(used)].sort(), Object.keys(V.TEXTS).sort())
+  test("every key used is in i18n/, and every key of i18n/ is used", () => {
+    const users = [...qml, ...files("view/", ".mjs")]
+    const used = users.flatMap((f) => literals(read(f)).map((l) => l.s)).filter((s) => /^ui\..*\w$/.test(s))   // "ui.panel." is an area
+    const lines = shippedCharacters().flatMap((name) => L.PHASES.map((phase) => "theme." + name + "." + phase))
+    assert.deepEqual([...new Set(used), ...lines].sort(), Object.keys(TEXTS).sort())
   })
 
   test("the scans find what they look for", () => {

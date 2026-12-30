@@ -67,3 +67,20 @@ shipped_characters() {
 
 # Prints the name of the Omarchy theme in use; nothing when it cannot be read.
 omarchy_theme_name() { cat "$HOME/.local/state/omarchy/current/theme.name" 2>/dev/null; }
+
+# Prints Omarchy's language as the shell reads it, from OMARCHY_LANGUAGE_FILE when it is set; nothing without Omarchy.
+omarchy_language() { omarchy language 2>/dev/null; }
+
+#######################################
+# Stops the run unless Omarchy is in English: the pictures of the README, the docs and the
+# marketplace show the English texts.
+# Outputs:
+#   Why the run stopped, on stderr.
+#######################################
+need_english() {
+  local code
+  code=$(omarchy_language)
+  [[ $code == en ]] && return
+  echo "the pictures are made with Omarchy in English (now: ${code:-unknown}); set it with 'omarchy language en' and run again" >&2
+  exit 1
+}

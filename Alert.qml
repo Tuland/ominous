@@ -31,6 +31,8 @@ Item {
   property var shell: null
   property var manifest: null
 
+  readonly property Texts texts: Texts {}
+
   // ---- What the current alert is about (from the payload; see Logic.normalizePayload)
   property bool opened: false
   property string title: ""
@@ -118,7 +120,7 @@ Item {
   // taken off the countdown and given to the gap before the buttons, so the line under the
   // countdown sits close to the digits and the card keeps its height.
   readonly property real countdownSlack: {
-    var ink = countdownMetrics.tightBoundingRect(View.countdownSample(root.started))
+    var ink = countdownMetrics.tightBoundingRect(View.countdownSample(root.texts, root.started))
     return Logic.unusedDescent(countdownMetrics.descent, ink.y + ink.height)
   }
   property real spriteReserve: sprite.hasArt ? root.theme.cols * root.cell + Style.space(24) : 0
@@ -509,7 +511,7 @@ Item {
             anchors.right: modeControl.left
             anchors.rightMargin: Style.space(12)
             anchors.verticalCenter: parent.verticalCenter
-            text: View.headline(root.started, root.calendar)
+            text: View.headline(root.texts, root.started, root.calendar)
             textFormat: Text.PlainText
             color: root.mutedColor
             font.family: Style.font.family
@@ -525,7 +527,7 @@ Item {
             id: modeControl
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            label: View.text("ui.card.mode.playful")
+            label: View.text(root.texts, "ui.card.mode.playful")
             checked: root.mode === Logic.MODE.playful
             textColor: root.textColor
             mutedColor: root.mutedColor
@@ -538,7 +540,7 @@ Item {
           id: titleText
           width: parent.width
           topPadding: Style.space(10)
-          text: View.cardTitle(root.title)
+          text: View.cardTitle(root.texts, root.title)
           textFormat: Text.PlainText
           color: root.textColor
           font.family: Style.font.family
@@ -568,7 +570,7 @@ Item {
           width: parent.width
           height: countdownText.implicitHeight - root.countdownSlack
           topPadding: Style.space(16)
-          text: View.countdown(root.startMs, root.nowMs)
+          text: View.countdown(root.texts, root.startMs, root.nowMs)
           textFormat: Text.PlainText
           color: root.signalColor
           font.family: Style.font.family
@@ -586,7 +588,7 @@ Item {
           visible: root.notice !== null
           width: parent.width
           topPadding: Style.space(4)
-          text: View.noticeText(root.notice, root.nowMs, root.closesAtMs)
+          text: View.noticeText(root.texts, root.notice, root.nowMs, root.closesAtMs)
           textFormat: Text.PlainText
           color: root.signalColor
           font.family: Style.font.family
@@ -626,7 +628,7 @@ Item {
           visible: text !== ""
           width: parent.width
           bottomPadding: Style.space(10)
-          text: View.linkWarning(root.target)
+          text: View.linkWarning(root.texts, root.target)
           textFormat: Text.PlainText
           color: root.signalColor
           font.family: Style.font.family
@@ -644,7 +646,7 @@ Item {
           ActionButton {
             visible: root.url !== ""
             maxWidth: buttons.width
-            label: View.text("ui.card.button.join", [root.target.label])
+            label: View.text(root.texts, "ui.card.button.join", [root.target.label])
             current: root.selected === 0
             accent: root.signalColor
             cardColor: root.cardColor
@@ -657,7 +659,7 @@ Item {
             spacing: buttons.spacing
 
             ActionButton {
-              label: View.text("ui.card.button.dismiss")
+              label: View.text(root.texts, "ui.card.button.dismiss")
               current: root.selected === 1
               accent: root.signalColor
               cardColor: root.cardColor
@@ -669,7 +671,7 @@ Item {
             // Outside the Join/Dismiss cycle, like the mode switch: a click, or N for Next monitor.
             ActionButton {
               visible: root.aside || root.canMove
-              label: View.text(root.aside ? "ui.card.button.back" : "ui.card.button.nextMonitor")
+              label: View.text(root.texts, root.aside ? "ui.card.button.back" : "ui.card.button.nextMonitor")
               current: false
               accent: root.signalColor
               cardColor: root.cardColor
@@ -685,7 +687,7 @@ Item {
           topPadding: Style.space(6)
           elide: Text.ElideRight
           // Set aside, the card has no keyboard: the text and the phase color say so.
-          text: View.keyHints({ aside: root.aside, hasLink: root.url !== "", canMove: root.canMove })
+          text: View.keyHints(root.texts, { aside: root.aside, hasLink: root.url !== "", canMove: root.canMove })
           textFormat: Text.PlainText
           color: root.aside ? root.signalColor : root.mutedColor
           font.family: Style.font.family

@@ -886,7 +886,7 @@ describe("lists written by hand that must not fall behind", () => {
 
   // docs/contributing/design.md: a closed set of strings is one list with a
   // literal-union type. The type is derived from the list (one place).
-  for (const [type, file, list] of [["Mode", "logic/config.mjs", "MODES"], ["Phase", "logic/themes.mjs", "PHASES"],
+  for (const [type, file, list] of [["Mode", "logic/config.mjs", "MODES"], ["Phase", "logic/config.mjs", "PHASES"],
                                     ["ThemeStatus", "logic/themes.mjs", "THEME_STATUSES"], ["ClosingKind", "logic/card.mjs", "CLOSING_KINDS"],
                                     ["FollowAction", "logic/card.mjs", "FOLLOW_ACTIONS"], ["PanelControl", "view/panel.mjs", "PANEL_CONTROLS"],
                                     ["NoticeKind", "logic/card.mjs", "NOTICE_KINDS"], ["JoinNote", "logic/panel.mjs", "JOIN_NOTES"],
@@ -950,7 +950,7 @@ describe("lists written by hand that must not fall behind", () => {
 
 describe("the bar panel", () => {
   // docs/contributing/security.md: calendar names reach the panel as free strings, and every
-  // label comes from View.PANEL_ROWS and TEXTS, so the glossary check sees all of them.
+  // label comes from View.PANEL_ROWS and i18n/, so the glossary check sees all of them.
   /** Each `Text {` block of a source, as [1-based line, block text]. */
   const textBlocks = (src) => {
     const lines = src.split("\n")
@@ -994,6 +994,13 @@ describe("the bar panel", () => {
     const line = textBlocks(read("components/SettingsPanel.qml")).find(([, body]) => /text: panel\.model\.header\.line\b/.test(body))
     assert.ok(line, "the header line's Text")
     assert.match(line[1], /HoverTip \{ tip: panel\.model\.header\.tip \}/)
+  })
+
+  // "More settings" and the line about the config file are not in the model: a tooltip on them shows only here.
+  test("SettingsPanel.qml gives a tooltip only to the header line, the buttons, the names of the rows and Reset", () => {
+    const tips = [...read("components/SettingsPanel.qml").matchAll(/^.*?(?<!string )\btip: (.*?)(?: \})?$/gm)].map((m) => m[1])
+    assert.deepEqual(tips, ["modelData.tooltip || \"\"", "panel.model.header.tip", "modelData.tooltip",
+      "row.modelData.tooltip || \"\"", "View.panelText(panel.texts, \"ui.panel.tip.reset\")"])
   })
 
   test("SettingsPanel.qml bounds the seconds field by Logic's longest timing", () => {

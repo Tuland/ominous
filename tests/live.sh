@@ -23,7 +23,7 @@
 
 set -u
 # The blocks, in the order they run.
-BLOCKS=(status mode settings save themes theme-commands characters preview link closing refresh hold demo keys)
+BLOCKS=(status language mode settings save themes theme-commands characters preview link closing refresh hold demo keys)
 # Prints the usage line, which names the blocks, and exits 2.
 usage() {
   local IFS=,
@@ -370,6 +370,80 @@ no_title_in_log() {
   ! journalctl --user -t omarchy-shell --since "$since" -o cat | grep -q SECRET_TITLE_QQ
 }
 check "the journal never holds a meeting title, and status names the last line logged" no_title_in_log
+
+# ---- the texts in Omarchy's language: components/Texts.qml, offscreen and in a process of its own
+block "language"
+# The process reads copies of i18n/ and of the component, and the shell's own Commons. The list of
+# lookups is one module, read by the process and by node, whose answers must be the same.
+LANGUAGE_DIR=$BK/language
+#######################################
+# Writes the folder the process runs from.
+# Globals:
+#   LANGUAGE_DIR
+#######################################
+language_folder() {
+  local repo; repo=$(cd "$(dirname "$0")/.." && pwd)
+  mkdir -p "$LANGUAGE_DIR/components" && cp "$repo/components/Texts.qml" "$LANGUAGE_DIR/components/" \
+    && cp -r "$repo/i18n" "$LANGUAGE_DIR/" && ln -s /usr/share/omarchy/shell/Commons "$LANGUAGE_DIR/Commons" || return 1
+  cat > "$LANGUAGE_DIR/lookups.mjs" <<'EOF'
+export function lookups(card, others) {
+  return JSON.stringify([
+    card.find("ui.card.button.dismiss"), others.find("ui.panel.button.reset"), others.find("theme.marine.angry"),
+    ...[0, 1, 2].map((n) => others.find("ui.panel.file.days", n)),
+    ...[0, 1, 2, 3, 4, 5, 6].map((day) => others.weekday(day)),
+    others.find("ui.card.none")
+  ])
+}
+EOF
+  cat > "$LANGUAGE_DIR/shell.qml" <<'EOF'
+import QtQuick
+import Quickshell
+import "components"
+import "lookups.mjs" as Lookups
+
+ShellRoot {
+  Texts { id: texts }
+  Component.onCompleted: console.log("texts: " + Lookups.lookups(texts, texts))
+}
+EOF
+}
+#######################################
+# Whether components/Texts.qml gives, in a language, what tools/i18n.mjs reads from i18n/ for it.
+# Globals:
+#   LANGUAGE_DIR
+# Arguments:
+#   Omarchy's language, such as "da".
+#   The language expected ("en" for one Ominous lacks).
+#   The language expected for the card's texts; the same without it.
+# Outputs:
+#   On a failure, what each of the two gave.
+#######################################
+language_gives() {
+  local pid got want
+  echo "$1" > "$LANGUAGE_DIR/language"
+  # The process never ends by itself: it is stopped once its line is out, or after 15 s.
+  env -u WAYLAND_DISPLAY QT_QPA_PLATFORM=offscreen OMARCHY_LANGUAGE_FILE="$LANGUAGE_DIR/language" OMARCHY_PATH=/usr/share/omarchy \
+    quickshell --no-color -p "$LANGUAGE_DIR/shell.qml" > "$LANGUAGE_DIR/out" 2>&1 &
+  pid=$!
+  wait_for 75 grep -q "texts: " "$LANGUAGE_DIR/out"
+  kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+  got=$(sed -n 's/^.*texts: //p' "$LANGUAGE_DIR/out")
+  want=$(node --input-type=module -e '
+    import { pathToFileURL } from "node:url"
+    const [lookups, tool, code, card] = process.argv.slice(1)
+    const { textsOf } = await import(pathToFileURL(tool).href)
+    console.log((await import(pathToFileURL(lookups).href)).lookups(textsOf(card), textsOf(code)))
+  ' "$LANGUAGE_DIR/lookups.mjs" "$(dirname "$0")/../tools/i18n.mjs" "$2" "${3:-$2}") || return 1
+  [[ -n $got && $got == "$want" ]] || { echo "the shell gives ${got:-nothing}, i18n/ has $want" >&2; return 1; }
+}
+want language && language_folder
+check "Omarchy in English: a text of each area, a count and the weekdays" language_gives en en
+check "Omarchy in Italian" language_gives it it
+check "Omarchy in Brazilian Portuguese" language_gives pt-BR pt-BR
+check "Omarchy in a language Ominous lacks (Danish): all in English" language_gives da en
+# An Italian file of the card that is not JSON: those texts in English, the others in Italian.
+language_broken() { echo '{ "ui.card.button.dismiss": ' > "$LANGUAGE_DIR/i18n/card/it.json" && language_gives it it en; }
+check "a broken Italian file: its texts in English, the others in Italian" language_broken
 
 # ---- saved mode
 block "mode"

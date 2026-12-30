@@ -13,7 +13,7 @@
 #
 # Cards and panels take the colors of the Omarchy theme in use, and the pictures were designed
 # under `ethereal`: those parts stop with a message under any other theme (switch it yourself;
-# the script never does). They need the running shell, grim and ImageMagick, hold real alerts for
+# the script never does), and unless Omarchy is in English. They need the running shell, grim and ImageMagick, hold real alerts for
 # the whole run (renewed before every shot, ended on exit) and open a card or the panel on the
 # focused monitor for a few seconds each. `art` runs under any theme, with or without the shell.
 # Look at the pictures before committing them.
@@ -164,6 +164,7 @@ need_ethereal() {
 want() { [[ " ${parts[*]} " == *" $1 "* ]]; }
 
 if want cards || want panels; then
+  need_english
   need_ethereal
   omarchy-shell ominous status >/dev/null 2>&1 || { echo "the shell does not answer; is the plugin enabled?" >&2; exit 1; }
   hold_alerts

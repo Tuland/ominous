@@ -2,7 +2,7 @@
 import { readFileSync, readdirSync } from "node:fs"
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
-import { L, V, plain, shippedCharacters } from "./helpers.mjs"
+import { L, T, V, plain, read, shippedCharacters } from "./helpers.mjs"
 
 describe("theme files", () => {
   const sprite = {
@@ -375,14 +375,8 @@ function worstFlashes(phase, palette, card) {
   }))
 }
 
-/**
- * Whether a theme file carries a third-party name: in its file name or captions only, never its
- * frames, whose rows are runs of palette letters and can spell a word by chance.
- */
-function namesThirdParty(file, raw) {
-  const captions = Object.values(raw.phases || {}).map((p) => (p && typeof p.caption === "string" ? p.caption : ""))
-  return /doom|id software|doge|dogecoin|kabosu/i.test([file, ...captions].join("\n"))
-}
+/** Whether a theme's name or one of its lines carries a third-party name. */
+const namesThirdParty = (words) => /doom|id software|doge|dogecoin|kabosu/i.test(words.join("\n"))
 
 describe("flash counter and name guard", () => {
   test("black and white frames alternating at 120 ms flash more than twice a second", () => {
@@ -411,9 +405,9 @@ describe("flash counter and name guard", () => {
     }
   })
 
-  test("the guard reads names and captions, not frames", () => {
-    assert.equal(namesThirdParty("x.json", { phases: { relaxed: { caption: "Kabosu says hi" } } }), true)
-    assert.equal(namesThirdParty("x.json", { phases: { relaxed: { caption: "Fine.", frames: [["doge"]] } } }), false)
+  test("the guard finds a name in a line", () => {
+    assert.equal(namesThirdParty(["x.json", "Kabosu says hi"]), true)
+    assert.equal(namesThirdParty(["x.json", "Fine."]), false)
   })
 })
 
@@ -436,11 +430,19 @@ describe("shipped themes", () => {
     })
   }
 
+  test("no theme file holds a caption: the lines are in i18n/themes/", () => {
+    for (const f of files) for (const [phase, look] of Object.entries(load(f).phases || {})) assert.equal(look.caption, undefined, f + " " + phase)
+  })
+
+  test("a character's name is one word of at most 12 lower-case Latin letters", () => {
+    for (const name of shippedCharacters()) assert.match(name, /^[a-z]{1,12}$/, name)
+  })
+
   test("classic: no art, no captions, progress bar", () => {
     const t = L.normalizeTheme(load("classic.json"))
     assert.equal(t.progress, true)
     assert.equal(t.cols, 0)
-    for (const p of ["relaxed", "tense", "angry"]) assert.equal(t.phases[p].caption, "")
+    assert.deepEqual(V.characterLines(T, "classic"), {})
   })
 
   // every playful character is a 40x40 bust
@@ -457,7 +459,7 @@ describe("shipped themes", () => {
       const first = (p) => ph[p].frames[0].join("\n")
       assert.equal(new Set([first("relaxed"), first("tense"), first("angry")]).size, 3)
       for (const p of ["relaxed", "tense", "angry"]) {
-        assert.ok(ph[p].caption.length > 0, p + " caption")
+        assert.ok(V.characterLines(T, name)[p], p + " has no line")
         // a frame may repeat to hold a picture longer, but an animated phase shows at least two
         if (p !== "relaxed") assert.ok(new Set(ph[p].frames.map((f) => f.join("\n"))).size >= 2, p + " never changes")
       }
@@ -479,15 +481,16 @@ describe("shipped themes", () => {
   // what the generic tests let through: the boss's captions and timings, and fixed colors only
   test("boss: its captions, timings and fixed colors", () => {
     const raw = load("boss.json"), ph = L.normalizeTheme(raw).phases
-    assert.deepEqual(["relaxed", "tense", "angry"].map((p) => ph[p].caption),
-      ["Let's circle back.", "Can you see my screen?", "Late again? The whole team is waiting."])
+    assert.deepEqual(V.characterLines(T, "boss"),
+      { relaxed: "Let's circle back.", tense: "Can you see my screen?", angry: "Late again? THE WHOLE TEAM IS WAITING!" })
     assert.deepEqual([ph.tense.frames.length, ph.tense.frameMs, ph.tense.loopFrom], [12, 900, 8], "tense timing")
     assert.deepEqual([ph.angry.frames.length, ph.angry.frameMs, ph.angry.loopFrom, ph.angry.shake], [34, 120, 10, true], "angry timing")
     for (const [k, v] of Object.entries(raw.palette)) assert.ok(v === "transparent" || v.startsWith("#"), `boss palette ${k}: ${v} names a role`)
   })
 
-  test("no third-party names in theme files", () => {
-    for (const f of files) assert.equal(namesThirdParty(f, load(f)), false, f)
+  test("no third-party names in the themes' names and lines, in any language", () => {
+    const languages = readdirSync(new URL("../i18n/themes/", import.meta.url)).filter((f) => f !== "reference.json")
+    for (const f of languages) assert.equal(namesThirdParty([...files, ...Object.values(JSON.parse(read("i18n/themes/" + f)))]), false, f)
   })
 
   test("character sheets: tools/art/<theme>/character.json uses the schema's keys and labels, and matches its theme", () => {
@@ -552,7 +555,7 @@ describe("shipped themes", () => {
     const raw = load("marine.json"), ph = L.normalizeTheme(raw).phases
     assert.deepEqual([ph.tense.frames.length, ph.tense.frameMs, ph.tense.loopFrom], [12, 900, 8], "marine tense timing")
     assert.deepEqual([ph.angry.frames.length, ph.angry.frameMs, ph.angry.loopFrom, ph.angry.shake], [34, 120, 10, true], "marine angry timing")
-    assert.deepEqual(["relaxed", "tense", "angry"].map((p) => ph[p].caption), ["All clear.", "Incoming.", "YOU'RE AWOL, MARINE!"])
+    assert.deepEqual(V.characterLines(T, "marine"), { relaxed: "All clear.", tense: "Incoming.", angry: "YOU'RE AWOL, MARINE!" })
     for (const [k, v] of Object.entries(raw.palette)) assert.ok(v === "transparent" || /^#[0-9a-f]{6}$/i.test(v), `marine palette ${k}: ${v} is not a fixed color`)
   })
 
@@ -877,12 +880,57 @@ describe("theme choice: pinned outputs", () => {
       assert.deepEqual({ theme, error: r.error, pending: r.pending }, want)
     }))
   for (const [i, shown] of SHOWN)
-    test("shownCharacter from pickTheme's source, branch " + i, () => {
-      assert.equal(L.shownCharacter(L.pickTheme("x", ...PICK_BRANCHES[i][0]).source, "shiba"), shown)
+    test("shownTheme from pickTheme's source, branch " + i, () => {
+      const { source } = L.pickTheme("x", ...PICK_BRANCHES[i][0])
+      assert.equal(L.shownTheme("playful", source, "shiba"), shown)
+      assert.equal(L.shownTheme("professional", source, "shiba"), shown === "marine" ? "classic" : shown)
     })
   test("pickTheme's sources", () => {
     assert.deepEqual(PICK_BRANCHES.map(([files]) => L.pickTheme("x", ...files).source),
       ["asked", "asked", "asked", "asked", "fallback", "fallback", "asked", "none"])
+  })
+})
+
+describe("where a line comes from", () => {
+  const file = (caption) => L.normalizeTheme({ phases: Object.fromEntries(L.PHASES.map((p) => [p, { color: "#ff0000", caption }])) })
+  const said = (theme, captions, name) => {
+    const t = L.withCaptions(theme, captions[name], V.characterLines(T, name))
+    return L.PHASES.map((p) => t.phases[p].caption)
+  }
+
+  test("the user's own line for one phase, the built-in ones for the others", () => {
+    assert.deepEqual(said(file(""), { marine: { angry: "You are late!" } }, "marine"), ["All clear.", "Incoming.", "You are late!"])
+  })
+
+  test("an empty line of the user's is no line", () => {
+    assert.deepEqual(said(file("x"), { shiba: { relaxed: "" } }, "shiba"), ["", "Woof?", "WOOF! WOOF!"])
+  })
+
+  test("a theme of the user's own keeps its file's captions, unless `captions` names it", () => {
+    assert.deepEqual(said(file("Beep."), {}, "robot"), ["Beep.", "Beep.", "Beep."])
+    assert.deepEqual(said(file("Beep."), { robot: { tense: "Boop." } }, "robot"), ["Beep.", "Boop.", "Beep."])
+  })
+
+  test("a copy of a built-in theme changes the look, not the lines", () => {
+    const t = L.withCaptions(file("Mine."), undefined, V.characterLines(T, "marine"))
+    assert.equal(t.phases.angry.color, "#ff0000")
+    assert.equal(t.phases.angry.caption, "YOU'RE AWOL, MARINE!")
+  })
+
+  test("a theme replaced by its mode's default speaks the default's lines, in both modes", () => {
+    const missing = { status: "missing", theme: null }
+    for (const [mode, want] of [["playful", ["All clear.", "Incoming.", "YOU'RE AWOL, MARINE!"]], ["professional", ["", "", "Now."]]]) {
+      const picked = L.pickTheme("nobody", missing, missing, { status: "ok", theme: file("") })
+      const captions = { nobody: { angry: "x" }, classic: { angry: "Now." } }
+      assert.deepEqual(said(picked.theme, captions, L.shownTheme(mode, picked.source, "nobody")), want, mode)
+    }
+  })
+
+  test("the theme picked is left as it is, and a name every object has gives no line", () => {
+    const theme = file("Beep.")
+    L.withCaptions(theme, { angry: "x" }, {})
+    assert.equal(theme.phases.angry.caption, "Beep.")
+    for (const name of ["constructor", "__proto__", ""]) assert.deepEqual(said(theme, {}, name), ["Beep.", "Beep.", "Beep."])
   })
 })
 

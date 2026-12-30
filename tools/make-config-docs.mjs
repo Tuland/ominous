@@ -6,11 +6,8 @@
 //   tools/make-config-docs.mjs --check  write nothing; exit 1 if a file differs from the code
 // Both come from the defaults only, never from anyone's own ominous.json.
 // tests/docs.test.mjs fails when they are out of date.
-import { readFileSync, writeFileSync } from "node:fs"
-import { fileURLToPath, pathToFileURL } from "node:url"
+import { writeOrCheck } from "./generated.mjs"
 import { L } from "./logic.mjs"
-
-const root = new URL("../", import.meta.url)
 
 /** The files this script owns, by path from the repository root, with their expected text. */
 export const generated = () => ({
@@ -18,19 +15,4 @@ export const generated = () => ({
   "docs/ominous.schema.json": JSON.stringify(L.configSchema(), null, 2) + "\n",
 })
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const check = process.argv.includes("--check")
-  let stale = 0
-  for (const [path, text] of Object.entries(generated())) {
-    const file = fileURLToPath(new URL(path, root))
-    let current = ""
-    try { current = readFileSync(file, "utf8") } catch { /* missing counts as out of date */ }
-    if (check) {
-      if (current !== text) { console.error(path + " is out of date: run tools/make-config-docs.mjs"); stale++ }
-    } else {
-      writeFileSync(file, text)
-      console.log("wrote " + path)
-    }
-  }
-  process.exit(stale ? 1 : 0)
-}
+writeOrCheck(import.meta.url, generated)

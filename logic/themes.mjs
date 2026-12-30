@@ -1,15 +1,12 @@
 // Themes: reading a theme file, its sprite frames and jolts, the theme a mode shows, and the
 // theme commands.
 
-import { FALLBACK_THEMES, MODES, isStrategy } from "./config.mjs"
-import { cleanText, commandText, hasOwn, isPlainObject, isThemeName, numberOrNaN, parseCappedJson, sameJson, valuesByName } from "./values.mjs"
-/** @import { Mode, ThemeChoice } from "./config.mjs" */
+import { FALLBACK_THEMES, MODES, PHASES, isStrategy } from "./config.mjs"
+import { cleanCaption, commandText, hasOwn, isPlainObject, isThemeName, numberOrNaN, parseCappedJson, sameJson, valuesByName } from "./values.mjs"
+/** @import { Lines, Mode, Phase, ThemeChoice } from "./config.mjs" */
 /** @import { OUTCOMES } from "./panel.mjs" */
 
 // ---------------------------------------------------------------- Themes
-
-export var PHASES = /** @type {const} */ (["relaxed", "tense", "angry"])
-export var PHASE = valuesByName(PHASES)
 
 /** What a watched theme file can hold: ThemeFileState.status. */
 export var THEME_STATUSES = /** @type {const} */ (["loading", "ok", "missing", "invalid"])
@@ -30,10 +27,6 @@ export var MAX_SPRITE = 40
 // Frames per phase: the shipped themes use up to 34; a theme travels in every alert's payload.
 export var MAX_FRAMES = 64
 export var DEFAULT_FRAME_MS = 500
-
-/**
- * @typedef {typeof PHASES[number]} Phase
- */
 
 /**
  * @typedef {Object} PhaseLook  One phase of a theme.
@@ -266,7 +259,7 @@ export function phaseLook(raw, frames) {
   var color = typeof p.color === "string" ? p.color.trim() : ""
   return {
     color: color.length <= 40 ? color : "",
-    caption: typeof p.caption === "string" || typeof p.caption === "number" ? cleanText(String(p.caption), 80) : "",
+    caption: typeof p.caption === "string" || typeof p.caption === "number" ? cleanCaption(String(p.caption)) : "",
     frames: frames,
     frameMs: isFinite(ms) ? Math.min(5000, Math.max(80, Math.round(ms))) : DEFAULT_FRAME_MS,
     shake: p.shake === true,
@@ -301,15 +294,35 @@ export function pickTheme(name, user, shipped, fallback) {
 }
 
 /**
- * The playful character a card shows, from the theme its slot picked (pickTheme's `source`):
- * the name asked for, the mode's fallback, or "" with plain defaults.
+ * The name of the theme a card shows, from what its slot picked (pickTheme's `source`): the name
+ * asked for, the mode's fallback, or "" with plain defaults.
  *
- * @param {"asked"|"fallback"|"none"} source What the slot picked.
- * @param {string} playful The playful character asked for.
+ * @param {Mode} mode The slot's mode.
+ * @param {string} source What the slot picked: "asked", "fallback" or "none".
+ * @param {string} name The theme asked for.
  * @returns {string}
  */
-export function shownCharacter(source, playful) {
-  return source === "asked" ? playful : source === "fallback" ? FALLBACK_THEMES.playful : ""
+export function shownTheme(mode, source, name) {
+  return source === "asked" ? name : source === "fallback" ? FALLBACK_THEMES[mode] : ""
+}
+
+/**
+ * A theme with the line of each phase in place: the user's own (`captions`), else the built-in one
+ * in Omarchy's language, else the theme file's.
+ *
+ * @param {Theme} theme The theme picked; left as it is.
+ * @param {Lines=} own The user's lines for the theme's name; "" is no line.
+ * @param {Lines=} builtIn The built-in lines for that name (View.characterLines).
+ * @returns {Theme} A copy.
+ */
+export function withCaptions(theme, own, builtIn) {
+  /** @type {Object<string, PhaseLook>} */
+  var phases = {}
+  PHASES.forEach(function(p) {
+    var from = [own, builtIn].find(function(lines) { return !!lines && hasOwn(lines, p) })
+    phases[p] = Object.assign({}, theme.phases[p], from ? { caption: from[p] } : {})
+  })
+  return Object.assign({}, theme, { phases: phases })
 }
 
 /**

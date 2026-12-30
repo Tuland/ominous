@@ -1,0 +1,19 @@
+{
+  "names": ["Ominous", "OmaCal", "omacal.app", "ominous.json", "ominous.json.bak", "meet.example.com", "JSON", "MiB"],
+
+  "": {
+    "must": [
+      "Every %1 and %2 of the English text is also in yours.",
+      "The names of the list 'names' stay as they are.",
+      "No invented or cut words: an abbreviation only if people use it every day in your language.",
+      "No letters repeated to show a tone (Italian 'veloceee'): capitals and exclamation marks do that. A word usually written that way is fine (Italian 'Taaac').",
+      "An English word only where speakers of your language really use it, never to cover a doubt."
+    ],
+    "note": "Read this file first, then the reference.json of the texts you write. must = strict: a text that breaks one of these is wrong in any language. note = advice: follow it when it sounds natural. disambiguation = English words that can be read in two ways, or mixed up with each other, and what each means here. Both also hold for every key that starts with the entry's key; this entry, with the empty key, holds for every text. Short forms people say aloud are words, not abbreviations (Brazilian 'né', 'tamo'). Lengths (max is strict, ideal is advice) are in columns: one Latin letter is 1, a Chinese, Japanese or Korean character is 2; each %1 counts as its example. \\n starts a new line; in a text of several lines, max is for each line. Where a key has a group, the strict max is for the whole line it shows, not for each text: a short word leaves room for a long one. If your language is spoken in several countries and has a single file (French, German, Arabic), choose words understood in all of them."
+  },
+
+  "ui": {
+    "must": ["No slang: words anybody understands."],
+    "note": "Labels, messages and buttons. One thing, one word: a label, its tooltip and the questions about it use the same name. Say what a label means, not its English word: some English ones are names from the documentation. A word that judges (fake, wrong, missing, old) stands beside the thing it judges: 'it may be fake' leaves open what 'it' is (Italian 'possibile URL falso', not 'potrebbe essere falso'). A warning says the danger first, then the reason. The reader is one person: address them the way Omarchy does in your language. When space is short: first a full word, then a shorter full word (an English one counts, if it is in everyday use; write it the way your language does, as Japanese writes リンク), then another way to say it, an abbreviation last. Symbols, such as s for seconds, are fine."
+  }
+}

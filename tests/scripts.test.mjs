@@ -1,9 +1,10 @@
-// The tests that run a program: tests/live.sh --dry-run, and tools/logic.mjs reading the logic at
-// a git revision. They create temporary folders, so tests/run.sh --no-writes skips this file.
+// The tests that run a program: tests/live.sh --dry-run, the picture scripts out of English, and
+// tools/logic.mjs reading the logic at a git revision. They create temporary folders, so
+// tests/run.sh --no-writes skips this file.
 import assert from "node:assert/strict"
-import { describe, test } from "node:test"
+import { after, describe, test } from "node:test"
 import { spawnSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { L, read } from "./helpers.mjs"
@@ -150,4 +151,50 @@ describe("tools/logic.mjs logicAt", () => {
       rmSync(dir, { recursive: true, force: true })
     }
   })
+})
+
+describe("the pictures are made in English only", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ominous-english-"))
+  after(() => rmSync(dir, { recursive: true, force: true }))
+  const REAL = !spawnSync("omarchy", ["language"]).error
+
+  /** A program of our own named `name`, first in PATH. */
+  const stub = (name, body) => writeFileSync(join(dir, name), "#!/bin/sh\n" + body + "\n", { mode: 0o755 })
+  const run = (command, env) => spawnSync("bash", command, { cwd: ROOT, encoding: "utf8", env: { ...process.env, ...env } })
+
+  /** What need_english answers with a language file that holds this text (null for no file). */
+  const need = (text) => {
+    const file = join(dir, "language")
+    rmSync(file, { force: true })
+    if (text !== null) writeFileSync(file, text)
+    return run(["-c", "source tools/capture.sh; need_english; echo went on"], { OMARCHY_LANGUAGE_FILE: file })
+  }
+
+  test("no file, an unknown code and en go on; it stops and says why", { skip: !REAL && "no omarchy command here" }, () => {
+    for (const text of [null, "xx\n", "", "en\n"]) assert.deepEqual([need(text).status, need(text).stdout], [0, "went on\n"], JSON.stringify(text))
+    const it = need("it\n")
+    assert.deepEqual([it.status, it.stdout], [1, ""])
+    assert.match(it.stderr, /in English \(now: it\)/)
+  })
+
+  test("without Omarchy's command the language is unknown: stop", () => {
+    stub("omarchy", "exit 127")
+    const r = run(["-c", "source tools/capture.sh; need_english; echo went on"], { PATH: dir + ":" + process.env.PATH })
+    assert.deepEqual([r.status, r.stdout], [1, ""])
+    assert.match(r.stderr, /now: unknown/)
+  })
+
+  for (const script of [["tools/make-preview.sh"], ["tools/make-doc-images.sh", "cards"], ["tools/make-doc-images.sh", "panels"]])
+    test(script.join(" ") + " in Italian holds no alert and writes nothing", () => {
+      const called = join(dir, "called")
+      stub("omarchy", "echo it")
+      stub("omarchy-shell", "echo \"$@\" >> " + called)
+      const pictures = () => ["preview.png", "docs/images/card-playful.png", "docs/images/panel-basic.png"].map((f) => statSync(join(ROOT, f)).mtimeMs)
+      const before = pictures()
+      const r = run(script, { PATH: dir + ":" + process.env.PATH })
+      assert.equal(r.status, 1, r.stdout + r.stderr)
+      assert.match(r.stderr, /in English \(now: it\)/)
+      assert.ok(!existsSync(called), "the shell was not asked for anything")
+      assert.deepEqual(pictures(), before)
+    })
 })

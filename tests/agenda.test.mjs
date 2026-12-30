@@ -1,7 +1,7 @@
 // Which meetings alert, once, and what status says about them.
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
-import { L, V, cfg, now, ev, plain } from "./helpers.mjs"
+import { L, T, V, cfg, now, ev, plain } from "./helpers.mjs"
 import { execFileSync, spawnSync } from "node:child_process"
 import { chmodSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -33,9 +33,9 @@ describe("agenda", () => {
   })
 
   test("countdown text", () => {
-    assert.equal(V.countdown(now + 42_000, now), "in 0:42")
-    assert.equal(V.countdown(now, now), "now")
-    assert.equal(V.countdown(now - 65_000, now), "started 1:05 ago")
+    assert.equal(V.countdown(T, now + 42_000, now), "in 0:42")
+    assert.equal(V.countdown(T, now, now), "now")
+    assert.equal(V.countdown(T, now - 65_000, now), "started 1:05 ago")
   })
 })
 

@@ -2,10 +2,10 @@
 // (shuffle, daily), and the next, exclude and defaults commands.
 
 import { nextDue, upcomingStarts } from "./agenda.mjs"
-import { FALLBACK_THEMES, LATEST_EPOCH, SETTING_KEYS, defaultsFor, isStrategy, knownEpoch, settingMode, settingValue } from "./config.mjs"
+import { FALLBACK_THEMES, LATEST_EPOCH, MAX_STATE_NAMES, SETTING_KEYS, defaultsFor, isCharacterName, isStrategy, knownEpoch, settingMode, settingValue } from "./config.mjs"
 import { configSources } from "./overrides.mjs"
 import { localDay } from "./dates.mjs"
-import { commandText, hasOwn, isPlainObject, isThemeName, parseCappedJson, quoted, sameJson, unique } from "./values.mjs"
+import { commandText, isPlainObject, parseCappedJson, quoted, sameJson, unique } from "./values.mjs"
 /** @import { AgendaEvent } from "./agenda.mjs" */
 /** @import { Config, ThemeChoice } from "./config.mjs" */
 /** @import { ConfigSource } from "./overrides.mjs" */
@@ -15,8 +15,6 @@ import { commandText, hasOwn, isPlainObject, isThemeName, parseCappedJson, quote
 // for it in service.json (written only by the service) and the commands on it. Every command
 // returns data; view/terminal.mjs words it.
 
-/** The most names any list of service.json keeps. */
-export var MAX_STATE_NAMES = 64
 /** The longest service.json read, in characters: far above 64 names per list, and a larger
  * file counts as broken, so a huge one never blocks the shell's thread in JSON.parse. */
 export var MAX_SERVICE_CHARS = 65536
@@ -42,17 +40,6 @@ export var MAX_SERVICE_CHARS = 65536
  * @property {(pool: string[], st: ServiceState, atMs: number, rand: () => number) => {name: string, state: ServiceState}} peek
  * @property {(pool: string[], st: ServiceState, shown: string, atMs: number, rand: () => number) => ServiceState} consume
  */
-
-/**
- * Whether a name may stand for a character: a theme name that is not a strategy.
- *
- * @param {*} name Any value.
- * @returns {boolean}
- */
-export function isCharacterName(name) {
-  // Not a name every object already has (`__proto__`, `constructor`...): names key objects.
-  return isThemeName(name) && !isStrategy(name) && !hasOwn(Object.prototype, name)
-}
 
 /**
  * A list of character names from untrusted input: valid names only, each once, at most

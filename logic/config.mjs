@@ -4,7 +4,7 @@
 
 import { OVERRIDE_KEYS, overrideLabel } from "./overrides.mjs"
 import { DEFAULT_JOIN_HOSTS, JOIN_SERVICE_NAMES, OPTIONAL_JOIN_HOSTS, checkHostList } from "./links.mjs"
-import { MAX_CALENDARS, THEME_NAME_PATTERN, calendarKey, clone, hasOwn, inlineJson, isPlainObject, isThemeName, numberOrNaN, parseCappedJson, quoted, valuesByName } from "./values.mjs"
+import { MAX_CALENDARS, THEME_NAME_PATTERN, calendarKey, cleanCaption, clone, hasOwn, inlineJson, isPlainObject, isThemeName, numberOrNaN, parseCappedJson, quoted, valuesByName } from "./values.mjs"
 
 // ---------------------------------------------------------------- Config and saved state
 
@@ -45,6 +45,17 @@ export function otherMode(mode) {
 /**
  * @typedef {typeof MODES[number]} Mode
  */
+
+/** The three phases of a card, in order: a theme's looks and `captions` have one entry for each. */
+export var PHASES = /** @type {const} */ (["relaxed", "tense", "angry"])
+export var PHASE = valuesByName(PHASES)
+
+/**
+ * @typedef {typeof PHASES[number]} Phase
+ */
+
+/** The most names a list of characters keeps: each list of service.json, and `captions`. */
+export var MAX_STATE_NAMES = 64
 
 /**
  * The one declaration of every key ominous.json reads, in the order the printed config shows
@@ -99,7 +110,13 @@ export var CONFIG_FIELDS = [
     schema: { type: "object",
               properties: { professional: { type: "string", pattern: THEME_NAME_PATTERN },
                             playful: { type: "string", pattern: THEME_NAME_PATTERN } },
-              additionalProperties: false } }
+              additionalProperties: false } },
+  { key: "captions", default: {},
+    description: "Your own lines for a character, by theme name and phase (" + PHASES.join(", ") + "); \"\" = no line. Example: { \"marine\": { \"angry\": \"You are late!\" } }",
+    schema: { type: "object", maxProperties: MAX_STATE_NAMES, propertyNames: { pattern: THEME_NAME_PATTERN },
+              additionalProperties: { type: "object",
+                                      properties: PHASES.reduce(function(/** @type {Object<string, *>} */ o, p) { o[p] = { type: "string" }; return o }, {}),
+                                      additionalProperties: false } } }
 ]
 
 /** Where the schema of ominous.json is published, for the `$schema` key of the printed config. */
@@ -171,6 +188,11 @@ export var STRATEGY_NAMES = ["shuffle", "daily"]
  */
 
 /**
+ * @typedef {Object<string, string>} Lines  A character's line per Phase, only for the phases that
+ *     have one; "" is no line on purpose.
+ */
+
+/**
  * @typedef {Object} ConfigField  One key of ominous.json.
  * @property {string} key
  * @property {*} default  The value when the key is missing or invalid.
@@ -190,6 +212,7 @@ export var STRATEGY_NAMES = ["shuffle", "daily"]
  * @property {boolean} returnWhenStarted  Bring a card set aside back when the meeting starts.
  * @property {Mode} mode
  * @property {{professional: string, playful: string}} themes  Theme name per mode.
+ * @property {Object<string, Lines>} captions  The user's own lines, by theme name.
  * @property {boolean} onlyWithLink  Alert only for meetings with an https join link.
  * @property {string[]} joinHosts  The base list of hosts whose links are recognized, subdomains
  *     included; the hosts in use are resolveJoinHosts(config).
@@ -234,6 +257,17 @@ export function defaultsFor(epoch) {
  */
 export function isStrategy(name) {
   return STRATEGY_NAMES.indexOf(/** @type {string} */ (name)) >= 0
+}
+
+/**
+ * Whether a name may stand for a character: a theme name that is not a strategy.
+ *
+ * @param {*} name Any value.
+ * @returns {boolean}
+ */
+export function isCharacterName(name) {
+  // Not a name every object already has (`__proto__`, `constructor`...): names key objects.
+  return isThemeName(name) && !isStrategy(name) && !hasOwn(Object.prototype, name)
 }
 
 /**
@@ -350,6 +384,16 @@ export function checkServiceNames(v) {
 }
 
 /**
+ * How a report names a key inside another. The name comes from the file: anything but a plain word
+ * is shown quoted and escaped.
+ *
+ * @param {string} parent The outer key, already checked.
+ * @param {string} name The key inside it; untrusted.
+ * @returns {string}
+ */
+export function nestedKey(parent, name) { return parent + "." + (/^[\w-]+$/.test(name) ? name : quoted(name)) }
+
+/**
  * The theme of each mode (isModeTheme). Refusals name their key, as a mode's theme is reported
  * as `themes.<mode>`.
  *
@@ -363,10 +407,56 @@ export function checkThemes(v) {
   /** @type {{key: string, value: *}[]} */
   var refused = []
   Object.keys(v).forEach(function(/** @type {string} */ m) {
-    // The name comes from the file: anything but a plain word is shown quoted and escaped.
-    if (MODES.indexOf(/** @type {Mode} */ (m)) < 0) refused.push({ key: "themes." + (/^[\w-]+$/.test(m) ? m : quoted(m)), value: v[m] })
+    if (MODES.indexOf(/** @type {Mode} */ (m)) < 0) refused.push({ key: nestedKey("themes", m), value: v[m] })
     else if (isModeTheme(/** @type {Mode} */ (m), v[m])) out[/** @type {Mode} */ (m)] = v[m]
     else refused.push({ key: "themes." + m, value: v[m] })
+  })
+  return { value: out, refused: refused }
+}
+
+/**
+ * The user's own lines: by theme name (isCharacterName, at most MAX_STATE_NAMES of them), a text for
+ * any Phase, cleaned as a theme's caption. Refusals name their key, `captions.<name>.<phase>`.
+ *
+ * @param {*} v The file's value.
+ * @returns {{value: Object<string, Lines>, refused: {key: string, value: *}[]}} Only the lines kept.
+ */
+export function checkCaptions(v) {
+  /** @type {Object<string, Lines>} */
+  var out = {}
+  if (!isPlainObject(v)) return { value: out, refused: [{ key: "captions", value: v }] }
+  /** @type {{key: string, value: *}[]} */
+  var refused = []
+  var kept = 0
+  Object.keys(v).forEach(function(/** @type {string} */ name) {
+    if (!isCharacterName(name) || !isPlainObject(v[name]) || kept >= MAX_STATE_NAMES) {
+      refused.push({ key: nestedKey("captions", name), value: v[name] })
+      return
+    }
+    var lines = checkLines(name, v[name])
+    refused.push(...lines.refused)
+    if (Object.keys(lines.value).length === 0) return
+    out[name] = lines.value
+    kept++
+  })
+  return { value: out, refused: refused }
+}
+
+/**
+ * One character's lines in `captions` (checkCaptions).
+ *
+ * @param {string} name The theme's name, checked.
+ * @param {Object<string, *>} v The file's value for it, an object.
+ * @returns {{value: Lines, refused: {key: string, value: *}[]}}
+ */
+export function checkLines(name, v) {
+  /** @type {Lines} */
+  var out = {}
+  /** @type {{key: string, value: *}[]} */
+  var refused = []
+  Object.keys(v).forEach(function(p) {
+    if (PHASES.indexOf(/** @type {Phase} */ (p)) >= 0 && typeof v[p] === "string") out[p] = cleanCaption(v[p])
+    else refused.push({ key: nestedKey("captions." + name, p), value: v[p] })
   })
   return { value: out, refused: refused }
 }
@@ -428,14 +518,15 @@ export function checkConfig(raw, epoch) {
   /** @type {Array<[string, (v: *) => *]>} */
   var checks = [["calendars", checkCalendars], ["leadSeconds", checkSeconds], ["dim", checkVeil], ["tenseSeconds", checkSeconds],
                 ["fullTenseIntro", checkBoolean], ["returnWhenStarted", checkBoolean], ["mode", checkMode], ["themes", checkThemes],
+                ["captions", checkCaptions],
                 ["onlyWithLink", checkBoolean], ["joinHosts", checkHosts], ["joinHostsAdd", checkHosts],
                 ["joinHostsRemove", checkHosts], ["joinServicesRemove", checkServiceNames]]
   checks.forEach(function(c) {
     var key = c[0]
     if (raw[key] === undefined) return
     var r = c[1](raw[key])
-    if (key === "themes") {
-      Object.assign(cfg.themes, r.value)
+    if (key === "themes" || key === "captions") {
+      Object.assign(cfg[key], r.value)
       refusals.push(...r.refused)
       return
     }

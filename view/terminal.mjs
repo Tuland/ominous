@@ -3,10 +3,9 @@
 
 import { HOLD_MAX_SECONDS } from "../logic/card.mjs"
 import { rotationPool } from "../logic/characters.mjs"
-import { CONFIG_FIELDS, FALLBACK_THEMES, MODES, STRATEGY_NAMES, isStrategy, settingMode } from "../logic/config.mjs"
+import { CONFIG_FIELDS, FALLBACK_THEMES, MODES, PHASES, STRATEGY_NAMES, isStrategy, settingMode } from "../logic/config.mjs"
 import { MAX_OVERRIDES_CHARS, OVERRIDE_KEYS, overrideLabel } from "../logic/overrides.mjs"
 import { DEMO_MAX_SECONDS, DEMO_SCENES } from "../logic/panel.mjs"
-import { PHASES } from "../logic/themes.mjs"
 import { hasOwn, inlineJson, quoted } from "../logic/values.mjs"
 /** @import { KeptKey, defaultsCommand, excludeCommand, nextCommand } from "../logic/characters.mjs" */
 /** @import { ConfigSource } from "../logic/overrides.mjs" */

@@ -2,8 +2,8 @@
 """Draws the playful themes' pixel art and writes themes/marine.json, shiba.json and boss.json.
 
 Every playful character comes from text grids in tools/art/<theme>/ (read by read_grids,
-exported from approved drafts); this script owns their palettes, captions and timing. Edit a
-grid or a value below, then run
+exported from approved drafts); this script owns their palettes and timing. What they say is in
+i18n/themes/. Edit a grid or a value below, then run
 
     tools/draw-themes.py            write the three theme files
     tools/draw-themes.py --show     write them and print every frame as text, to review
@@ -30,7 +30,7 @@ MAX_FRAMES = 64  # per phase (Logic.MAX_FRAMES)
 
 # ---------------------------------------------------------------- marine
 # The marine is drawn from text grids (tools/art/marine/<phase>.txt), exported from approved
-# drafts; this script owns its palette, captions and timing. From drafts/marine/work11/export.js
+# drafts; this script owns its palette and timing. From drafts/marine/work11/export.js
 # (marine-rebase): 42 colors in all, one ASCII letter each, every one fixed (no theme role), as
 # the frames hold them: no skin boost here, the base pixelated from ai-sheet-11 carries its own
 # warm skin, darkened helmet, grey eye whites, ivory teeth and tongue pinks; among the 42 are the
@@ -129,11 +129,11 @@ MARINE: Theme = {
     "progress": False,
     "palette": MARINE_PALETTE,
     "phases": {
-        "relaxed": {"color": "accent", "caption": "All clear.", "frames": MARINE_FRAMES["relaxed"]},
+        "relaxed": {"color": "accent", "frames": MARINE_FRAMES["relaxed"]},
         # a standoff: the bust, one held close-up on entering the phase, then the bust in a loop
-        "tense": {"caption": "Incoming.", "frameMs": 900, "loopFrom": 8, "frames": MARINE_FRAMES["tense"]},
+        "tense": {"frameMs": 900, "loopFrom": 8, "frames": MARINE_FRAMES["tense"]},
         # ignition once, then a loop: a burst of laughter (the jolt lands on it), then the furious face burning
-        "angry": {"color": "urgent", "caption": "YOU'RE AWOL, MARINE!", "frameMs": 120, "shake": True, "loopFrom": 10,
+        "angry": {"color": "urgent", "frameMs": 120, "shake": True, "loopFrom": 10,
                   "frames": MARINE_FRAMES["angry"]},
     },
 }
@@ -172,11 +172,11 @@ SHIBA: Theme = {
     "progress": False,
     "palette": SHIBA_PALETTE,
     "phases": {
-        "relaxed": {"color": "accent", "caption": "woof. wow.", "frames": SHIBA_FRAMES["relaxed"]},
+        "relaxed": {"color": "accent", "frames": SHIBA_FRAMES["relaxed"]},
         # eyes darting and a sweat drop: the bust, one held close-up on entering the phase, then the bust in a loop
-        "tense": {"caption": "woof?", "frameMs": 900, "loopFrom": 8, "frames": SHIBA_FRAMES["tense"]},
+        "tense": {"frameMs": 900, "loopFrom": 8, "frames": SHIBA_FRAMES["tense"]},
         # night falls and the eyes light up, then a storm loop: barks, then a snarl (the jolt lands on the first strike)
-        "angry": {"color": "urgent", "caption": "WOOF! WOOF!", "frameMs": 120, "shake": True, "loopFrom": 10,
+        "angry": {"color": "urgent", "frameMs": 120, "shake": True, "loopFrom": 10,
                   "frames": SHIBA_FRAMES["angry"]},
     },
 }
@@ -215,11 +215,11 @@ BOSS: Theme = {
     "progress": False,
     "palette": BOSS_PALETTE,
     "phases": {
-        "relaxed": {"color": "accent", "caption": "Let's circle back.", "frames": BOSS_FRAMES["relaxed"]},
+        "relaxed": {"color": "accent", "frames": BOSS_FRAMES["relaxed"]},
         # holding his temper, eyes darting and a sweat drop: one held close-up on entering the phase, then the bust in a loop
-        "tense": {"caption": "Can you see my screen?", "frameMs": 900, "loopFrom": 8, "frames": BOSS_FRAMES["tense"]},
+        "tense": {"frameMs": 900, "loopFrom": 8, "frames": BOSS_FRAMES["tense"]},
         # red climbs his skin as smoke gathers, then a loop: a held yell (the jolt lands on it), then the scowl
-        "angry": {"color": "urgent", "caption": "Late again? The whole team is waiting.", "frameMs": 120, "shake": True,
+        "angry": {"color": "urgent", "frameMs": 120, "shake": True,
                   "loopFrom": 10, "frames": BOSS_FRAMES["angry"]},
     },
 }

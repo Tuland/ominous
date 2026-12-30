@@ -30,7 +30,7 @@ a configuration file it did not create.
 - **THEN** the plugin is removed, and the README has named each leftover: `~/.config/omarchy/ominous.json`, `~/.config/omarchy/ominous/` and `~/.local/state/ominous/`
 
 ### Requirement: Declared dependencies
-The README SHALL list what Ominous needs to run: an Omarchy shell with plugin support, and OmaCal
+The README SHALL list what Ominous needs to run: Omarchy 4.5 or later, and OmaCal
 with the `omacal` command on the PATH and at least one synced calendar, or, without OmaCal, a
 calendar file exported by the user. It SHALL say that installing Ominous does not install OmaCal,
 and SHALL point to OmaCal's own site to install it, with no package-manager command. The tools
@@ -39,6 +39,10 @@ used only for development and tests SHALL be listed in the development documenta
 #### Scenario: OmaCal is a stated requirement
 - **WHEN** a user reads the README before installing
 - **THEN** the README says that Ominous reads meetings from OmaCal, and links to it
+
+#### Scenario: The oldest Omarchy that works
+- **WHEN** a user reads the README's "Requirements" section
+- **THEN** it says that Ominous needs Omarchy 4.5 or later
 
 #### Scenario: OmaCal is installed apart
 - **WHEN** a user reads the README's box at its top and its "Requirements" section

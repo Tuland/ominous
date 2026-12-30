@@ -8,7 +8,8 @@ import { commandText, valuesByName } from "./values.mjs"
 /** @import { AgendaEvent, AgendaSourceName } from "./agenda.mjs" */
 /** @import { Config } from "./config.mjs" */
 /** @import { OUTCOMES } from "./panel.mjs" */
-/** @import { Phase, PhaseLook } from "./themes.mjs" */
+/** @import { Phase } from "./config.mjs" */
+/** @import { PhaseLook } from "./themes.mjs" */
 
 // ---------------------------------------------------------------- The open card
 // After each refresh, the agenda card on screen follows its meeting: see followShown.

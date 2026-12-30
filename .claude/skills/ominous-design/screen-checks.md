@@ -6,7 +6,8 @@ rule behind them is in Design, "Strong rules" ("What the user has to know or do 
 whole"). A new defect gets an entry here in the same change.
 
 What a test already checks is not here: the lines that must wrap (`tests/style.test.mjs`), the two
-lines at most of a panel text (`tests/panel.test.mjs`), the texts themselves (`tests/view.test.mjs`).
+lines at most of a panel text and every declared length, in each language (`tests/i18n.test.mjs`), the
+texts themselves (`tests/view.test.mjs`).
 
 ## Pictures to take
 
@@ -19,7 +20,7 @@ proves nothing. Take the hard cases, not only the usual one:
 - **Panel**: `basic`, `changed`, `file` and `more`; OmaCal not found; a calendar file refused; a
   refused save that names one key, and one that names five. `demo` has no scene for the last three: a
   local edit of `demoStatus` or of the panel's `reply`, undone after and compared with a copy.
-- **Each language**, once there are translations: the longest one, not English.
+- **Each language**: the longest one, not English.
 
 ## On each picture
 
@@ -56,6 +57,12 @@ proves nothing. Take the hard cases, not only the usual one:
 **SCREEN-07 The usual case changed too**
 - Check: `magick compare -metric AE` between the case that must not change, before and after.
 
+**SCREEN-08 Whole in English, cut in another language**
+- Seen: the note under "Picked from", 55 characters in English and one more in Italian: its last word
+  ended in "…" beside the scroll bar.
+- Check: the longest language, with the panel open enough to show its scroll bar.
+- Fix: a `Note`, which wraps, not one elided line.
+
 ## On each text
 
 **WORDS-01 Shown too late**
@@ -70,7 +77,9 @@ proves nothing. Take the hard cases, not only the usual one:
 **WORDS-03 A control's name read as a thing**
 - Seen: "check the address on Join": Join reads as a site.
 - Check: read it as someone who never saw the plugin, then translate the name of the control.
-- Fix: say where it is ("below").
+- Fix: say where it is ("below"); or, when the sentence sends the reader to a button or a setting, put
+  its name in quotation marks, filled from the control's own text (`NAMED_CONTROLS`,
+  `view/panel.mjs`).
 
 **WORDS-04 A second meaning on the same screen**
 - Seen: "address" for a site, a few lines under a place that can be a street address.
@@ -85,6 +94,13 @@ proves nothing. Take the hard cases, not only the usual one:
   panel that looks fine and no alert.
 - Check: is it news of a moment, or something still to do? Only the first can be closed, and after
   it closes the keyboard still works in the panel (`Tab` reaches the next control).
+
+**WORDS-07 A judgement that does not say of what**
+- Seen: "Unusual letters in the URL below: it may be fake", put into Italian: the reader asked whether
+  the warning was false.
+- Check: cover the rest of the screen and ask what is fake, wrong or missing. An "it" is a warning sign.
+- Fix: the word beside its thing, and the danger before the reason ("Possible fake URL: unusual
+  letters.").
 
 ## On each key
 

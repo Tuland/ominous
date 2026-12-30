@@ -338,12 +338,13 @@ Read only the sections that `SKILL.md`'s index names for what you are writing.
 
 ### A text is looked up when it is used
 - Did: tables held finished sentences, read once as the module loaded.
-- Better: a table holds keys (`JOIN_NOTE_TEXTS`, the labels of `PANEL_ROWS`), and `text(key)` reads
-  `TEXTS` as the line is shown, so the words can change without touching the tables.
-- Recipe: a table in `view/` that names a text stores its key; only `text()` reads `TEXTS`; every
-  key used exists, and every key of `TEXTS` is used.
+- Better: a table holds keys (`JOIN_NOTE_TEXTS`, the labels of `PANEL_ROWS`), and `text(texts, key)`
+  reads `i18n/` as the line is shown, so the words can change without touching the tables.
+- Recipe: a table in `view/` that names a text stores its key; every key used is in
+  `i18n/`, and every key of `i18n/` is used.
 - Precedent: 2026-12-29-texts-out-of-logic, n = 1
-- Checked by: `tests/view.test.mjs`, "every key used is in TEXTS, and every key of TEXTS is used"
+- Checked by: `tests/view.test.mjs`, "every key used is in i18n/, and every key of i18n/
+  is used"
 
 ### A table by kind, the empty value for an unknown kind
 - Did: a chain over kinds with an `else` fallback (an unknown notice read "Removed"), and a

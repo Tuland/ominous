@@ -121,7 +121,7 @@ describe("epochs of defaults", () => {
       assert.deepEqual(plain(L.parseConfig(L.formatConfig(cfg, []), e).config), plain(cfg))
     }
     assert.match(L.formatConfig(L.normalizeConfig(null, 1), []), /"mode": "professional",/)
-    assert.match(L.formatConfig(L.normalizeConfig(null, 1), []), /"themes": \{ "professional": "classic", "playful": "marine" \}$/m)
+    assert.match(L.formatConfig(L.normalizeConfig(null, 1), []), /"themes": \{ "professional": "classic", "playful": "marine" \},$/m)
   })
 })
 
@@ -188,6 +188,63 @@ describe("config file: comments and trailing commas", () => {
     const r = L.parseConfig('{"leadSeconds": 45, // comment\n "dim": }')
     assert.equal(r.error, "config parse failed, using defaults")
     assert.equal(r.config.leadSeconds, 60)
+  })
+})
+
+describe("captions", () => {
+  const read = (captions) => { const r = L.parseConfig(JSON.stringify({ captions })); return { captions: plain(r.config.captions), ignored: r.ignored, setKeys: r.setKeys } }
+  const late = { marine: { angry: "You are late!" } }
+
+  test("one phase", () => {
+    assert.deepEqual(read(late), { captions: late, ignored: [], setKeys: ["captions"] })
+  })
+
+  test("an empty line is kept: it means no line", () => {
+    assert.deepEqual(read({ shiba: { relaxed: "" } }).captions, { shiba: { relaxed: "" } })
+  })
+
+  test("a phase that does not exist is named, the others stay", () => {
+    assert.deepEqual(read({ marine: { furious: "x", angry: "You are late!" } }), { captions: late, ignored: ['captions.marine.furious: "x"'], setKeys: ["captions"] })
+  })
+
+  test("a line that is not text, and a strategy's name", () => {
+    assert.deepEqual(read({ marine: { angry: 5 }, shuffle: { angry: "x" } }).ignored, ["captions.marine.angry: 5", 'captions.shuffle: {"angry":"x"}'])
+    assert.deepEqual(read({ marine: { angry: null, tense: ["x"] } }).ignored, ["captions.marine.angry: null", 'captions.marine.tense: ["x"]'])
+  })
+
+  test("not a list of lines", () => {
+    for (const v of [[], "x", 5, null]) assert.deepEqual(read(v), { captions: {}, ignored: ["captions: " + JSON.stringify(v)], setKeys: [] })
+    assert.deepEqual(read({ marine: "You are late!" }), { captions: {}, ignored: ['captions.marine: "You are late!"'], setKeys: ["captions"] })
+  })
+
+  test("a name every object has, or one that is no theme name, is refused and escaped", () => {
+    const r = L.parseConfig('{"captions": {"__proto__": {"angry": "x"}, "constructor": {"angry": "x"}, "a\\nb": {"angry": "x"}, "marine": {"__proto__": "x"}}}')
+    assert.deepEqual(plain(r.config.captions), {})
+    assert.equal(r.config.captions.angry, undefined)
+    assert.deepEqual(r.ignoredKeys, ["captions.__proto__", "captions.constructor", 'captions."a\\nb"', "captions.marine.__proto__"])
+  })
+
+  test("a line is cleaned and cut as a theme's caption is", () => {
+    for (const line of ["x".repeat(200), "a\u202eb\nc", "  hi  "]) {
+      const inTheme = L.normalizeTheme({ phases: { angry: { caption: line } } }).phases.angry.caption
+      assert.equal(read({ marine: { angry: line } }).captions.marine.angry, inTheme)
+    }
+    assert.equal(read({ marine: { angry: "x".repeat(200) } }).captions.marine.angry.length, 80)
+    assert.equal(read({ marine: { angry: "a\u202eb\nc" } }).captions.marine.angry, "a b c")
+  })
+
+  test("64 names at most, in the order of the file", () => {
+    const names = Array.from({ length: L.MAX_STATE_NAMES + 1 }, (_, i) => "t" + i)
+    const r = read(Object.fromEntries(names.map((n) => [n, { angry: "x" }])))
+    assert.deepEqual(Object.keys(r.captions), names.slice(0, 64))
+    assert.deepEqual(r.ignored, ['captions.t64: {"angry":"x"}'])
+  })
+
+  test("only the file sets it: set and reset refuse it, and the defaults never change it", () => {
+    assert.equal(L.OVERRIDE_KEYS.includes("captions"), false)
+    assert.equal(L.setCommand("captions {}", {}, L.normalizeConfig({})).kind, L.setCommand("joinHosts []", {}, L.normalizeConfig({})).kind)
+    assert.equal(L.resetCommand("captions", {}).kind, L.resetCommand("joinHosts", {}).kind)
+    for (const e of [1, 2]) assert.deepEqual(plain(L.defaultsFor(e).captions), {})
   })
 })
 
@@ -316,7 +373,10 @@ describe("the config schema", () => {
     if (typeof v === "number") return (sc.minimum === undefined || v >= sc.minimum) && (sc.maximum === undefined || v <= sc.maximum)
     if (t === "array") return v.every((e) => !sc.items || satisfies(e, sc.items))
     if (t === "object")
-      return Object.keys(v).every((k) => sc.properties && sc.properties[k] && satisfies(v[k], sc.properties[k]))
+      return Object.keys(v).every((k) => {
+        const inner = sc.properties && sc.properties[k] || sc.additionalProperties
+        return inner && (!sc.propertyNames || satisfies(k, { type: "string", ...sc.propertyNames })) && satisfies(v[k], inner)
+      })
     if (typeof v === "string" && sc.pattern) return new RegExp(sc.pattern).test(v)
     return true
   }
@@ -356,6 +416,8 @@ describe("the config schema", () => {
     assert.ok(!satisfies({ playful: "Bad Name" }, p.themes))
     assert.ok(!satisfies({ other: "x" }, p.themes))
     assert.ok(!satisfies("yes", p.onlyWithLink))
+    assert.ok(satisfies({ marine: { angry: "You are late!" } }, p.captions))
+    for (const v of [{ marine: { furious: "x" } }, { marine: { angry: 5 } }, { marine: "x" }, { "Bad Name": { angry: "x" } }]) assert.ok(!satisfies(v, p.captions))
   })
 })
 
@@ -660,6 +722,7 @@ describe("overrides.json: settings saved from the panel", () => {
       joinHostsRemove: [["zoom.com"], ["webex.com"]], leadSeconds: [90, 120], tenseSeconds: [5, 25],
       fullTenseIntro: [true, false], dim: [0.4, 0.7], returnWhenStarted: [true, false],
       mode: ["professional", "playful"], "themes.professional": ["boss", "shiba"], "themes.playful": ["boss", "marine"],
+      captions: [{ marine: { angry: "x" } }, { boss: { angry: "x" } }],
     }
     const keys = Object.keys(L.DEFAULTS).flatMap((k) => k === "themes" ? ["themes.professional", "themes.playful"] : [k])
     assert.deepEqual(Object.keys(pool).sort(), [...keys].sort())
@@ -804,6 +867,11 @@ describe("save to the config file", () => {
     assert.equal(L.parseConfig(r.text, 1).config.mode, "professional")
   })
 
+  test("captions stay as the file has them", () => {
+    const captions = { marine: { angry: "  You are late!  " }, robot: { relaxed: "" } }
+    assert.deepEqual(save(JSON.stringify({ captions }), { tenseSeconds: 20 }).object, { captions, tenseSeconds: 20 })
+  })
+
   test("unknown keys and the file's values stay; comments go", () => {
     const r = save('// mine\n{"myNote": "x", "dim": 0.5, "$schema": "s",}', { tenseSeconds: 20 })
     assert.deepEqual(r.object, { myNote: "x", dim: 0.5, $schema: "s", tenseSeconds: 20 })
@@ -895,29 +963,31 @@ describe("checkConfig: pinned outputs", () => {
   const base = (o) => ({ calendars: [], onlyWithLink: false, joinHosts: HOSTS, joinServicesRemove: [], joinHostsAdd: [],
                          joinHostsRemove: [], leadSeconds: 60, tenseSeconds: 15, fullTenseIntro: false, dim: null,
                          returnWhenStarted: false, mode: "playful",
-                         themes: { professional: "classic", playful: "shuffle" }, ...o })
+                         themes: { professional: "classic", playful: "shuffle" }, captions: {}, ...o })
   const cases = [
     ["empty", {}, undefined, base({}), [], []],
     ["every key valid",
       { calendars: ["Work@Example.com", 42, "work@example.com"], onlyWithLink: true,
         joinHosts: [" Zoom.US. ", "meet.google.com"], joinServicesRemove: ["Teams", "Teams"], joinHostsAdd: ["doxy.me"],
         joinHostsRemove: ["zoom.com"], leadSeconds: 120, tenseSeconds: 30, fullTenseIntro: true, dim: 0.4,
-        returnWhenStarted: true, mode: "professional", themes: { professional: "boss", playful: "daily" } }, undefined,
+        returnWhenStarted: true, mode: "professional", themes: { professional: "boss", playful: "daily" },
+        captions: { boss: { tense: " Hi. " } } }, undefined,
       base({ calendars: ["work@example.com", "42"], onlyWithLink: true, joinHosts: ["zoom.us", "meet.google.com"],
              joinServicesRemove: ["Teams"], joinHostsAdd: ["doxy.me"], joinHostsRemove: ["zoom.com"], leadSeconds: 120,
              tenseSeconds: 30, fullTenseIntro: true, dim: 0.4, returnWhenStarted: true, mode: "professional",
-             themes: { professional: "boss", playful: "daily" } }),
+             themes: { professional: "boss", playful: "daily" }, captions: { boss: { tense: "Hi." } } }),
       [],
       ["calendars", "onlyWithLink", "joinHosts", "joinServicesRemove", "joinHostsAdd", "joinHostsRemove", "leadSeconds",
-       "tenseSeconds", "fullTenseIntro", "dim", "returnWhenStarted", "mode", "themes.professional", "themes.playful"]],
+       "tenseSeconds", "fullTenseIntro", "dim", "returnWhenStarted", "mode", "themes.professional", "themes.playful", "captions"]],
     ["every key refused, epoch 1",
       { calendars: "Work", onlyWithLink: "yes", joinHosts: "zoom.us", joinServicesRemove: ["Skype"],
         joinHostsAdd: ["bad host"], joinHostsRemove: 3, leadSeconds: 4000, tenseSeconds: -1, fullTenseIntro: 1,
-        dim: 2, returnWhenStarted: "true", mode: "PLAYFUL", themes: { professional: "shuffle", playful: "../x", work: "x" } }, 1,
+        dim: 2, returnWhenStarted: "true", mode: "PLAYFUL", themes: { professional: "shuffle", playful: "../x", work: "x" },
+        captions: ["x"] }, 1,
       base({ mode: "professional", themes: { professional: "classic", playful: "marine" } }),
       ['calendars: "Work"', "leadSeconds: 4000", "dim: 2", "tenseSeconds: -1", "fullTenseIntro: 1",
        'returnWhenStarted: "true"', 'mode: "PLAYFUL"', 'themes.professional: "shuffle"', 'themes.playful: "../x"',
-       'themes.work: "x"', 'onlyWithLink: "yes"', 'joinHosts: "zoom.us"', 'joinHostsAdd: "bad host"', "joinHostsRemove: 3",
+       'themes.work: "x"', 'captions: ["x"]', 'onlyWithLink: "yes"', 'joinHosts: "zoom.us"', 'joinHostsAdd: "bad host"', "joinHostsRemove: 3",
        'joinServicesRemove: "Skype"'],
       ["joinServicesRemove", "joinHostsAdd"]],
     ["mixed", { leadSeconds: "soon", tenseSeconds: 20, dim: "0.5", mode: "playful", themes: ["shiba"], joinHosts: ["zoom.us", "a b", 7] },
@@ -949,7 +1019,7 @@ describe("every declared key is read by the config check", () => {
   const sample = {
     calendars: ["work"], onlyWithLink: true, joinHosts: ["zoom.us"], joinServicesRemove: ["Zoom"], joinHostsAdd: ["doxy.me"],
     joinHostsRemove: ["zoom.com"], leadSeconds: 90, tenseSeconds: 25, fullTenseIntro: true, dim: 0.4,
-    returnWhenStarted: true, mode: "professional", themes: { professional: "boss", playful: "marine" },
+    returnWhenStarted: true, mode: "professional", themes: { professional: "boss", playful: "marine" }, captions: { marine: { angry: "You are late!" } },
   }
 
   test("the sample covers exactly the declared keys", () => {

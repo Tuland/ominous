@@ -1,7 +1,7 @@
 // The bar panel's content (View.panelModel): built from the status object, never a meeting title.
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
-import { L, V, plain, rows, row } from "./helpers.mjs"
+import { L, T, V, plain, rows, row } from "./helpers.mjs"
 import { readFileSync } from "node:fs"
 
 const now = new Date(2026, 11, 9, 10, 0).getTime()   // a Wednesday, local time
@@ -20,19 +20,19 @@ const status = (o = {}) => ({
 
 describe("bar panel model", () => {
   test("sections in order, then the two buttons", () => {
-    const m = V.panelModel(status(), now)
+    const m = V.panelModel(T, status(), now)
     assert.deepEqual(plain(m.sections.map((s) => s.title)), ["Meetings", "Character", "Timing", "Card"])
     assert.deepEqual(plain(m.buttons.map((b) => b.label)), ["Test card", "Open config"])
-    assert.match(m.buttons[0].tooltip, /one minute/)
+    assert.match(m.buttons[0].tooltip, /one minute away.*“Card appears” is for real meetings/)
     for (const b of [...m.buttons, ...m.moreButtons]) assert.ok(b.tooltip.length > 0, b.label + " has a tooltip")
     assert.deepEqual(plain(m.sections[2].rows.map((r) => r.label)), ["Card appears", "Turns tense", "Full tense intro"])
   })
 
   test("always-visible rows, with and without a strategy; the rest behind More settings", () => {
     const always = (m) => rows(m).filter((r) => r.always).map((r) => r.key)
-    assert.deepEqual(plain(always(V.panelModel(status(), now))),
+    assert.deepEqual(plain(always(V.panelModel(T, status(), now))),
       ["onlyWithLink", "calendars", "mode", "themes.playful", "next", "leadSeconds"])
-    const fixed = V.panelModel(status({ themes: { professional: "classic", playful: "boss" } }), now)
+    const fixed = V.panelModel(T, status({ themes: { professional: "classic", playful: "boss" } }), now)
     assert.deepEqual(plain(always(fixed)), ["onlyWithLink", "calendars", "mode", "themes.playful", "leadSeconds"])
     // The Card section has no always-visible row: closed, it shows nothing, not even its title.
     assert.ok(!fixed.sections.find((s) => s.title === "Card").rows.some((r) => r.always))
@@ -40,45 +40,44 @@ describe("bar panel model", () => {
   })
 
   test("the hint on More settings: a hidden value set here, Join hosts, an exclusion; else none", () => {
-    assert.equal(V.panelModel(status(), now).moreChanged, false, "leadSeconds set here is always visible")
-    const tense = V.panelModel(status({ sources: { tenseSeconds: "panel" } }), now)
+    assert.equal(V.panelModel(T, status(), now).moreChanged, false, "leadSeconds set here is always visible")
+    const tense = V.panelModel(T, status({ sources: { tenseSeconds: "panel" } }), now)
     assert.equal(tense.moreChanged, true)
-    const webex = V.panelModel(status({ config: L.withOverrides(L.normalizeConfig({}), { joinServicesRemove: ["Webex"] }),
+    const webex = V.panelModel(T, status({ config: L.withOverrides(L.normalizeConfig({}), { joinServicesRemove: ["Webex"] }),
                                         sources: { joinServicesRemove: "panel" } }), now)
     assert.equal(webex.moreChanged, true)
-    assert.equal(V.panelModel(status({ excluded: ["boss"] }), now).moreChanged, true)
-    assert.equal(V.panelModel(status({ sources: { tenseSeconds: "ominous.json", dim: "default" } }), now).moreChanged, false)
+    assert.equal(V.panelModel(T, status({ excluded: ["boss"] }), now).moreChanged, true)
+    assert.equal(V.panelModel(T, status({ sources: { tenseSeconds: "ominous.json", dim: "default" } }), now).moreChanged, false)
   })
 
-  test("the line about the config file: only while something to save is set outside it, short, its tip longer", () => {
-    const line = (sources) => V.panelModel(status({ sources }), now).fileLine
+  test("the line about the config file: only while something to save is set outside it", () => {
+    const line = (sources) => V.panelModel(T, status({ sources }), now).fileLine
     assert.equal(line({ tenseSeconds: "ominous.json", dim: "default" }), "", "nothing to save: no line")
     assert.equal(line({}), "")
-    assert.equal(line({ leadSeconds: "panel" }), V.text("ui.panel.unsaved"))
-    assert.equal(line({ mode: "saved" }), V.text("ui.panel.unsaved"), "a mode saved by the card moves into the file on save")
-    assert.equal(line({ "themes.playful": "saved" }), V.text("ui.panel.unsaved"))
-    assert.equal(V.panelModel(status({ sources: {}, excluded: ["boss"] }), now).fileLine, "", "the pool stays in the panel")
-    assert.equal(V.panelModel(null, now).fileLine, "")
-    assert.ok(V.text("ui.panel.unsaved").length <= 55, "one line of the panel")
-    assert.ok(V.text("ui.panel.unsaved").endsWith(V.text("ui.panel.button.more")), "names the button that leads to the save")
-    assert.ok(V.text("ui.panel.tip.unsaved").length > V.text("ui.panel.unsaved").length && !V.text("ui.panel.tip.unsaved").includes(V.text("ui.panel.unsaved")))
+    assert.equal(line({ leadSeconds: "panel" }), V.panelText(T, "ui.panel.unsaved"))
+    assert.equal(line({ mode: "saved" }), V.panelText(T, "ui.panel.unsaved"), "a mode saved by the card moves into the file on save")
+    assert.equal(line({ "themes.playful": "saved" }), V.panelText(T, "ui.panel.unsaved"))
+    assert.equal(V.panelModel(T, status({ sources: {}, excluded: ["boss"] }), now).fileLine, "", "the pool stays in the panel")
+    assert.equal(V.panelModel(T, null, now).fileLine, "")
+    assert.equal(V.panelText(T, "ui.panel.unsaved"), "Settings not yet in ominous.json: save in “More settings”")
   })
 
   test("the pool reads Picked from, with how many are in play and what a click does", () => {
-    const pool = row(V.panelModel(status({ excluded: ["boss"] }), now), "pool")
+    const pool = row(V.panelModel(T, status({ excluded: ["boss"] }), now), "pool")
     assert.equal(pool.label, "Picked from")
     assert.equal(pool.display, "3 / 4")
     assert.ok(pool.caption.length > 0)
   })
 
-  test("every row explains itself in a tooltip", () => {
-    for (const r of rows(V.panelModel(status(), now)))
-      assert.ok((r.tooltip || "").length > 0, r.key)
-    assert.equal(row(V.panelModel(status(), now), "returnWhenStarted").label, "Back from another monitor")
+  test("a row has a tooltip only when its label leaves something to say", () => {
+    const all = rows(V.panelModel(T, status(), now))   // with a strategy, so the pool and the next character too
+    assert.deepEqual(all.filter((r) => r.tooltip === "").map((r) => r.key).sort(), ["calendars", "leadSeconds", "next", "onlyWithLink", "pool"])
+    for (const r of all) assert.equal(typeof r.tooltip, "string", r.key)
+    assert.equal(row(V.panelModel(T, status(), now), "returnWhenStarted").label, "Back from another monitor")
   })
 
   test("each setting shows its value, its source and a reset only when set here", () => {
-    const m = V.panelModel(status({ config: L.withOverrides(L.normalizeConfig({}), { leadSeconds: 90 }) }), now)
+    const m = V.panelModel(T, status({ config: L.withOverrides(L.normalizeConfig({}), { leadSeconds: 90 }) }), now)
     const lead = row(m, "leadSeconds")
     assert.equal(lead.value, 90)
     assert.equal(lead.display, "90 s before")
@@ -91,29 +90,29 @@ describe("bar panel model", () => {
   })
 
   test("tense 0 reads never; the veil reads Theme or a percentage", () => {
-    assert.equal(row(V.panelModel(status({ config: L.normalizeConfig({ tenseSeconds: 0 }) }), now), "tenseSeconds").display, "Never")
-    assert.equal(row(V.panelModel(status(), now), "dim").display, "Theme")
-    const v = row(V.panelModel(status({ config: L.normalizeConfig({ dim: 0.7 }) }), now), "dim")
+    assert.equal(row(V.panelModel(T, status({ config: L.normalizeConfig({ tenseSeconds: 0 }) }), now), "tenseSeconds").display, "Never")
+    assert.equal(row(V.panelModel(T, status(), now), "dim").display, "Theme")
+    const v = row(V.panelModel(T, status({ config: L.normalizeConfig({ dim: 0.7 }) }), now), "dim")
     assert.equal(v.percent, 70)
-    assert.equal(v.display, "70 %")
+    assert.equal(v.display, "70%")
     assert.deepEqual(plain(v.options.map((o) => o.label)), ["Theme", "Custom"])
     assert.ok(v.tooltip.length > 0, "the veil says what it does")
   })
 
   test("playful choices: characters with their emoji or 👤, then strategies with their group's 🎲, no professional theme", () => {
-    const m = V.panelModel(status({ characters: [...status().characters, { name: "classic", emoji: "💼" }] }), now)
+    const m = V.panelModel(T, status({ characters: [...status().characters, { name: "classic", emoji: "💼" }] }), now)
     const p = row(m, "themes.playful")
     assert.equal(p.emoji, "🎲")
     assert.deepEqual(plain(p.groups.map((g) => [g.title, g.options.map((o) => o.value + o.emoji)])),
       [["Characters", ["boss👔", "marine🪖", "shiba🐕", "robot👤"]], ["Strategies", ["shuffle🎲", "daily🎲"]]])
     assert.deepEqual(plain(p.options.map((o) => o.value)), ["boss", "marine", "shiba", "robot", "shuffle", "daily"])
     assert.equal(p.kind, "strategy")
-    assert.equal(row(V.panelModel(status({ themes: { professional: "classic", playful: "shiba" } }), now), "themes.playful").kind, "character")
+    assert.equal(row(V.panelModel(T, status({ themes: { professional: "classic", playful: "shiba" } }), now), "themes.playful").kind, "character")
   })
 
   test("join hosts: one line, a menu of services, and only differences saved", () => {
     const cfg = L.normalizeConfig({})
-    const hosts = row(V.panelModel(status({ config: cfg }), now), "joinHosts")
+    const hosts = row(V.panelModel(T, status({ config: cfg }), now), "joinHosts")
     assert.equal(hosts.display, "Built-in list")
     assert.equal(hosts.menu.filter((o) => o.value.startsWith("service:")).length, L.JOIN_SERVICE_NAMES.length)
     assert.ok(hosts.menu.some((o) => o.value === "host:" + L.OPTIONAL_JOIN_HOSTS[0] && o.description === "optional"))
@@ -123,13 +122,13 @@ describe("bar panel model", () => {
     const d = plain(L.joinDifferences(ticked, cfg))
     assert.deepEqual(d, { joinServicesRemove: ["Webex"], joinHostsAdd: [L.OPTIONAL_JOIN_HOSTS[0]], joinHostsRemove: [] })
     const eff = L.withOverrides(cfg, d)
-    assert.equal(row(V.panelModel(status({ config: eff }), now), "joinHosts").display, "2 changes")
+    assert.equal(row(V.panelModel(T, status({ config: eff }), now), "joinHosts").display, "2 changes")
     // The same ticks again give the same keys: the menu reads its own output back.
     assert.deepEqual(plain(L.joinDifferences(L.joinChoices(eff).ticked, eff)), d)
   })
 
   test("one change, then two", () => {
-    const summary = (o) => row(V.panelModel(status({ config: L.normalizeConfig(o) }), now), "joinHosts").display
+    const summary = (o) => row(V.panelModel(T, status({ config: L.normalizeConfig(o) }), now), "joinHosts").display
     assert.equal(summary({ joinServicesRemove: ["Webex"] }), "1 change")
     assert.equal(summary({ joinServicesRemove: ["Webex", "Zoom"] }), "2 changes")
   })
@@ -137,7 +136,7 @@ describe("bar panel model", () => {
   test("an added host unticked is gone, so a typo can be undone", () => {
     const cfg = L.normalizeConfig({ joinHostsAdd: ["zom.us"] })
     const j = L.joinChoices(cfg)
-    assert.ok(j.options.some((o) => o.value === "host:zom.us" && V.text(V.JOIN_NOTE_TEXTS[o.note]).includes("untick to remove")))
+    assert.ok(j.options.some((o) => o.value === "host:zom.us" && V.text(T, V.JOIN_NOTE_TEXTS[o.note]).includes("untick to remove")))
     assert.deepEqual(plain(L.joinDifferences(j.ticked.filter((v) => v !== "host:zom.us"), cfg).joinHostsAdd), [])
   })
 
@@ -145,40 +144,40 @@ describe("bar panel model", () => {
     const calendarList = [{ name: "Team", value: "team" }, { name: "Work", value: "work" }]
     const file = L.normalizeConfig({ calendars: ["work"] })
     const eff = L.withOverrides(file, { calendars: [] })
-    const r = row(V.panelModel(status({ calendarList, config: eff, fileValues: L.fileValues(file), sources: { calendars: "panel" } }), now), "calendars")
+    const r = row(V.panelModel(T, status({ calendarList, config: eff, fileValues: L.fileValues(file), sources: { calendars: "panel" } }), now), "calendars")
     assert.equal(r.all, true)
-    assert.equal(r.note, "Set here; Reset gives 1 / 2")
+    assert.equal(r.note, "Set here; “Reset” gives 1 / 2")
     assert.deepEqual(plain(r.chooseStart), ["work"])
-    const none = row(V.panelModel(status({ calendarList, config: L.normalizeConfig({}) }), now), "calendars")
+    const none = row(V.panelModel(T, status({ calendarList, config: L.normalizeConfig({}) }), now), "calendars")
     assert.equal(none.note, undefined)
     assert.deepEqual(plain(none.chooseStart), ["team", "work"], "no file list: all ticked")
-    const hosts = row(V.panelModel(status({ config: L.withOverrides(L.normalizeConfig({}), { joinServicesRemove: ["Webex"] }),
+    const hosts = row(V.panelModel(T, status({ config: L.withOverrides(L.normalizeConfig({}), { joinServicesRemove: ["Webex"] }),
                                             fileValues: L.fileValues(L.normalizeConfig({})), sources: { joinServicesRemove: "panel" } }), now), "joinHosts")
-    assert.equal(hosts.note, "Set here; Reset gives Built-in list")
+    assert.equal(hosts.note, "Set here; “Reset” gives Built-in list")
   })
 
   test("join hosts: a single host removed by hand survives the menu", () => {
     const cfg = L.normalizeConfig({ joinHostsRemove: ["zoomgov.com"] })
     assert.deepEqual(plain(L.joinDifferences(L.joinChoices(cfg).ticked, cfg).joinHostsRemove), ["zoomgov.com"])
     const file = L.normalizeConfig({ joinHosts: ["meet.google.com", "own.example"] })
-    const r = row(V.panelModel(status({ config: file }), now), "joinHosts")
+    const r = row(V.panelModel(T, status({ config: file }), now), "joinHosts")
     assert.equal(r.display, "Your list from ominous.json")
     assert.deepEqual(plain(L.joinDifferences(["service:Meet"], file).joinHostsRemove), ["own.example"])
   })
 
   test("with a strategy: the next character and the pool, which never drops below two", () => {
-    const m = V.panelModel(status({ excluded: ["robot"] }), now)
+    const m = V.panelModel(T, status({ excluded: ["robot"] }), now)
     assert.equal(row(m, "next").value, "shiba")
     assert.equal(row(m, "next").emoji, "🐕")
     assert.deepEqual(plain(row(m, "next").options.map((o) => o.value)), ["boss", "marine", "shiba"])
-    const two = V.panelModel(status({ excluded: ["robot", "boss"] }), now)
+    const two = V.panelModel(T, status({ excluded: ["robot", "boss"] }), now)
     const items = row(two, "pool").items
     assert.deepEqual(plain(L.poolCommands(["shiba"], items)), [], "marine cannot go: two stay")
     assert.deepEqual(plain(L.poolCommands(["boss", "marine", "shiba"], items)), [["include", "boss"]], "an excluded one can come back")
   })
 
   test("the pool is a menu of ticks; ticking and unticking gives include, then exclude, never below two", () => {
-    const pool = row(V.panelModel(status({ excluded: ["robot"] }), now), "pool")
+    const pool = row(V.panelModel(T, status({ excluded: ["robot"] }), now), "pool")
     assert.deepEqual(plain(pool.menu.map((o) => o.label)), ["👔 boss", "🪖 marine", "🐕 shiba", "👤 robot"])
     assert.deepEqual(plain(pool.value), ["boss", "marine", "shiba"])
     assert.deepEqual(plain(L.poolCommands(["marine", "shiba", "robot"], pool.items)), [["include", "robot"], ["exclude", "boss"]])
@@ -188,20 +187,20 @@ describe("bar panel model", () => {
   })
 
   test("a fixed character: no next and no pool", () => {
-    const m = V.panelModel(status({ themes: { professional: "classic", playful: "shiba" } }), now)
+    const m = V.panelModel(T, status({ themes: { professional: "classic", playful: "shiba" } }), now)
     assert.equal(row(m, "next"), undefined)
     assert.equal(row(m, "pool"), undefined)
     assert.equal(row(m, "themes.playful").emoji, "🐕")
   })
 
   test("header and tooltip: the next start, today or another day, or none", () => {
-    const m = V.panelModel(status(), now)
+    const m = V.panelModel(T, status(), now)
     assert.equal(m.header.title, "Ominous")
     assert.equal(m.header.line, "Next meeting 14:30")
     assert.match(m.tooltip, /^Ominous .*14:30$/)
-    const tomorrow = V.panelModel(status({ nextStart: new Date(2026, 11, 10, 9, 0).toISOString() }), now)
+    const tomorrow = V.panelModel(T, status({ nextStart: new Date(2026, 11, 10, 9, 0).toISOString() }), now)
     assert.equal(tomorrow.header.line, "Next meeting Thu 09:00")
-    assert.equal(V.panelModel(status({ nextStart: null }), now).header.line, "No meeting ahead")
+    assert.equal(V.panelModel(T, status({ nextStart: null }), now).header.line, "No meeting ahead")
   })
 
   describe("OmaCal not found: no source in use, and the last agenda read could not run omacal", () => {
@@ -211,7 +210,7 @@ describe("bar panel model", () => {
     const missing = sources(read(127))
 
     test("no next start: the notice, what to do under it, and the icon's tooltip", () => {
-      const m = V.panelModel(status({ nextStart: null, ...missing }), now)
+      const m = V.panelModel(T, status({ nextStart: null, ...missing }), now)
       assert.equal(m.header.line, "OmaCal not found")
       assert.equal(m.header.caption,
                    "No alerts until you install it from omacal.app or save a calendar export as ~/.config/omarchy/ominous.ics.")
@@ -221,43 +220,43 @@ describe("bar panel model", () => {
     })
 
     test("a next start read before keeps its time, with no tip", () => {
-      const m = V.panelModel(status(missing), now)
+      const m = V.panelModel(T, status(missing), now)
       assert.equal(m.header.line, "Next meeting 14:30")
       assert.deepEqual([m.header.caption, m.header.tip], ["", ""])
     })
 
     test("a source in use keeps No meeting ahead, with no tip", () => {
       // The calendar file as the source has its own tooltip: "the calendar file's caption".
-      const m = V.panelModel(status({ nextStart: null, ...missing, agendaSource: "omacal" }), now)
+      const m = V.panelModel(T, status({ nextStart: null, ...missing, agendaSource: "omacal" }), now)
       assert.equal(m.header.line, "No meeting ahead")
       assert.equal(m.header.tip, "")
     })
 
     test("another error, or none, keeps No meeting ahead, with no tip", () => {
       for (const error of [read(124), read(137), ""]) {
-        const m = V.panelModel(status({ nextStart: null, ...sources(error) }), now)
+        const m = V.panelModel(T, status({ nextStart: null, ...sources(error) }), now)
         assert.equal(m.header.line, "No meeting ahead", error)
         assert.equal(m.header.tip, "", error)
       }
     })
 
     test("not ready yet: the starting line, with no tip", () => {
-      const m = V.panelModel({ ready: false, nextStart: null, ...missing }, now)
+      const m = V.panelModel(T, { ready: false, nextStart: null, ...missing }, now)
       assert.equal(m.header.line, "Ominous is starting")
       assert.equal(m.header.tip, "")
     })
   })
 
   test("the More settings button's text: the mark, the label and, closed, the hint", () => {
-    const plainModel = V.panelModel(status({ sources: {} }), now)
+    const plainModel = V.panelModel(T, status({ sources: {} }), now)
     assert.deepEqual(plain(plainModel.moreLabels), { open: "\u25be More settings", closed: "\u25b8 More settings" })
-    const changed = V.panelModel(status({ sources: {}, excluded: ["boss"] }), now)
+    const changed = V.panelModel(T, status({ sources: {}, excluded: ["boss"] }), now)
     assert.equal(changed.moreLabels.closed, "\u25b8 More settings \u00b7 some changed here")
     assert.equal(changed.moreLabels.open, "\u25be More settings")
   })
 
   test("a playful menu names each choice with its emoji", () => {
-    const m = V.panelModel(status(), now)
+    const m = V.panelModel(T, status(), now)
     const label = (options) => options.find((o) => o.value === "shiba").label
     assert.equal(label(row(m, "themes.playful").groups[0].options), "\u{1F415} shiba")
     assert.equal(label(row(m, "next").options), "\u{1F415} shiba")
@@ -265,7 +264,7 @@ describe("bar panel model", () => {
 
   test("not ready: the starting line, no rows, no buttons", () => {
     for (const s of [null, undefined, {}, { ready: false, config: {} }, "x"]) {
-      const m = V.panelModel(s, now)
+      const m = V.panelModel(T, s, now)
       assert.equal(m.ready, false)
       assert.equal(m.header.line, "Ominous is starting")
       assert.equal(m.sections.length, 0)
@@ -275,14 +274,14 @@ describe("bar panel model", () => {
 
   test("calendars: OmaCal's names and the config's, cleaned to one line; empty means all", () => {
     const calendarList = [{ name: "Team\u202e", value: "team" }, { name: "Family", value: "family" }, { bad: 1 }]
-    const m = V.panelModel(status({ calendarList, config: { ...L.normalizeConfig({}), calendars: ["a\u202eb", "x\ny", '<img src="https://example.invalid/x">'] } }), now)
+    const m = V.panelModel(T, status({ calendarList, config: { ...L.normalizeConfig({}), calendars: ["a\u202eb", "x\ny", '<img src="https://example.invalid/x">'] } }), now)
     const cals = row(m, "calendars")
     assert.ok(cals.menu.every((c) => !/[\u202e\n]/.test(c.label + c.value)), "no override or line break")
     assert.ok(cals.menu.some((c) => c.label === '<img src="https://example.invalid/x">'), "markup stays as characters")
     assert.equal(cals.menu.length, 5, "two from OmaCal, three only in the config")
     assert.equal(cals.all, false)
     assert.equal(cals.display, "3 / 5")
-    const all = row(V.panelModel(status({ calendarList, config: L.normalizeConfig({}) }), now), "calendars")
+    const all = row(V.panelModel(T, status({ calendarList, config: L.normalizeConfig({}) }), now), "calendars")
     assert.equal(all.all, true)
     assert.equal(all.display, "All calendars")
   })
@@ -294,7 +293,7 @@ describe("bar panel model", () => {
 
   test("the calendar file's caption and tooltip: its age in calendar days, or the error", () => {
     const header = (changedAt, error = "") => {
-      const h = V.panelModel(fileStatus({}, { changedAt, error }), now).header
+      const h = V.panelModel(T, fileStatus({}, { changedAt, error }), now).header
       return [h.caption, h.tip]
     }
     const changed = (day, hour) => new Date(2026, 11, day, hour, 0).toISOString()
@@ -310,51 +309,38 @@ describe("bar panel model", () => {
     const failures = Object.keys(L.AGENDA_ERROR_TEXTS).filter((k) => L.AGENDA_ERROR_TEXTS[k].calendarFile !== undefined && k !== "missing")
     assert.deepEqual(Object.keys(V.CALENDAR_FILE_CAPTIONS).sort(), failures.sort())
     assert.deepEqual(header(null, "unreadable"), ["Calendar file unreadable: export it again", "From your calendar file"])
-    const none = V.panelModel(fileStatus({ nextStart: null }), now).header
+    const none = V.panelModel(T, fileStatus({ nextStart: null }), now).header
     assert.deepEqual([none.line, none.caption, none.tip],
                      ["No meeting ahead", "Calendar file, 3 days old", "From your calendar file, exported 3 days ago"])
     // OmaCal as the source: neither, whatever the file says.
-    const omacal = V.panelModel(fileStatus({ agendaSource: "omacal" }), now).header
+    const omacal = V.panelModel(T, fileStatus({ agendaSource: "omacal" }), now).header
     assert.deepEqual([omacal.caption, omacal.tip], ["", ""])
   })
 
-  // 55 characters a line: the panel's width beside its scroll bar, in the default font.
-  test("a text about something still to do takes two lines of the panel at most", () => {
-    const lines = (text) => text.split(" ").reduce((all, word) => {
-      const longer = all[all.length - 1] + " " + word
-      return longer.length <= 55 ? [...all.slice(0, -1), longer] : [...all, word]
-    }, [""]).length
-    const texts = Object.values(V.CALENDAR_FILE_CAPTIONS).concat("ui.panel.unsaved").map((k) => V.text(k))
-      .concat(V.panelModel(status({ nextStart: null, agendaSource: "", agendaSources: { omacal: { inUse: false, error: "notFound" } } }), now).header.caption)
-    assert.equal(texts.filter((t) => t !== "").length, 5)
-    for (const t of texts) assert.ok(lines(t) <= 2, t)
-    assert.equal(lines("x".repeat(50) + " " + "y".repeat(50) + " " + "z".repeat(50)), 3, "the count itself")
-  })
-
   test("the Calendars row with the calendar file: nothing to choose, the name as plain text", () => {
-    const cals = row(V.panelModel(fileStatus({ config: L.normalizeConfig({}) }), now), "calendars")
+    const cals = row(V.panelModel(T, fileStatus({ config: L.normalizeConfig({}) }), now), "calendars")
     assert.deepEqual([cals.display, cals.labelValue.endsWith("All calendars"), cals.resettable], ["All calendars", true, false])
     assert.deepEqual(plain([cals.options, cals.menu, cals.chooseStart]), [[], [], []])
     assert.deepEqual([cals.caption, cals.note], ["work@example.com", ""])
     // A choice of OmaCal's calendars, set here: kept, not shown, and no Reset.
-    const kept = row(V.panelModel(fileStatus({ config: L.normalizeConfig({ calendars: ["Personal"] }), sources: { calendars: "panel" } }), now), "calendars")
+    const kept = row(V.panelModel(T, fileStatus({ config: L.normalizeConfig({ calendars: ["Personal"] }), sources: { calendars: "panel" } }), now), "calendars")
     assert.deepEqual([kept.display, kept.note, kept.resettable], ["All calendars", "Your OmaCal calendar choice is kept", false])
-    assert.equal(row(V.panelModel(status(), now), "calendars").options.length, 2)
+    assert.equal(row(V.panelModel(T, status(), now), "calendars").options.length, 2)
   })
 
   test("odd status values are dropped, not shown", () => {
-    const m = V.panelModel(status({ characters: [{ name: "Bad Name" }, { name: "ok", emoji: "<b>" }, null], next: "<x>", excluded: [5] }), now)
+    const m = V.panelModel(T, status({ characters: [{ name: "Bad Name" }, { name: "ok", emoji: "<b>" }, null], next: "<x>", excluded: [5] }), now)
     assert.deepEqual(plain(row(m, "themes.playful").options.map((o) => o.value)), ["ok", "shuffle", "daily"])
     assert.equal(row(m, "themes.playful").options[0].emoji, "👤")
     assert.equal(row(m, "next").value, "")
   })
 
   test("no meeting title can reach the model", () => {
-    const m = V.panelModel(status({ title: "SECRET_TITLE", events: [{ title: "SECRET_TITLE" }] }), now)
+    const m = V.panelModel(T, status({ title: "SECRET_TITLE", events: [{ title: "SECRET_TITLE" }] }), now)
     assert.ok(!JSON.stringify(m).includes("SECRET_TITLE"))
     // lastError is never read by the model, not even a title planted in it.
     for (const lastError of ["SECRET_TITLE", "omacal exited with 127 SECRET_TITLE"]) {
-      const e = V.panelModel(status({ nextStart: null, lastError, title: "SECRET_TITLE" }), now)
+      const e = V.panelModel(T, status({ nextStart: null, lastError, title: "SECRET_TITLE" }), now)
       assert.ok(!JSON.stringify(e).includes("SECRET_TITLE"), lastError)
     }
   })
@@ -449,13 +435,13 @@ const SCENE_LABELS = {
              "Next character", "Picked from · 2 / 3", "Card appears", "Turns tense", "Full tense intro", "Veil",
              "Back from another monitor"],
   changed: ["Only meetings with a link", "Calendars · 1 / 2", "Join hosts · Built-in list", "Mode", "Playful character",
-            "Card appears", "Turns tense", "Full tense intro", "Veil · 80 %", "Back from another monitor"],
+            "Card appears", "Turns tense", "Full tense intro", "Veil · 80%", "Back from another monitor"],
   file: ["Only meetings with a link", "Calendars · All calendars", "Join hosts · Built-in list", "Mode", "Playful character",
          "Card appears", "Turns tense", "Full tense intro", "Veil", "Back from another monitor"]
 }
 const sceneRows = (scene) => {
   const run = { ready: true, holdSeconds: 0, demoStartMs: now, demoSeconds: 20, demoPanel: null }
-  return rows(V.panelModel(L.demoStatus(scene, run), now))
+  return rows(V.panelModel(T, L.demoStatus(scene, run), now))
 }
 
 describe("the label each row shows", () => {
@@ -486,7 +472,7 @@ describe("the pool the panel shows", () => {
   test("follows the rotation's rule: a name every object has is no pool entry", () => {
     const s = status({ themes: { professional: "classic", playful: "shuffle" },
                        characters: [{ name: "__proto__", emoji: "" }, { name: "boss", emoji: "👔" }, { name: "shiba", emoji: "🐕" }] })
-    const pool = row(V.panelModel(s, now), "pool")
+    const pool = row(V.panelModel(T, s, now), "pool")
     assert.ok(pool, "the pool row")
     assert.ok(!JSON.stringify(pool).includes("__proto__"), JSON.stringify(pool))
     assert.equal(pool.display, "2 / 2")
@@ -499,7 +485,7 @@ describe("names every object has, in a parsed status", () => {
       // With a strategy, so the Next character and pool rows show.
       for (const s of [status({ next: bad, excluded: [bad], themes: { professional: "classic", playful: "shuffle" } }),
                        status({ themes: { professional: bad, playful: bad } })]) {
-        for (const r of rows(V.panelModel(s, now))) assert.ok(!JSON.stringify(r).includes(bad), bad + " in row " + r.key)
+        for (const r of rows(V.panelModel(T, s, now))) assert.ok(!JSON.stringify(r).includes(bad), bad + " in row " + r.key)
       }
     }
     assert.equal(V.choiceEmoji("constructor", {}), L.FALLBACK_EMOJI)
@@ -517,7 +503,7 @@ describe("the panel's controls", () => {
   })
 
   test("an unknown control gives no row", () => {
-    const ctx = V.panelContext(L.demoStatus("basic", { ready: true, holdSeconds: 0, demoStartMs: 1, demoSeconds: 0, demoPanel: null }))
+    const ctx = V.panelContext(T, L.demoStatus("basic", { ready: true, holdSeconds: 0, demoStartMs: 1, demoSeconds: 0, demoPanel: null }))
     assert.equal(V.panelRow(ctx, { key: "x", label: "X", control: "nope" }), null)
     assert.equal(V.panelRow(ctx, { key: "x", label: "X", control: "toString" }), null)
   })

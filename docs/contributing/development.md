@@ -12,6 +12,11 @@ never through version checks; shell internals that change between releases are n
 Omarchy documents no compatibility policy for third-party plugins and the manifest has no
 minimum version, so this is the project's own rule.
 
+One exception: `Commons.Translations`, the object that reads `i18n/`, exists since Omarchy 4.5, and
+Ominous does not load before it. A missing QML type stops the whole file, so its absence cannot be
+checked for, and a reader of our own would copy Omarchy's, the plural rules of every language
+included. The README's "Requirements" says it.
+
 `mise.toml` pins `node`, `shellcheck`, `typescript`, `mypy` and `uv` (which installs
 `mypy`), the tools whose version changes a result; the CI
 installs the same versions from it. With [mise](https://mise.jdx.dev) active in your shell,
@@ -36,19 +41,21 @@ generator), `qmllint` (Qt 6, at `/usr/lib/qt6/bin/qmllint`), `shellcheck`, `tsc`
 ## Layout
 
 The structure follows the shell's own plugins (`/usr/share/omarchy/shell/plugins/`): entry QML
-files at the top, two folders of pure modules (`logic/` decides, `view/` words), reusable pieces in `components/`. Where each kind of code
+files at the top, two folders of pure modules (`logic/` decides, `view/` words), the texts in `i18n/`, reusable pieces in `components/`. Where each kind of code
 goes is in [design.md](design.md).
 
 | Path | What it is |
 |---|---|
 | `logic/` | The pure functions, with no QML types, so node can run them: ES modules by area (`values`, `links`, `dates`, `config`, `overrides`, `agenda`, `card`, `payloads`, `themes`, `characters`, `panel`, `log`; and `sources/`, below), each opening with a comment that says what it holds. `index.mjs` re-exports them all, and it is the only file QML imports (`import "logic/index.mjs" as Logic`). |
-| `view/` | What a person reads, as pure functions too: `texts` (the English texts of the card and the panel by key, and `text()`), `card` (the card's lines), `panel` (the bar panel's model: rows, header, buttons) and `terminal` (the replies of the commands, and `help`). `index.mjs` re-exports them, and it is the only file of the folder QML imports (`import "view/index.mjs" as View`). |
+| `view/` | What a person reads, as pure functions too: `texts` (`text()`, which gives a text of `i18n/` with its values in place), `card` (the card's lines), `panel` (the bar panel's model: rows, header, buttons) and `terminal` (the replies of the commands, and `help`). `index.mjs` re-exports them, and it is the only file of the folder QML imports (`import "view/index.mjs" as View`). |
 | `logic/sources/` | The meeting sources: `omacal.mjs` (OmaCal's bounded commands and agenda read), `calendar-file.mjs` (the calendar file) and `ics.mjs` (the iCalendar reader it uses). |
 | `Service.qml` | Polls `omacal agenda --json` (or the calendar file without OmaCal) every 60 s, checks the alert window every 5 s, summons the overlay through the injected `shell.summon(id, payloadJson)`, watches the config, state and theme files; IPC target `ominous` (`test`, `preview`, `status`, `config`, `themes`, `theme`, `set`, `reset`, `mode`...), and `command()` / `statusObject()` for the bar panel, sharing the IPC handlers' functions. The mode lives in `~/.local/state/ominous/state.json` (written by the overlay and the service, each replacing it whole), the `theme` choice in `themes.json` and the panel's settings in `overrides.json` beside it (both written only by the service); `ominous.json` is written only by `save` (the panel's "Save to config file"), with a backup beside it (`config` only prints it). |
 | `BarWidget.qml` | The bar icon (`md-bomb`) and its settings panel (`components/SettingsPanel.qml`): reaches the service through `shell.serviceFor`, else through the same IPC commands. |
 | `Alert.qml` | The card: window, layout, keys, the mode's state file. `open(payloadJson)` / `close()`, a `PanelWindow` on `WlrLayer.Overlay`, theme tokens from `qs.Commons` (`Style`, `Util`, `Border`). |
-| `components/` | QML pieces: `ActionButton`, `ModeSwitch`, `ProgressLine`, `PixelSprite`, `PhaseSprite` (frames and the angry jolt) for the card; `ThemeSlot` / `ThemeFile` (one mode's theme, watched) for the service; `SettingsPanel` (the bar panel's content) and `TickMenu` (its menus of ticks) for `BarWidget.qml`. |
+| `components/` | QML pieces: `ActionButton`, `ModeSwitch`, `ProgressLine`, `PixelSprite`, `PhaseSprite` (frames and the angry jolt) for the card; `ThemeSlot` / `ThemeFile` (one mode's theme, watched) for the service; `SettingsPanel` (the bar panel's content) and `TickMenu` (its menus of ticks) for `BarWidget.qml`; `Texts` (the texts in Omarchy's language, from `i18n/`) for all three. |
 | `themes/` | The shipped themes. `marine`, `shiba` and `boss` are drawn by `tools/draw-themes.py`: change the art there and rerun it, never the JSON by hand (`tests/run.sh` fails if they differ). All three come from text grids in `tools/art/<theme>/`, exported from drafts and read by the script. |
+| `i18n/` | The texts of the card and the panel, a folder for each area: `card`, `panel` and `themes` (the characters' lines). `reference.json` holds the English text of each key with its rules, and it is the only place where English is edited; `en.json` comes from it; `<code>.json` holds a language. The `reference.json` above them holds the rules for every text, and the names that are never translated; `reviews/` holds the record of what a person has read. How to translate: [translations.md](translations.md). |
+| `tools/i18n.mjs` | Writes each `en.json` of `i18n/` from its `reference.json` (`--check` only compares); a unit test fails when one is stale. Keeps the review records ([translations.md](translations.md)). Gives the tests the texts of a language, as the shell reads them (`T` in `tests/helpers.mjs` is English). |
 | `tools/draw-themes.py` | Draws the shipped characters and writes their JSON. |
 | `tools/art/<theme>/` | The text grids of a redrawn character, one `<phase>.txt` per phase, read by `tools/draw-themes.py` (`marine`, `shiba` and `boss`). |
 | `tools/grid-inspect.mjs` | Inspects the frames of `themes/<theme>.json`, read only: a crop, what changed between frames or since a git revision (one frame, or the whole theme), where a color sits, the palette, each phase's frames and timing (`phases`), a frame's mirror symmetry, the mean lightness of a crop (`show --mean`); and a reference PNG measured under the cell grid. For agents: `.claude/skills/ominous-theme/inspect.md`. |
@@ -57,19 +64,20 @@ goes is in [design.md](design.md).
 | `.claude/skills/codixel/`, `drafts/` | Ignored by git: the fetched pixel-art skill, and the drafts made while exploring new art (reference images, draft scripts, comparison sheets). A unit test checks that both stay ignored. Never shipped. |
 | `tools/logic.mjs` | Gives the Node tools and the tests the logic as `L`, imported from `logic/index.mjs`, and the texts as `V`, from `view/index.mjs` (`tests/helpers.mjs` re-exports both); `logicAt(rev)` loads the logic as it was at a git revision (`Logic.js`, at a revision before the split into `logic/`), and `showAt(rev, path)` reads any file there (`tools/grid-inspect.mjs` uses it). |
 | `tools/make-config-docs.mjs` | Writes `docs/ominous.example.jsonc` and `docs/ominous.schema.json` from the config declaration in `logic/config.mjs` (`--check` only compares); a unit test fails when they are stale. |
+| `tools/generated.mjs` | The part `tools/make-config-docs.mjs` and `tools/i18n.mjs` share: writing the files they own, or comparing them. |
 | `.githooks/pre-push` | The pre-push hook: runs the unit checks before every push except a deletion. |
 | `tools/lint.sh` | Static checks: `qmllint` on the QML, `shellcheck` on the scripts, `tsc` on the JSDoc types of `logic/` and `view/`, `mypy` on the Python. |
-| `tools/capture.sh` | The capture helpers, sourced by `shoot-card.sh`, `shoot-panel.sh`, `make-preview.sh`, `make-doc-images.sh` and `tests/theme-check.sh`: the hold of real alerts, the check for the card's layer, the font lookup and the Omarchy theme's name (`tests/tools.test.mjs` ties its values to `logic/` and `Alert.qml`). |
-| `tools/shoot-card.sh`, `tools/still-payload.mjs` | Photographs one theme in one phase: a synthetic card on an opaque veil, never the desktop. The payload comes from `still-payload.mjs`, built from `logic/`; the optional notice is any kind of `NOTICE_KINDS`. Holds real alerts while it runs (`hold`) and stops if a card is already on screen; `make-preview.sh` and `theme-check.sh` hold them for their whole run. Every shot is a still card: the payload's `still: {nowMs, frame}` holds the card at a fixed time and one sprite frame, with no animation, no jolt and no closing by itself, so the same arguments give the same picture (start 10:00, end 10:30; relaxed and tense drawn at 09:50:30, angry at 10:01:35, local time). `OMINOUS_SHOOT_FRAME=<n>` picks the frame (default 0; the phase's first when it has fewer); `OMINOUS_SHOOT_WAIT=<seconds>` (0 to 30) waits longer (or shorter) than the default 1.6 s for the veil to turn opaque before the capture. Only screenshot tools send `still`; the input guard keeps the real clock. |
+| `tools/capture.sh` | The capture helpers, sourced by `shoot-card.sh`, `shoot-panel.sh`, `make-preview.sh`, `make-doc-images.sh` and `tests/theme-check.sh`: the hold of real alerts, the check for the card's layer, the font lookup, the Omarchy theme's name and Omarchy's language (`tests/tools.test.mjs` ties its values to `logic/` and `Alert.qml`). |
+| `tools/shoot-card.sh`, `tools/still-payload.mjs` | Photographs one theme in one phase, in Omarchy's language: a synthetic card on an opaque veil, never the desktop. The payload comes from `still-payload.mjs`, built from `logic/`; the optional notice is any kind of `NOTICE_KINDS`. Holds real alerts while it runs (`hold`) and stops if a card is already on screen; `make-preview.sh` and `theme-check.sh` hold them for their whole run. Every shot is a still card: the payload's `still: {nowMs, frame}` holds the card at a fixed time and one sprite frame, with no animation, no jolt and no closing by itself, so the same arguments give the same picture (start 10:00, end 10:30; relaxed and tense drawn at 09:50:30, angry at 10:01:35, local time). `OMINOUS_SHOOT_FRAME=<n>` picks the frame (default 0; the phase's first when it has fewer); `OMINOUS_SHOOT_WAIT=<seconds>` (0 to 30) waits longer (or shorter) than the default 1.6 s for the veil to turn opaque before the capture. Only screenshot tools send `still`; the input guard keeps the real clock. |
 | `tools/shoot-panel.sh` | Photographs the bar panel in one `demo` scene (`basic`, `more`, `strategy`, `changed`): made-up data only, cropped to the panel card from the rectangle the widget reports (`demoPanel`), corners outside its radius transparent, never the bar or the desktop. Holds real alerts while it runs and stops if a card is on screen; the panel opens on the focused monitor and takes the keyboard for a few seconds (at most 20). Only on Omarchy's own bar. |
 | `tools/render-frames.py` | Renders a theme's frames as pictures, exactly as the card draws them (one PPM per frame, a cell size, over a background color): the faces and strips of `make-doc-images.sh` and `make-preview.sh` need no screenshot. |
-| `tools/make-doc-images.sh`, `docs/images/` | The pictures of the README and the docs, and the script that makes them: `cards` (two still cards, `shoot-card.sh`), `panels` (the four demo scenes, `shoot-panel.sh`) and `art` (each character's faces, filmstrip and angry animation, rendered from the theme files). `cards` and `panels` need the running shell and the Omarchy theme `ethereal`, and hold real alerts; `art` runs anywhere and gives the same bytes on every run. |
-| `tools/make-preview.sh`, `preview.png` | The marketplace picture (1600x900) and the script that composes it: the title and tagline, the shiba's and the boss's faces relaxed and angry (`render-frames.py`, the showcase frames), the marine's relaxed card behind its angry card (`shoot-card.sh`), the mode hint, over the background picture. Only under the Omarchy theme `ethereal` (it writes nothing otherwise) and with JetBrains Mono Nerd Font; holds real alerts. |
+| `tools/make-doc-images.sh`, `docs/images/` | The pictures of the README and the docs, and the script that makes them: `cards` (two still cards, `shoot-card.sh`), `panels` (the four demo scenes, `shoot-panel.sh`) and `art` (each character's faces, filmstrip and angry animation, rendered from the theme files). `cards` and `panels` need the running shell, the Omarchy theme `ethereal` and Omarchy in English, and hold real alerts; `art` runs anywhere and gives the same bytes on every run. |
+| `tools/make-preview.sh`, `preview.png` | The marketplace picture (1600x900) and the script that composes it: the title and tagline, the shiba's and the boss's faces relaxed and angry (`render-frames.py`, the showcase frames), the marine's relaxed card behind its angry card (`shoot-card.sh`), the mode hint, over the background picture. Only under the Omarchy theme `ethereal` and with Omarchy in English (it writes nothing otherwise) and with JetBrains Mono Nerd Font; holds real alerts. |
 | `tools/preview/background.jpg`, `background.md` | The background of `preview.png`, generated by the author, and the note on its origin with the prompts (`tests/packaging.test.mjs` checks both). |
 | `.claude/skills/ominous-theme/` | The agent skill for drawing and reviewing characters. |
-| `.claude/skills/ominous-release/`, `.claude/skills/ominous-design/`, `.claude/skills/ominous-refactor/` | The agent skills for cutting a release (with its audit), for applying the Design rules (`patterns.md`: how past changes applied them), and for a code-quality round that ends in an OpenSpec change. |
+| `.claude/skills/ominous-release/`, `.claude/skills/ominous-design/`, `.claude/skills/ominous-refactor/`, `.claude/skills/ominous-i18n/` | The agent skills for cutting a release (with its audit), for applying the Design rules (`patterns.md`: how past changes applied them), for a code-quality round that ends in an OpenSpec change, and for writing the texts of a language. |
 | `.agents/skills/` | The OpenSpec skills. `openspec update` links them into `.claude/skills/openspec-*`; git ignores the links, because the marketplace refuses a plugin folder that holds a symlink (a unit test checks that git tracks none). |
-| `tests/` | Unit tests by concern (`*.test.mjs`) sharing `helpers.mjs`, live checks against the running shell (`live.sh`, `theme-check.sh`), and `run.sh` to run them all. |
+| `tests/` | Unit tests by concern (`*.test.mjs`) sharing `helpers.mjs` (and, for the languages, `language-checks.mjs`), live checks against the running shell (`live.sh`, `theme-check.sh`), and `run.sh` to run them all. |
 | `openspec/` | Specs and changes. |
 
 ### The service's cycle
@@ -127,7 +135,7 @@ tests/run.sh --live --restart --keys   # live only, after a QML edit; --keys als
 tests/run.sh --restart --refresh       # all checks; --refresh also checks that a test card stays open
                                        # across an agenda refresh (about a minute). Run before a release
 tests/run.sh --live --only hold,demo   # only these blocks, plus the `afterwards` checks. Blocks: status,
-    # mode, settings, save, themes, theme-commands, characters, preview, link, closing, refresh,
+    # language, mode, settings, save, themes, theme-commands, characters, preview, link, closing, refresh,
     # hold, demo, keys (naming refresh or keys turns it on)
 tests/live.sh --dry-run --only hold,demo   # print the plan (blocks, refresh/keys/restart, user files
     # backed up) and exit before any IPC call, backup, restart or keystroke
@@ -169,7 +177,7 @@ releases.
 
 Three options in this repository sound alike: `--check` compares generated files with what the
 generator would write, writes nothing and exits 1 on a difference (`tools/draw-themes.py`,
-`tools/make-config-docs.mjs`); `--dry-run` prints what a command with effects would do and does
+`tools/make-config-docs.mjs`, `tools/i18n.mjs`); `--dry-run` prints what a command with effects would do and does
 none of it (`tests/live.sh`; `tests/run.sh` refuses it, so `results.log` never records a run that
 did not happen); `--no-writes` runs a checker under a guarantee that it writes nothing
 (`tests/run.sh`).
@@ -208,8 +216,8 @@ it gives back. A one-line function with a clear name gets one summary line. Comm
 the code are for a why that the code cannot show.
 
 - **JavaScript** (`logic/`, `view/`): JSDoc with types, one `@param` per parameter and `@returns`.
-  Shared shapes are `@typedef`s near the top of the module that owns them (`Config` and `Mode`
-  in `config.mjs`, `AgendaEvent` in `agenda.mjs`, `Theme` and `Phase` in `themes.mjs`, `Payload`
+  Shared shapes are `@typedef`s near the top of the module that owns them (`Config`, `Mode`
+  and `Phase` in `config.mjs`, `AgendaEvent` in `agenda.mjs`, `Theme` in `themes.mjs`, `Payload`
   in `payloads.mjs`); another module imports them with `/** @import { Config } from
   "./config.mjs" */`. The types are checked by `tsc`: make them precise instead of silencing it. Untrusted
   input (a parsed file or payload) is `*`; an empty object that fills up gets a

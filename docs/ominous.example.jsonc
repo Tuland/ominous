@@ -77,5 +77,8 @@
   "mode": "playful",
 
   // Theme of each mode (see `omarchy-shell ominous themes`); playful may name a strategy: shuffle or daily.
-  "themes": { "professional": "classic", "playful": "shuffle" }
+  "themes": { "professional": "classic", "playful": "shuffle" },
+
+  // Your own lines for a character, by theme name and phase (relaxed, tense, angry); "" = no line. Example: { "marine": { "angry": "You are late!" } }
+  "captions": {}
 }

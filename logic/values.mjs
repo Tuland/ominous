@@ -159,10 +159,15 @@ export var CALENDAR_TEXT_MAX = 80
 export var MEETING_TEXT_MAX = 200
 
 /**
- * Calendar text for the card: line breaks, other control characters, line and paragraph
- * separators, text-direction marks and overrides and zero-width spaces become a space (the
- * zero-width joiners stay: emoji sequences need them), runs of white space collapse, and the
- * result is cut at `max` characters. A calendar's owner cannot stretch the card with line
+ * What a text never shows as it is: control characters and line breaks, line and paragraph
+ * separators, text-direction marks and overrides, zero-width spaces. The zero-width joiners are
+ * not here: emoji sequences need them.
+ */
+export var HIDDEN_CHARACTERS = /[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u2028-\u202e\u2060\u2066-\u2069\ufeff]/g
+
+/**
+ * Calendar text for the card: HIDDEN_CHARACTERS become a space, runs of white space collapse, and
+ * the result is cut at `max` characters. A calendar's owner cannot stretch the card with line
  * breaks or reorder what is shown.
  *
  * @param {*} value The title, place or calendar name, or a theme caption.
@@ -170,11 +175,19 @@ export var MEETING_TEXT_MAX = 200
  * @returns {string} One line, possibly empty.
  */
 export function cleanText(value, max) {
-  var text = String(value || "").replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u2028-\u202e\u2060\u2066-\u2069\ufeff]/g, " ")
-                                .replace(/\s+/g, " ").trim().slice(0, max)
+  var text = String(value || "").replace(HIDDEN_CHARACTERS, " ").replace(/\s+/g, " ").trim().slice(0, max)
   // Do not leave half of a surrogate pair at the cut.
   return /[\ud800-\udbff]$/.test(text) ? text.slice(0, -1) : text
 }
+
+/**
+ * A character's line as one cleaned line of at most 80 characters: a theme's `caption` and the
+ * lines of `captions` alike.
+ *
+ * @param {string} text The line; untrusted.
+ * @returns {string}
+ */
+export function cleanCaption(text) { return cleanText(text, 80) }
 
 /**
  * How `calendars` holds a calendar name or id, and how a meeting's is compared with it: one

@@ -33,19 +33,24 @@ A diff that breaks one of these is a should-fix in the Review.
   line, and number or time formats meant to be read come from a function in `view/`, as the
   panel's labels come from `view/panel.mjs`; QML only places them, and `logic/` returns kinds and
   values. Icon names, layout values and ids are not user text. The words that programs, the log
-  or a file's format read stay in `logic/`: `tests/view.test.mjs` lists where they are and why. A
-  text is looked up when it is shown, never copied when a module loads. One place per string also
-  prepares the translations.
+  or a file's format read stay in `logic/`: `tests/view.test.mjs` lists where they are and why.
+- **A text of the card or the panel is written once, in `i18n/<area>/reference.json`.** There it is
+  in English, beside its rules; the other languages and `en.json` follow it. `view/` holds keys and
+  gets the texts as its first parameter, `texts` (`components/Texts.qml`, or `textsOf` of
+  `tools/i18n.mjs` under node), never from a variable of a module: a QML binding follows a change
+  of language only through what it is given. A text is looked up when it is shown, never copied
+  when a module loads.
 - **A decision never reads text meant for the user.** Code decides on a kind from a closed set,
   never by comparing, matching or parsing an error message, a reply, a label or a note, and the
   text of a kind comes from a table keyed by it, as `replyText` in `view/terminal.mjs` words the
   outcome of a command. Testing whether a text is empty is not reading it.
 - **What the user has to know or do is on screen, whole.** A warning, a failure and its remedy, or
   something still to save shows without the mouse and without a selection, wraps instead of being
-  cut, and covers no other text. A tooltip only says more: what a control does, or why. The card's
+  cut, and covers no other text. A tooltip only says more: what a control does, or why; a control
+  whose label says it all has none. The card's
   `View.linkWarning` and the panel's `Note` lines are that text; `tests/style.test.mjs` checks that
   they wrap. In the panel a text about something still to do takes two lines at most
-  (`tests/panel.test.mjs`) and cannot be closed: it goes once it is done. Only the result of an
+  (`tests/i18n.test.mjs`) and cannot be closed: it goes once it is done. Only the result of an
   action, such as a save, can be closed.
 - **A log line is written when something changes, never on every poll or tick.** It names keys,
   ids and fixed words, never a value read from outside (calendar data, config or file
@@ -136,9 +141,13 @@ repeats none of its conditions, numbers, lists or commands.
 
 - Every decision goes in `logic/`, as pure functions with no QML types, so node can run them.
   Anything with a decision in it goes there, with a unit test; the QML files stay glue.
+- Which line a character says (the user's, ours in their language, the theme file's) is decided in
+  `withCaptions` of `logic/themes.mjs` and joined in `components/ThemeSlot.qml`; nothing after it
+  knows where a line came from.
 - Every text a person reads on the card, in the panel or as a reply in the terminal, and the
-  panel's model, go in `view/`, as pure functions too. `view/` imports modules of `logic/`;
-  `logic/` never imports `view/`.
+  panel's model, are built in `view/`, as pure functions too. `view/` imports modules of `logic/`;
+  `logic/` never imports `view/`. The words of the card and the panel come from `i18n/`; the
+  terminal's, English only, are in `view/terminal.mjs`.
 - `components/` holds QML pieces with explicit properties in and signals out, never reaching
   into the file that uses them.
 - A subfolder of `logic/` only for an extension point with a table. It holds the table's modules

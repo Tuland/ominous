@@ -36,7 +36,7 @@ There SHALL be exactly five scenes, all in playful mode with the defaults unless
 - `strategy`: the strategy `shuffle`, `boss` left out of the pool, the next character `shiba`,
   "More settings" open;
 - `changed`: as `basic`, with "Card appears" 120 s, "Calendars" set to `work@example.com` and
-  "Veil" 80 %, all three set from the panel, and "More settings" closed;
+  "Veil" 80%, all three set from the panel, and "More settings" closed;
 - `file`: as `basic`, with the calendar file as the source.
 
 #### Scenario: Each scene's look

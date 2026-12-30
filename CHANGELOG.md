@@ -7,6 +7,11 @@ All notable changes to Ominous are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- The card and the bar panel follow Omarchy's language: Italian and Brazilian Portuguese beside
+  English, characters' lines included, with nothing to set. Any other language shows English.
+  Commands, `status` and the log stay in English. See [Languages](docs/usage.md#languages).
+- `captions` in `ominous.json` changes what a character says, phase by phase, without copying its
+  theme. See [Change a phrase](docs/themes.md#change-a-phrase).
 - Without OmaCal, meetings come from a calendar file you export and save as
   `~/.config/omarchy/ominous.ics` (Google Calendar, Outlook or any iCalendar export), with fewer
   features; with OmaCal installed nothing changes. The file is read whatever language your system
@@ -40,9 +45,14 @@ All notable changes to Ominous are listed here. The format follows
   minute (1440 lines a day without OmaCal).
 
 ### Changed
+- Ominous needs Omarchy 4.5 or later: before it, the plugin does not load. Update Omarchy first.
+- A theme file of yours named `marine`, `shiba` or `boss` still changes the character's colors and
+  art, but no longer its lines: its `caption` is ignored. To keep your lines, put them in
+  `captions` in `ominous.json`, or rename the file. A theme with any other name keeps its `caption`.
 - Under **OmaCal not found**, the bar panel says what to do, the calendar file included, without
   hovering; a calendar file that cannot be read says what to do too.
-- The bar panel's line about settings not yet in `ominous.json` says where to save them.
+- The bar panel's line about settings not yet in `ominous.json` says where to save them. The name
+  of a button inside a sentence is in quotation marks, and a percentage is written "70%".
 - The plugin's description names the calendar file beside OmaCal and its services (Google Calendar,
   iCloud, CalDAV).
 - OmaCal 6.8 and later leave declined meetings out of the agenda, so a meeting declined while
@@ -54,13 +64,15 @@ All notable changes to Ominous are listed here. The format follows
   replaces Omarchy's, it shows the first 400 characters of the terminal's reply.
 - The bar panel's "Back from another monitor at start" is now **Back from another monitor**, whole
   beside Reset.
-- New captions: the shiba barks ("woof. wow.", "woof?", "WOOF! WOOF!"), and late, the marine says
-  "YOU'RE AWOL, MARINE!" and the boss "Late again? The whole team is waiting."
+- New captions: the shiba barks ("Woof. Wow.", "Woof?", "WOOF! WOOF!"), and late, the marine says
+  "YOU'RE AWOL, MARINE!" and the boss "Late again? THE WHOLE TEAM IS WAITING!"
 - For a link Ominous does not recognize, the card says so in a line over the buttons, always in view,
-  and warns when the URL has unusual letters. It replaces the "?" and its tooltip, which showed
-  only on Join, covered the countdown and invited you to add the site.
+  and warns of a possible fake URL when it has unusual letters. It replaces the "?" and its tooltip,
+  which showed only on Join, covered the countdown and invited you to add the site.
 - Clearer words in the bar panel: "settings" for what you set there, a shorter note for a host
-  that is refused, and the tooltips of Playful character and Turns tense.
+  that is refused, and the tooltips of Playful character and Turns tense. The tooltips that
+  only repeated a label or a line are gone, and the one of Open config says how to change from the
+  file something set in the panel.
 
 ## [0.5.0] - 2026-12-25
 

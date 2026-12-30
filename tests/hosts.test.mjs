@@ -1,7 +1,7 @@
 // Which join links are recognized: the host a browser opens, the recognized list, the button and the tip.
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
-import { L, V } from "./helpers.mjs"
+import { L, T, V } from "./helpers.mjs"
 
 const defaults = [...L.DEFAULTS.joinHosts]
 
@@ -102,10 +102,10 @@ describe("join hosts", () => {
     assert.deepEqual({ ...L.joinTarget("http://zoom.us/", defaults) }, { host: "", recognized: false, label: "" })
   })
 
-  const LOOKALIKE = "Unusual letters in the URL below: it may be fake."
+  const LOOKALIKE = "Possible fake URL: unusual letters."
 
   test("the warning: none for a recognized link or no link, and never the host's own text", () => {
-    const warning = (url) => V.linkWarning(L.joinTarget(url, defaults))
+    const warning = (url) => V.linkWarning(T, L.joinTarget(url, defaults))
     assert.equal(warning("https://meet.google.com/abc"), "")
     assert.equal(warning(""), "")
     assert.equal(warning("https://evil.example/x"), "Site not recognized: check the URL below.")
@@ -121,7 +121,7 @@ describe("join hosts", () => {
       const t = L.joinTarget("https://" + host + "/x", defaults)
       assert.equal(t.recognized, false, host)
       assert.doesNotMatch(t.label, /[^\x21-\x7e\u2026 ]/, "label of " + host + " has a raw character")
-      assert.equal(V.linkWarning(t), LOOKALIKE)
+      assert.equal(V.linkWarning(T, t), LOOKALIKE)
     }
   })
 
