@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Live checks against the RUNNING Omarchy shell, through the plugin's IPC.
 #   tests/live.sh [--restart] [--keys] [--refresh] [--only <block,...>] [--dry-run]
-#     --restart  run `omarchy restart shell` first (needed after QML edits)
+#     --restart  run `omarchy restart shell` first (needed after an edit of the code)
 #     --refresh  also check that a test card stays open across an agenda refresh; it waits for
 #                the service's next agenda read (about a minute, longer if the agenda is not read;
 #                the card holds the keyboard meanwhile), so it is run before a release

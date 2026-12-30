@@ -54,8 +54,9 @@ All notable changes to Ominous are listed here. The format follows
   `captions` in `ominous.json`, or rename the file. A theme with any other name keeps its `caption`.
 - Under **OmaCal not found**, the bar panel says what to do, the calendar file included, without
   hovering; a calendar file that cannot be read says what to do too.
-- The bar panel's line about settings not yet in `ominous.json` says where to save them. The name
-  of a button inside a sentence is in quotation marks, and a percentage is written "70%".
+- The bar panel's line about settings not yet in `ominous.json` says to open **More settings** to
+  save them. The name of a button inside a sentence is in quotation marks, and a percentage is
+  written "70%".
 - The plugin's description names the calendar file beside OmaCal and its services (Google Calendar,
   iCloud, CalDAV).
 - OmaCal 6.8 and later leave declined meetings out of the agenda, so a meeting declined while

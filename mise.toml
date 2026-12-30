@@ -1,7 +1,7 @@
 # The development tools and their versions, the same on every machine and on the CI
 # (.github/workflows/tests.yml installs them with mise-action). Change a version here only.
-# Also the development tasks: `mise run fetch-dev-extras` fetches the third-party tools used only
-# for drawing (tools/fetch-dev-extras.sh); the CI does not need it.
+# Also the development tasks, a shorter way to call the commands of docs/contributing/development.md:
+# `mise tasks` lists them, and what follows a task's name goes to its command. The CI uses none.
 [tools]
 node = "24"
 shellcheck = "0.11.0"
@@ -9,6 +9,30 @@ shellcheck = "0.11.0"
 uv = "0.12.23"
 # Installed with the uv above (`uv tool install`), not pipx.
 "pipx:mypy" = { version = "2.4.0", uvx = true }
+
+[tasks.test]
+description = "Every check: unit, art, lint, then live. Takes over your session: cards open and grab the keyboard"
+run = "tests/run.sh"
+
+[tasks."test:unit"]
+description = "The unit tests, the art check and the lint; needs no shell"
+run = "tests/run.sh --unit"
+
+[tasks."test:no-writes"]
+description = "The unit tests that write nothing, and the art check: for reviewers"
+run = "tests/run.sh --no-writes"
+
+[tasks."test:live"]
+description = "The live checks (after an edit of the code: --restart). Takes over your session: cards open and grab the keyboard"
+run = "tests/run.sh --live"
+
+[tasks.lint]
+description = "qmllint, shellcheck, tsc and mypy"
+run = "tools/lint.sh"
+
+[tasks.i18n]
+description = "Write the English texts and clean the records; or `status`, `reviewed`... (tools/i18n.mjs)"
+run = "tools/i18n.mjs"
 
 [tasks.fetch-dev-extras]
 description = "Fetch the development-only third-party tools mise does not manage (codixel, for drawing characters)"

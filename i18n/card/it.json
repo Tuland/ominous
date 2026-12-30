@@ -21,7 +21,7 @@
   "ui.card.button.join": "Entra su %1",
   "ui.card.button.dismiss": "Chiudi",
   "ui.card.button.nextMonitor": "Altro schermo",
-  "ui.card.button.back": "Riporta qui",
+  "ui.card.button.back": "Schermo di prima",
   "ui.card.link.unknown": "Sito non riconosciuto: controlla l'URL qui sotto.",
   "ui.card.link.lookalike": "Possibile URL falso: lettere insolite.",
   "ui.card.key.enter": "Enter",

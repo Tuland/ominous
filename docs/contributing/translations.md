@@ -43,6 +43,16 @@ A text with a count has one form for each plural category of the language
    light label leaves the status as it is, and nobody else would look at it.
 5. `tools/i18n.mjs status` says in which languages a person has to read it.
 
+## Remove or rename a text
+
+To remove one, take its entry out of the `reference.json` of its area, and in every language out of
+`<code>.json` and of the rejected words, where it has some. Then run `tools/i18n.mjs`: it takes the text out of
+the other records, and names each entry it takes out.
+
+To rename a key, change it in those same files and, before running the script, in
+`i18n/reviews/<code>.json` and in `i18n/checks/<code>.json` where they have it. A key left behind there counts
+as removed, and what a person has read of it is lost.
+
 ## Add a language
 
 Work on a branch: the plugin reads the folders of `i18n/` as they are, so a language reaches `main` only

@@ -115,7 +115,7 @@
     "note": "It wraps on a second line."
   },
   "ui.panel.unsaved": {
-    "en": "Settings not yet in ominous.json: save in “%1”",
+    "en": "Settings not yet in ominous.json: open “%1” to save them",
     "where": "Panel, small line above the settings",
     "when": "A setting was changed in the panel and is not yet in the settings file",
     "args": {

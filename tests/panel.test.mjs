@@ -59,7 +59,7 @@ describe("bar panel model", () => {
     assert.equal(line({ "themes.playful": "saved" }), V.panelText(T, "ui.panel.unsaved"))
     assert.equal(V.panelModel(T, status({ sources: {}, excluded: ["boss"] }), now).fileLine, "", "the pool stays in the panel")
     assert.equal(V.panelModel(T, null, now).fileLine, "")
-    assert.equal(V.panelText(T, "ui.panel.unsaved"), "Settings not yet in ominous.json: save in “More settings”")
+    assert.equal(V.panelText(T, "ui.panel.unsaved"), "Settings not yet in ominous.json: open “More settings” to save them")
   })
 
   test("the pool reads Picked from, with how many are in play and what a click does", () => {

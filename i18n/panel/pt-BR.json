@@ -13,7 +13,7 @@
   "ui.panel.file.tooLarge": "Arquivo de calendário grande demais: exporte menos reuniões",
   "ui.panel.file.unreadable": "Não foi possível ler o arquivo de calendário: exporte de novo",
   "ui.panel.file.timedOut": "A leitura do calendário demorou demais: nova tentativa a cada minuto",
-  "ui.panel.unsaved": "Configurações ainda não salvas no ominous.json: salve em “%1”",
+  "ui.panel.unsaved": "Configurações ainda não salvas no ominous.json: para salvar, abra “%1”",
   "ui.panel.section.meetings": "Reuniões",
   "ui.panel.section.character": "Modo e personagem",
   "ui.panel.section.timing": "Tempo",

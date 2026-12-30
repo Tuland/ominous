@@ -8,6 +8,9 @@
     "prox": {"why": "a cut word", "by": "person"},
     "succ": {"why": "a cut word", "by": "person"}
   },
+  "ui.card.button.back": {
+    "riporta qui": {"why": "the button is on the moved card, so 'here' names the wrong monitor", "by": "person"}
+  },
   "ui.card.link.lookalike": {
     "potrebbe essere falso": {"why": "does not say what is fake: it was read as the warning itself", "by": "person"}
   },

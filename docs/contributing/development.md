@@ -1,10 +1,10 @@
 # Development
 
 Keep the checkout elsewhere and symlink it into `~/.config/omarchy/plugins/io.github.tuland.ominous`.
-After editing QML, run `omarchy restart shell`, or `omarchy-shell shell reloadPlugins` (Omarchy
-4.6 and later) to rebuild every plugin from fresh code without a restart: it closes an open card,
-and the next summon runs the new code. `rescanPlugins` is not enough: an overlay already summoned
-once keeps its old code through it. Saving a file reloads nothing.
+After editing the code, run `omarchy restart shell`. `omarchy-shell shell reloadPlugins` is not enough:
+it builds every plugin again, but from the code the shell already holds in memory (measured on Omarchy
+4.6.3 for the service, the bar icon, the panel, the card and a module of `view/`). Nor is `rescanPlugins`,
+which keeps what is already loaded. Saving a file reloads nothing.
 
 Ominous targets the current Omarchy release and is tested on it. A shell API newer than an older
 release is read only after checking that it exists, with the old behavior as the fallback, and
@@ -23,6 +23,10 @@ installs the same versions from it. With [mise](https://mise.jdx.dev) active in 
 run `mise trust` and `mise install` once in the checkout, and every command there uses them.
 Without mise, the tests still run with the system's tools, but a different version may report
 what the CI does not, or the reverse.
+
+`mise tasks` lists the frequent commands of this page as tasks, each with what it does. What follows the
+name goes to the command, as in `mise run test:live --restart --keys`, and a task always uses the pinned
+versions, in a script too.
 
 `mise run fetch-dev-extras` fetches the third-party tools used only for drawing characters,
 into folders git ignores (`tools/fetch-dev-extras.sh`). Today that is
@@ -55,7 +59,7 @@ goes is in [design.md](design.md).
 | `components/` | QML pieces: `ActionButton`, `ModeSwitch`, `ProgressLine`, `PixelSprite`, `PhaseSprite` (frames and the angry jolt) for the card; `ThemeSlot` / `ThemeFile` (one mode's theme, watched) for the service; `SettingsPanel` (the bar panel's content) and `TickMenu` (its menus of ticks) for `BarWidget.qml`; `Texts` (the texts in Omarchy's language, from `i18n/`) for all three. |
 | `themes/` | The shipped themes. `marine`, `shiba` and `boss` are drawn by `tools/draw-themes.py`: change the art there and rerun it, never the JSON by hand (`tests/run.sh` fails if they differ). All three come from text grids in `tools/art/<theme>/`, exported from drafts and read by the script. |
 | `i18n/` | The texts of the card and the panel, a folder for each area: `card`, `panel` and `themes` (the characters' lines). `reference.json` holds the English text of each key with its rules, and it is the only place where English is edited; `en.json` comes from it; `<code>.json` holds a language. The `reference.json` above them holds the rules for every text, and the names that are never translated; the other folders and `status.json` are records the plugin never reads: `reviews/` (what a person has read), `checks/` (what two reviewers contested), `evidence/` (how other projects write the short labels), `rejected/` (the words turned down) and the last status of each language. How to translate: [translations.md](translations.md). |
-| `tools/i18n.mjs` | Writes each `en.json` of `i18n/` from its `reference.json` (`--check` only compares); a unit test fails when one is stale. Keeps the records of `i18n/`, and computes from them the weight of each text and the status of each language ([translations.md](translations.md)); only its `measure` uses the network. Gives the tests the texts of a language, as the shell reads them (`T` in `tests/helpers.mjs` is English). |
+| `tools/i18n.mjs` | Writes each `en.json` of `i18n/` from its `reference.json` (`--check` only compares); a unit test fails when one is stale. Keeps the records of `i18n/` (the same run takes removed texts out of them), and computes from them the weight of each text and the status of each language ([translations.md](translations.md)); only its `measure` uses the network. Gives the tests the texts of a language, as the shell reads them (`T` in `tests/helpers.mjs` is English). |
 | `tools/draw-themes.py` | Draws the shipped characters and writes their JSON. |
 | `tools/art/<theme>/` | The text grids of a redrawn character, one `<phase>.txt` per phase, read by `tools/draw-themes.py` (`marine`, `shiba` and `boss`). |
 | `tools/grid-inspect.mjs` | Inspects the frames of `themes/<theme>.json`, read only: a crop, what changed between frames or since a git revision (one frame, or the whole theme), where a color sits, the palette, each phase's frames and timing (`phases`), a frame's mirror symmetry, the mean lightness of a crop (`show --mean`); and a reference PNG measured under the cell grid. For agents: `.claude/skills/ominous-theme/inspect.md`. |
@@ -131,7 +135,7 @@ tests/run.sh --unit          # unit + art check + lint; needs no shell
 tests/run.sh --no-writes     # the unit tests that write nothing, then the art check (below)
 tools/lint.sh                # lint only: qmllint, shellcheck, tsc, mypy
 node tools/code-metrics.mjs  # the numbers design.md, "Complexity" grades on; read only, fails nothing
-tests/run.sh --live --restart --keys   # live only, after a QML edit; --keys also types M on the card
+tests/run.sh --live --restart --keys   # live only, after an edit of the code; --keys also types M on the card
 tests/run.sh --restart --refresh       # all checks; --refresh also checks that a test card stays open
                                        # across an agenda refresh (about a minute). Run before a release
 tests/run.sh --live --only hold,demo   # only these blocks, plus the `afterwards` checks. Blocks: status,
@@ -144,7 +148,7 @@ node --input-type=module -e 'import { L, logicAt } from "./tools/logic.mjs"; con
 tests/theme-check.sh <dir>   # the card under a light and a dark Omarchy theme, screenshots in <dir>;
                              # puts your Omarchy theme back and proves it
 tools/shoot-panel.sh <scene> <out.png>  # the bar panel with made-up data (demo scene), cropped to the panel
-omarchy restart shell        # after a QML change: an already-summoned overlay keeps old code
+omarchy restart shell        # after a change of the code: the shell keeps the old one in memory
 omarchy-shell ominous test   # synthetic alert now
 omarchy-shell ominous preview "angry playful"   # hold one phase/mode; add a long title to test fit
 omarchy-shell shell hide io.github.tuland.ominous   # close it again (the card grabs the keyboard)

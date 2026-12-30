@@ -1,7 +1,7 @@
 // What every language of i18n/ must respect, for the tests: problems() reads one language of a
 // folder and names what is wrong with it. English is checked too, against its own rules.
 import { statSync } from "node:fs"
-import { AREAS, FOLDER, allAreas, english, readJson } from "../tools/i18n.mjs"
+import { AREAS, FOLDER, allAreas, english, goneIn, readJson } from "../tools/i18n.mjs"
 import { L } from "../tools/logic.mjs"
 
 /** The largest translation file, in bytes: the shell reads it whole, with no limit of its own. */
@@ -37,8 +37,7 @@ export function hasWords(text, phrase, code) {
 }
 
 /** The texts a record names and the English no longer has, as [key, what is wrong]. */
-const goneIn = (code, folder, en) => [["review", readJson("reviews/" + code + ".json", folder)], ["check", readJson("checks/" + code + ".json", folder).labels ?? {}]]
-  .flatMap(([name, record]) => Object.keys(record).filter((key) => !Object.hasOwn(en, key)).map((key) => [key, "in the " + name + " record, not in the English"]))
+const staleIn = (code, folder) => Object.entries(goneIn(code, folder)).flatMap(([name, keys]) => keys.map((key) => [key, "in the " + name + " record, not in the English"]))
 
 /** What is not as `tools/i18n.mjs checked` writes it in the record of the checks, as [key, what is wrong]. */
 function miswrittenIn(code, folder) {
@@ -89,7 +88,7 @@ export function problems(code, folder = FOLDER) {
   const record = readJson("reviews/" + code + ".json", folder)
   if (code !== "en" && Object.keys(record).length === 0) say("reviews/" + code + ".json", "no review record")
 
-  for (const [key, what] of [...goneIn(code, folder, en), ...miswrittenIn(code, folder), ...rejectedIn(code, folder, texts)]) say(key, what)
+  for (const [key, what] of [...staleIn(code, folder), ...miswrittenIn(code, folder), ...rejectedIn(code, folder, texts)]) say(key, what)
 
   // With each mark at its longest: a text of the same language, or the reference's example.
   const starting = (start, but = []) => known.filter((key) => key.startsWith(start) && !but.includes(key)).map((key) => longest(filled(key)))

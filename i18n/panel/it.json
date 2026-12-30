@@ -13,7 +13,7 @@
   "ui.panel.file.tooLarge": "File del calendario troppo grande: esporta meno riunioni",
   "ui.panel.file.unreadable": "File del calendario illeggibile: esportalo di nuovo",
   "ui.panel.file.timedOut": "Lettura del calendario troppo lenta: nuovo tentativo ogni minuto",
-  "ui.panel.unsaved": "Impostazioni non ancora in ominous.json: salvale in “%1”",
+  "ui.panel.unsaved": "Impostazioni non ancora in ominous.json: per salvarle apri “%1”",
   "ui.panel.section.meetings": "Riunioni",
   "ui.panel.section.character": "Modalità e personaggio",
   "ui.panel.section.timing": "Tempi",

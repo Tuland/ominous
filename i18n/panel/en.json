@@ -13,7 +13,7 @@
   "ui.panel.file.tooLarge": "Calendar file too large: export fewer meetings",
   "ui.panel.file.unreadable": "Calendar file unreadable: export it again",
   "ui.panel.file.timedOut": "Calendar file timed out: trying again every minute",
-  "ui.panel.unsaved": "Settings not yet in ominous.json: save in “%1”",
+  "ui.panel.unsaved": "Settings not yet in ominous.json: open “%1” to save them",
   "ui.panel.section.meetings": "Meetings",
   "ui.panel.section.character": "Character",
   "ui.panel.section.timing": "Timing",

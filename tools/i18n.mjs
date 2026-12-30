@@ -2,7 +2,7 @@
 // The texts of the card and the panel in i18n/, for the tools and the tests. English is edited only
 // in i18n/<area>/reference.json, beside the rules of each text; this script writes the file that
 // Omarchy reads from it:
-//   tools/i18n.mjs          write i18n/<area>/en.json
+//   tools/i18n.mjs          write i18n/<area>/en.json, and take the texts that are gone out of the records
 //   tools/i18n.mjs --check  write nothing; exit 1 if a file differs from its reference
 // It also keeps the records of i18n/, which say how far a language can be trusted; a <key> names one
 // text, or every text whose key goes on after it with a dot. What a person who speaks the language
@@ -189,6 +189,48 @@ const languageIn = (code, folder) => ({ texts: allAreas((area) => readJson(area 
                                         record: readJson("reviews/" + code + ".json", folder),
                                         evidence: readJson("evidence/" + code + ".json", folder).labels ?? {},
                                         check: readJson("checks/" + code + ".json", folder) })
+
+/** @param {string} code @param {URL} folder @param {Check["first"]} first @param {Object<string, Checked>} labels Writes the record of the checks; a missing first result is null, and the tests name it. */
+const writeChecks = (code, folder, first, labels) => writeRecord("checks/" + code + ".json", folder,
+  "{\n  \"first\": " + JSON.stringify(first ?? null) + ",\n  \"labels\": " + linesOf(labels, "  ") + "\n}")
+
+// ---------------------------------------------------------------- The texts that are gone
+
+/**
+ * The texts the records of a language still name and the English no longer has.
+ *
+ * @param {string} code
+ * @param {URL} [folder]
+ * @returns {{review: string[], check: string[]}} Their keys, by record.
+ */
+export function goneIn(code, folder = FOLDER) {
+  const en = allAreas((area) => english(area, folder))
+  const { record, check } = languageIn(code, folder)
+  /** @param {Object<string, *>} entries @returns {string[]} */
+  const gone = (entries) => Object.keys(entries).filter((key) => !Object.hasOwn(en, key))
+  return { review: gone(record), check: gone(check.labels ?? {}) }
+}
+
+/**
+ * Takes the texts that are gone out of the records of every language, and writes only the records
+ * that lose one: after reading them all, so that a broken one stops it before any is written.
+ *
+ * @param {URL} [folder]
+ * @returns {string[]} One line for each entry taken out.
+ * @throws {Error} For an area with no English texts: its reference is missing, not its texts removed.
+ */
+export function dropGone(folder = FOLDER) {
+  const empty = Object.keys(AREAS).filter((area) => Object.keys(english(area, folder)).length === 0)
+  if (empty.length > 0) throw new Error("no English texts, nothing written: " + empty.map((area) => "i18n/" + area + "/reference.json").join(", "))
+  const records = languages(folder).map((code) => ({ code, ...languageIn(code, folder), gone: goneIn(code, folder) }))
+  return records.flatMap(({ code, record, check, gone }) => {
+    /** @param {Object<string, *>} entries @param {string[]} keys @returns {Object<string, *>} */
+    const without = (entries, keys) => Object.fromEntries(Object.entries(entries).filter(([key]) => !keys.includes(key)))
+    if (gone.review.length > 0) writeRecord("reviews/" + code + ".json", folder, linesOf(without(record, gone.review)))
+    if (gone.check.length > 0) writeChecks(code, folder, check.first, without(check.labels ?? {}, gone.check))
+    return Object.entries(gone).flatMap(([name, keys]) => keys.map((key) => code + " " + key + ": gone from the English, taken out of the " + name + " record"))
+  })
+}
 
 // ---------------------------------------------------------------- What a person has read
 
@@ -623,8 +665,7 @@ export function check(code, names, folder = FOLDER) {
   const labels = Object.entries(allAreas((area) => english(area, folder))).filter(([key]) => !isLine(key))
   const entries = labels.map(([key, en]) => [key, read.includes(key) ? { mark: markOf(en, texts[key]), en: hash([en]), contested: contested.includes(key) } : old.labels?.[key]])
   const count = read.filter((key) => contested.includes(key)).length
-  writeRecord("checks/" + code + ".json", folder, "{\n  \"first\": " + JSON.stringify(old.first ?? { labels: labels.length, contested: count })
-    + ",\n  \"labels\": " + linesOf(Object.fromEntries(entries.filter(([, entry]) => entry)), "  ") + "\n}")
+  writeChecks(code, folder, old.first ?? { labels: labels.length, contested: count }, Object.fromEntries(entries.filter(([, entry]) => entry)))
   return { read: read.length, contested: count }
 }
 
@@ -744,7 +785,10 @@ async function main([command, ...args]) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (process.argv.length > 2 && process.argv[2] !== "--check") process.exit(await main(process.argv.slice(2)))
-  // The status follows reference.json, not the files written below.
-  if (process.argv.length === 2) for (const line of untold()) console.log(line)
+  // The records and the status follow reference.json, not the files written below.
+  if (process.argv.length === 2) {
+    try { for (const line of [...dropGone(), ...untold()]) console.log(line) }
+    catch (e) { console.error(/** @type {Error} */ (e).message); process.exit(1) }
+  }
 }
 writeOrCheck(import.meta.url, generated)

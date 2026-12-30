@@ -388,25 +388,98 @@ describe("the status of a language", () => {
   })
 })
 
+/**
+ * A copy of what the script needs, so that the command line itself runs on a copy of i18n/ (world()):
+ * its folder, a function that runs it, and one that reads the recorded status.
+ */
+const program = () => {
+  const root = join(temporary, "program" + copies++)
+  for (const path of ["tools/i18n.mjs", "tools/generated.mjs", "logic"]) cpSync(new URL("../" + path, import.meta.url), join(root, path), { recursive: true })
+  cpSync(world(), join(root, "i18n"), { recursive: true })
+  const run = (...args) => {
+    // A server that calls "Title" another way in 500 projects, and no pause.
+    const stub = "data:text/javascript," + encodeURIComponent("globalThis.setTimeout = (f) => setImmediate(f); globalThis.fetch = async (url) => new Response(url.includes('/Title?') ? '[{\"source\":\"Title\",\"target\":\"Altro\",\"sources_count\":500}]' : '[]')")
+    const { status, stdout, stderr } = spawnSync(process.execPath, ["--import", stub, join(root, "tools/i18n.mjs"), ...args], { encoding: "utf8" })
+    return { status, lines: stdout.split("\n").slice(0, -1), stderr }
+  }
+  const folder = pathToFileURL(join(root, "i18n") + "/")
+  return { folder, run, recorded: () => readFileSync(new URL("status.json", folder), "utf8") }
+}
+
+describe("a text that is gone leaves the records", () => {
+  const GONE = "ui.card.untitled"
+  const bytes = (folder, path) => readFileSync(new URL(path, folder), "utf8")
+  /** Every record of a copy where Spanish has been checked, as it is on disk. */
+  const records = (folder) => ["reviews/it.json", "reviews/pt-BR.json", "checks/es.json"].map((path) => bytes(folder, path))
+  /** Takes a text out as the guide says: out of the reference and of every language. */
+  const remove = (folder, key) => { for (const file of ["reference", "it", "pt-BR", "es"]) change(folder, "card/" + file + ".json", (texts) => { delete texts[key] }) }
+
+  test("one that a person had read: named for each language, and nothing else changes", () => {
+    const { folder, run } = program()
+    const before = Object.fromEntries(["it", "pt-BR"].map((code) => [code, readJson("reviews/" + code + ".json", folder)]))
+    remove(folder, GONE)
+    assert.ok(problems("it", folder).includes("it " + GONE + ": in the review record, not in the English"))
+    const { status, lines } = run()
+    assert.equal(status, 0)
+    assert.deepEqual(lines.filter((line) => line.includes(GONE)), ["it", "pt-BR"].map((code) => code + " " + GONE + ": gone from the English, taken out of the review record"))
+    for (const code of ["it", "pt-BR"]) {
+      const { [GONE]: gone, ...others } = before[code]
+      assert.ok(gone)
+      assert.equal(JSON.stringify(readJson("reviews/" + code + ".json", folder)), JSON.stringify(others))
+      assert.deepEqual(problems(code, folder), [])
+    }
+    assert.deepEqual(run().lines.filter((line) => line.includes(GONE)), [], "named once")
+  })
+
+  test("one that two reviewers had checked: the count of the first check stays", () => {
+    const { folder, run } = program()
+    check("es", [TITLE], folder)
+    const { first, labels: { [GONE]: gone, ...others } } = readJson("checks/es.json", folder)
+    assert.ok(gone)
+    remove(folder, GONE)
+    assert.ok(run().lines.includes("es " + GONE + ": gone from the English, taken out of the check record"))
+    assert.equal(JSON.stringify(readJson("checks/es.json", folder)), JSON.stringify({ first, labels: others }))
+    assert.ok(!problems("es", folder).some((line) => line.includes("record") && line.includes(GONE)))
+  })
+
+  test("nothing gone: no record is written", () => {
+    const { folder, run } = program()
+    check("es", [], folder)
+    // One line, not as the script writes it: written again, it would differ.
+    for (const path of ["reviews/it.json", "checks/es.json"]) change(folder, path, () => {})
+    const before = records(folder)
+    assert.ok(!run().lines.some((line) => line.includes("record")))
+    assert.deepEqual(records(folder), before)
+  })
+
+  test("only comparing: the records stay", () => {
+    const { folder, run } = program()
+    check("es", [], folder)
+    remove(folder, GONE)
+    const before = records(folder)
+    assert.equal(run("--check").status, 1, "en.json is out of date")
+    assert.deepEqual(records(folder), before)
+  })
+
+  test("a reference that is missing, or a broken record: an error, and nothing is written", () => {
+    for (const spoil of [(folder) => rmSync(new URL("card/reference.json", folder)), (folder) => { remove(folder, GONE); writeFileSync(new URL("reviews/pt-BR.json", folder), "{") }]) {
+      const { folder, run } = program()
+      check("es", [], folder)
+      spoil(folder)
+      const files = () => [...records(folder), bytes(folder, "card/en.json")]
+      const before = files()
+      const { status, lines, stderr } = run()
+      assert.deepEqual([status, lines], [1, []])
+      assert.doesNotMatch(stderr, /\n\s+at /, "a message, not a stack")
+      assert.deepEqual(files(), before)
+    }
+  })
+})
+
 describe("a change of status is never silent", () => {
   const JOIN = "ui.card.button.join"
   const JOIN_LINES = ["it: reviewed -> ai: to read " + JOIN + " (1.00)", "pt-BR: reviewed -> ai: to read " + JOIN + " (1.00)"]
   const editJoin = (folder) => change(folder, "card/reference.json", (r) => { r[JOIN].en = "Enter %1" })
-  /** A copy of what the script needs, so that the command line itself runs on a copy of i18n/. */
-  const program = () => {
-    const root = join(temporary, "program" + copies++)
-    for (const path of ["tools/i18n.mjs", "tools/generated.mjs", "logic"]) cpSync(new URL("../" + path, import.meta.url), join(root, path), { recursive: true })
-    cpSync(world(), join(root, "i18n"), { recursive: true })
-    const folder = pathToFileURL(join(root, "i18n") + "/")
-    const run = (...args) => {
-      // A server that calls "Title" another way in 500 projects, and no pause.
-      const stub = "data:text/javascript," + encodeURIComponent("globalThis.setTimeout = (f) => setImmediate(f); globalThis.fetch = async (url) => new Response(url.includes('/Title?') ? '[{\"source\":\"Title\",\"target\":\"Altro\",\"sources_count\":500}]' : '[]')")
-      const { status, stdout, stderr } = spawnSync(process.execPath, ["--import", stub, join(root, "tools/i18n.mjs"), ...args], { encoding: "utf8" })
-      return { status, lines: stdout.split("\n").slice(0, -1), stderr }
-    }
-    return { folder, run, recorded: () => readFileSync(new URL("status.json", folder), "utf8") }
-  }
-
   test("a language goes down: both statuses and the text to read", () => {
     const folder = world()
     assert.deepEqual(statusChanges(folder), [])

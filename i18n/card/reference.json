@@ -160,7 +160,7 @@
     "where": "Card, third button, in place of Next monitor",
     "when": "The card is on the other monitor",
     "must": ["Not 'previous page'."],
-    "note": "Brings the card back to the first monitor.",
+    "note": "Brings the card back to the monitor it was moved from. The button is on the other one, so a word for 'here' names the wrong monitor.",
     "ideal": 8
   },
 
