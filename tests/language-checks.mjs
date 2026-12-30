@@ -21,6 +21,40 @@ export const wrappedLines = (text, room = PANEL_LINE) => text.split(" ").reduce(
   return width(longer) <= room ? [...all.slice(0, -1), longer] : [...all, word]
 }, [""]).filter((line) => line !== "").length
 
+/**
+ * Whether a text has a word or a phrase: whole words one after the other, in lower case. The words
+ * are the language's own: `\b` takes an accented letter for a space, and Japanese writes none.
+ *
+ * @param {string} text
+ * @param {string} phrase
+ * @param {string} code The language's code.
+ * @returns {boolean}
+ */
+export function hasWords(text, phrase, code) {
+  const segmenter = new Intl.Segmenter(code, { granularity: "word" })
+  const [all, some] = [text, phrase].map((of) => [...segmenter.segment(of.normalize("NFC").toLowerCase())].filter((s) => s.isWordLike).map((s) => s.segment))
+  return some.length > 0 && all.some((_, i) => some.every((word, j) => all[i + j] === word))
+}
+
+/** The texts a record names and the English no longer has, as [key, what is wrong]. */
+const goneIn = (code, folder, en) => [["review", readJson("reviews/" + code + ".json", folder)], ["check", readJson("checks/" + code + ".json", folder).labels ?? {}]]
+  .flatMap(([name, record]) => Object.keys(record).filter((key) => !Object.hasOwn(en, key)).map((key) => [key, "in the " + name + " record, not in the English"]))
+
+/** What is not as `tools/i18n.mjs checked` writes it in the record of the checks, as [key, what is wrong]. */
+function miswrittenIn(code, folder) {
+  const { first, labels } = readJson("checks/" + code + ".json", folder)
+  if (first === undefined && labels === undefined) return []
+  const counted = [first?.labels, first?.contested].every(Number.isInteger) && first.labels > 0 && first.contested >= 0 && first.contested <= first.labels
+  const isMark = (mark) => typeof mark === "string" && /^[0-9a-f]{12}$/.test(mark)
+  return [...counted ? [] : [["checks/" + code + ".json", "no valid count of the first check"]],
+    ...Object.entries(labels ?? {}).filter(([, entry]) => !(isMark(entry.mark) && isMark(entry.en) && typeof entry.contested === "boolean")).map(([key]) => [key, "not a valid entry of the check record"])]
+}
+
+/** The texts that have a word or a phrase turned down for them, as [key, what is wrong]. */
+const rejectedIn = (code, folder, texts) => Object.entries(readJson("rejected/" + code + ".json", folder)).flatMap(([start, words]) =>
+  Object.keys(texts).filter((key) => key === start || key.startsWith(start + ".")).flatMap((key) =>
+    Object.entries(words).filter(([word]) => forms(texts[key]).some((text) => hasWords(text, word, code))).map(([word, { why }]) => [key, L.cleanText("has the rejected '" + word + "': " + why, 300)])))
+
 /** The marks that stand for other texts of the same language: the longest they can become there. */
 const OWN_TEXTS = {
   "ui.card.notice.changed": { "%1": (starting) => starting("ui.card.field.").join(", ") },
@@ -53,8 +87,9 @@ export function problems(code, folder = FOLDER) {
   }
   for (const key of Object.keys(en)) if (!Object.hasOwn(texts, key)) say(key, "missing")
   const record = readJson("reviews/" + code + ".json", folder)
-  for (const key of Object.keys(record)) if (!Object.hasOwn(en, key)) say(key, "in the review record, not in the English")
   if (code !== "en" && Object.keys(record).length === 0) say("reviews/" + code + ".json", "no review record")
+
+  for (const [key, what] of [...goneIn(code, folder, en), ...miswrittenIn(code, folder), ...rejectedIn(code, folder, texts)]) say(key, what)
 
   // With each mark at its longest: a text of the same language, or the reference's example.
   const starting = (start, but = []) => known.filter((key) => key.startsWith(start) && !but.includes(key)).map((key) => longest(filled(key)))

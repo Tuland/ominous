@@ -1,5 +1,6 @@
 {
   "theme": {
+    "calculable": false,
     "must": [
       "Sounds like this character, in this phase: no hurry yet (relaxed), any second now (tense), late (angry).",
       "Angry speaks to one person, the reader: never a plural.",

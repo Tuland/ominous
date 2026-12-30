@@ -17,7 +17,12 @@ goes: `docs/contributing/design.md`. Notes for agents:
 ## Rules
 
 - Everything in English: code, comments, UI strings, docs, commit messages. The exception is the
-  translations: `i18n/<area>/<code>.json`, and the short examples in the notes of `reference.json`.
+  translations: `i18n/<area>/<code>.json`, the words of `i18n/rejected/`, and the short examples in the
+  notes of `reference.json`.
+- A language never changes status (`ai`, `partial`, `reviewed`) in silence. Tell the user when one can
+  change, before the edit and in the change's proposal; and as soon as one does, up or down, before
+  `tools/i18n.mjs status --record`, with what would bring it back. The commands:
+  `docs/contributing/translations.md`, "The status of a language".
 - UI strings and docs use the terms of `docs/glossary.md`; a change that adds or renames a
   user-facing term updates it (`tests/docs.test.mjs` checks the panel labels and retired terms).
 - No personal or employer data anywhere: no real emails, calendar names, meeting links, home

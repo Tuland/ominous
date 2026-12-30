@@ -1,0 +1,35 @@
+{
+  "ui.card.mode.playful": {
+    "divertente": {"why": "promises that it is funny: the reader decides", "by": "person"},
+    "scherzoso": {"why": "sounds prim and childish", "by": "person"}
+  },
+  "ui.card.button.nextMonitor": {
+    "schermo successivo": {"why": "too long for the line of buttons", "by": "person"},
+    "prox": {"why": "a cut word", "by": "person"},
+    "succ": {"why": "a cut word", "by": "person"}
+  },
+  "ui.card.link.lookalike": {
+    "potrebbe essere falso": {"why": "does not say what is fake: it was read as the warning itself", "by": "person"}
+  },
+  "ui.panel.section.character": {
+    "aspetto": {"why": "sounds odd for a mode and a character", "by": "person"}
+  },
+  "ui.panel": {
+    "configurazioni": {"why": "what you set in the panel is called 'impostazioni' everywhere", "by": "person"}
+  },
+  "ui.panel.seconds.appears": {
+    "appare": {"why": "a verb alone sounds cut short", "by": "person"}
+  },
+  "ui.panel.choice.strategies": {
+    "casuale": {"why": "says random, which a later strategy may not be", "by": "person"},
+    "a rotazione": {"why": "says in turn, but a daily strategy keeps one character for the whole day", "by": "reviewers"}
+  },
+  "theme.marine.angry": {
+    "diserzione": {"why": "a legal term: nobody shouts it", "by": "person"},
+    "abbandono di posto": {"why": "sounds like an office form, not like a shout", "by": "person"},
+    "soldato": {"why": "at the end of the line it sounds like a dubbed film", "by": "person"}
+  },
+  "theme.boss": {
+    "briffare": {"why": "an office word bent for the joke: few understand it, and nobody agrees on its spelling", "by": "person"}
+  }
+}

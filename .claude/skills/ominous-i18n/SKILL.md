@@ -27,7 +27,8 @@ For both:
 ## Labels
 
 1. Read Omarchy's own texts in that language first: how it addresses the reader, its usual words.
-2. Write one version, then have one other reader check it.
+2. Read the words that language has already turned down (`i18n/rejected/<code>.json`), then write one
+   version.
 3. Check that one thing has one name. A text read alone sounds right, so put together all the texts
    about the same thing (start from the words in `disambiguation`, and from `docs/glossary.md`) and
    read them in a row. Real case, Brazilian Portuguese: a line spoke of "changes" not saved yet, the
@@ -39,6 +40,31 @@ For both:
    the wrong answer, means that the text is reworded, not explained. Then read the English in the
    same way: if it leaves the same doubt, fix it there first, or every language inherits it.
    WORDS-07 in the screen checks is the case this comes from.
+5. Have two other readers check it: "The check", below.
+
+## A new language
+
+Follow "Add a language" in the guide, in its order: the common labels alone, `measure`, `status`, and only
+then the rest. Take a poor result of the common labels to the user, with the words that missed, before
+writing anything else. After the draft, never before, read the rejected words of the nearest language.
+
+## The check
+
+The rule on who may be a reviewer is in the guide, "The check by two reviewers": when you cannot have two
+such readers, say so, run no `checked`, and leave the language `ai`.
+
+1. Give both the brief in `review-brief.md`, in separate contexts, started together. One of them reads the
+   blind list first.
+2. Record the first answers with `checked` before you correct anything: the first count is the one that
+   stays.
+3. Correct each contested label. Take a replacement only when its reason holds: a reviewer may break a
+   length or a rule. Write the word you leave in the rejected words, `by` the `reviewers`, when somebody
+   could write it again.
+4. When the same reason would hold in another language, propose a `note`.
+5. Have both read again what `texts` prints now, and record it. What they still contest goes to a person,
+   with both reasons.
+6. When the first check contested too much for `partial` (`status` says so), more checks do not help: tell
+   the user that the draft needs a person, or another writer.
 
 ## Character lines
 
@@ -65,11 +91,18 @@ The reviewer may be a person or another agent.
 3. For the shiba, ask whether its "wow" means something improper in that language.
 4. Compare the answers. When a reason comes back more than once, propose a `note`.
 5. Record the texts with `tools/i18n.mjs` only after a person who speaks the language has read them.
-   An agent's review records nothing.
+   An agent's review records nothing in `i18n/reviews/`.
+6. Write a word that person turned down in the rejected words, `by` a `person`, with the reason they gave.
 
 ## An English text
 
-1. Change `en` in the `reference.json` of its area, then run `tools/i18n.mjs`.
-2. `tools/i18n.mjs status` names the texts to read again. Correct each translation when the meaning
+For a new one, "Add a text" in the guide. For one that changes:
+
+1. `tools/i18n.mjs status <key>` says which languages would change status: tell the user first, as `CLAUDE.md`
+   asks.
+2. Change `en` in the `reference.json` of its area, then run `tools/i18n.mjs`.
+3. `tools/i18n.mjs status` names the texts to read again. Correct each translation when the meaning
    changed; ask a person before `valid`.
-3. Search the old words in `docs/`, `README.md` and `openspec/specs/`, which quote the English.
+4. For a label of at most three words, run `measure` again in every language: the old evidence no longer
+   counts for it.
+5. Search the old words in `docs/`, `README.md` and `openspec/specs/`, which quote the English.

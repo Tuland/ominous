@@ -104,7 +104,7 @@
     "en": "Quiet in OmaCal",
     "where": "Card, line under the countdown",
     "when": "The meeting's title was put on the Quiet events list of OmaCal, so it no longer alerts",
-    "note": "OmaCal is the calendar app Ominous reads. Quiet is the name of its list, in English: no need to keep it, say that the meeting no longer alerts.",
+    "note": "OmaCal is the calendar app Ominous reads. Quiet is the name of its list, in English: no need to keep it, say that the meeting no longer alerts. A word people use for a muted microphone is read that way here.",
     "max": 38
   },
   "ui.card.notice.closing": {
@@ -116,7 +116,7 @@
       "%2": { "is": "seconds left", "example": "15" }
     },
     "must": ["What closes is the card, not the meeting."],
-    "note": "The s is for seconds.",
+    "note": "The s is for seconds. %2 counts down: it is not a time of day.",
     "max": 59
   },
 
@@ -133,6 +133,7 @@
   },
   "ui.card.button.join": {
     "en": "Join on %1",
+    "calculable": false,
     "where": "Card, first button",
     "when": "Only when the meeting has a link",
     "args": { "%1": { "is": "the service (Meet, Zoom...), or the site when it is not a known one", "example": "RingCentral" } },
@@ -141,6 +142,7 @@
   },
   "ui.card.button.dismiss": {
     "en": "Dismiss",
+    "calculable": false,
     "where": "Card, second button",
     "must": ["Never sounds like declining the meeting or answering anyone."],
     "note": "Closes the card and nothing else: the meeting stays, no answer is sent to anyone.",
@@ -167,6 +169,7 @@
   },
   "ui.card.link.unknown": {
     "en": "Site not recognized: check the URL below.",
+    "calculable": false,
     "where": "Card, line over the buttons",
     "max": 110,
     "when": "The meeting's link goes to a site Ominous does not know",
@@ -174,6 +177,7 @@
   },
   "ui.card.link.lookalike": {
     "en": "Possible fake URL: unusual letters.",
+    "calculable": false,
     "where": "Same line, in place of ui.card.link.unknown",
     "max": 110,
     "when": "The site's name has letters outside plain ASCII, such as a Cyrillic a that passes for a Latin a",

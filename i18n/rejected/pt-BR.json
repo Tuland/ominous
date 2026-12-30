@@ -1,0 +1,33 @@
+{
+  "ui.panel": {
+    "restaurar": {"why": "the button says 'Redefinir': one thing keeps one name", "by": "person"}
+  },
+  "ui.panel.unsaved": {
+    "alterações": {"why": "the buttons say 'configurações': one thing keeps one name", "by": "person"}
+  },
+  "ui.panel.section.character": {
+    "aparência": {"why": "sounds odd for a mode and a character", "by": "person"}
+  },
+  "ui.panel.seconds.appears": {
+    "aparece": {"why": "a verb alone sounds cut short", "by": "person"}
+  },
+  "ui.panel.choice.strategies": {
+    "aleatório": {"why": "says random, which a later strategy may not be", "by": "person"},
+    "revezamento": {"why": "says in turn, but a daily strategy keeps one character for the whole day", "by": "reviewers"}
+  },
+  "ui.panel.result": {
+    "limpar": {"why": "for a cache or a history, not for taking out what a file holds", "by": "person"}
+  },
+  "theme.marine.tense": {
+    "a caminho": {"why": "means 'on my way', not that something is coming", "by": "person"}
+  },
+  "theme.marine.angry": {
+    "deserção": {"why": "a legal term: nobody shouts it", "by": "person"},
+    "soldado": {"why": "at the end of the line it sounds like a dubbed film", "by": "person"}
+  },
+  "theme.boss": {
+    "alinha": {"why": "office jargon: not what people say aloud", "by": "person"},
+    "follow-up": {"why": "office jargon: not what people say aloud", "by": "person"},
+    "meta": {"why": "office jargon: not what people say aloud", "by": "person"}
+  }
+}

@@ -77,6 +77,7 @@
     "en": "Calendar file, from today",
     "where": "Panel, second small line under the title",
     "when": "The file was exported today",
+    "note": "Exported today, not 'from today on'.",
     "max": 55
   },
   "ui.panel.file.days": {
@@ -144,7 +145,7 @@
   "ui.panel.section.timing": {
     "en": "Timing",
     "where": "Panel, section title",
-    "note": "When the card appears and when it turns tense.",
+    "note": "When the card appears and when it turns tense. Not the rhythm of music.",
     "max": 30
   },
   "ui.panel.section.card": {
@@ -217,6 +218,7 @@
   },
   "ui.panel.seconds.appears": {
     "en": "Card appears",
+    "calculable": false,
     "where": "Panel, name of a setting",
     "note": "Card appears [60] s before: read it aloud with the number and the words after it. It says what happens, and never sounds like the start of the meeting. A verb alone ('Appears') sounds cut short; a request to the app works well (Italian 'Avvisami', alert me)."
   },
@@ -362,11 +364,12 @@
   "ui.panel.choice.characters": {
     "en": "Characters",
     "where": "Panel, one of two buttons side by side",
-    "note": "The user picks one character, always the same. It answers 'who appears?' together with the other button, ui.panel.choice.strategies: two words of the same kind, such as 'fixed' and 'automatic'.",
+    "note": "The user picks one character, always the same. It answers 'who appears?' together with the other button, ui.panel.choice.strategies: two words of the same kind, such as 'fixed' and 'automatic'. Not 'only one', as if a single character existed.",
     "max": 20
   },
   "ui.panel.choice.strategies": {
     "en": "Strategies",
+    "calculable": false,
     "where": "Panel, one of two buttons side by side",
     "must": [
       "Does not say 'random': today's strategies are, later ones may not be."
@@ -555,6 +558,7 @@
   "ui.panel.tip.test": {
     "en": "A made-up meeting one minute away: all three phases in a minute. “%1” is for real meetings.",
     "where": "Panel, tooltip of 'Test card'",
+    "note": "The meeting starts a minute from now; it does not have a minute left.",
     "args": {
       "%1": {
         "is": "the name of a setting",
@@ -572,6 +576,7 @@
   },
   "ui.panel.ask.save": {
     "en": "Save the settings made here into ominous.json?\n\nThe old file is kept as ominous.json.bak, the only copy of its comments, until the next save. Close ominous.json in your editor first, without saving. The card's mode moves into the file; the character pool stays in the panel.",
+    "calculable": false,
     "where": "Panel, question after 'Save to config file'",
     "must": [
       "Keeps every warning: the only copy of the comments, and closing the file first without saving."
@@ -579,6 +584,7 @@
   },
   "ui.panel.ask.reset": {
     "en": "Reset every setting made here? Each goes back to ominous.json or the default, and the mode chosen on the card goes back to the file's. The character pool stays.",
+    "calculable": false,
     "where": "Panel, question after 'Reset settings'"
   },
   "ui.panel.result": {
@@ -709,6 +715,7 @@
     "en": "Not all reset: could not clear %1",
     "where": "Panel, small line above the settings, after Save or Reset",
     "when": "As the one before, but the panel's own copy could not be emptied",
+    "note": "Some were reset and some were not: not 'none was'.",
     "args": {
       "%1": {
         "is": "the file or files, joined by commas",
