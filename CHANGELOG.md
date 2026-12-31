@@ -14,9 +14,9 @@ All notable changes to Ominous are listed here. The format follows
 - The card and the bar panel are ready for languages of any script: laid out from right to left where the
   language is, with its own digits, and with its own sign between the items of a list. No such language is
   ready to use yet.
-- Spanish, French and German, written by an AI and read by no person: they show only to who sets
-  `allowAiTranslations` to `true` in `ominous.json`, the key for the languages that are not ready to use. See
-  [Languages](docs/usage.md#languages).
+- Spanish, French, German, Danish, Dutch, Polish and Ukrainian, written by an AI and read by no person: they
+  show only to who sets `allowAiTranslations` to `true` in `ominous.json`, the key for the languages that are
+  not ready to use. See [Languages](docs/usage.md#languages).
 - Whoever wants to add a language, or correct one, has the whole path written down, from a single
   wrong word to a new language, with or without an agent. See
   [Translations](docs/contributing/translations.md).
@@ -82,10 +82,13 @@ All notable changes to Ominous are listed here. The format follows
   replaces Omarchy's, it shows the first 400 characters of the terminal's reply.
 - The bar panel's "Back from another monitor at start" is now **Back from another monitor**, whole
   beside Reset.
+- The bar panel's "Full tense intro" is now **Full tense animation**: what is whole is the animation. What it
+  does, and its key `fullTenseIntro`, are as before.
 - The bar panel's Veil offers **Default** in place of "Theme", and its tooltip says that the default
   comes from Omarchy's theme. What it does, and `set "dim theme"`, are as before.
 - New captions: the shiba barks ("Woof. Wow.", "Woof?", "WOOF! WOOF!"), and late, the marine says
   "YOU'RE AWOL, MARINE!" and the boss "Late again? THE WHOLE TEAM IS WAITING!"
+- The marine is in barracks, never in battle: tense, he says "Look sharp." in place of "Incoming."
 - For a link Ominous does not recognize, the card says so in a line over the buttons, always in view,
   and warns of a possible fake URL when it has unusual letters. It replaces the "?" and its tooltip,
   which showed only on Join, covered the countdown and invited you to add the site.

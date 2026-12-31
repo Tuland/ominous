@@ -43,12 +43,12 @@ that one and may show it, else in English. A language Ominous does not have SHAL
 English. A missing or broken translation file SHALL NOT stop an alert.
 
 #### Scenario: A language Ominous does not have
-- **WHEN** Omarchy's language is Danish and Ominous has no Danish
+- **WHEN** Omarchy's language is Finnish and Ominous has no Finnish
 - **THEN** the card and the panel are in English
 
 #### Scenario: The count of a menu
 - **WHEN** in the same case a menu of the panel has eleven ticks
-- **THEN** it says "11 selected", though Omarchy's own menus say it in Danish
+- **THEN** it says "11 selected", though Omarchy's own menus say it in Finnish
 
 #### Scenario: One text missing
 - **WHEN** Omarchy's language is Italian and one text has no Italian

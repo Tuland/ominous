@@ -63,7 +63,7 @@ written by hand. Ominous reads none of the four.
 
 1. Change `en` in the `reference.json` of its area, or add an entry there: the English, where it shows,
    when, and the longest it may be. A new character has three in `i18n/themes/reference.json`, with who
-   speaks and the scene. Then run `tools/i18n.mjs`.
+   speaks, the scene, and how far the joke goes, the same in every language. Then run `tools/i18n.mjs`.
 2. Search the old words in `docs/`, `README.md` and the other texts.
 3. Run the tests, open the pull request, and say whether the meaning changed or only the wording.
 
@@ -114,6 +114,9 @@ An agent may write for you, but only you can say `read`. You need no checkers. A
 
 This part is for an agent. Its detailed steps are in the [ominous-i18n skill](../../.claude/skills/ominous-i18n/SKILL.md),
 in the repository like this page; a person needs none of them.
+
+Such a language is for learning, and a base for whoever speaks it: writing it shows what the English and its notes
+get wrong, and the next contributor corrects instead of starting.
 
 1. Write the labels alone, with steps 1 and 2 of "A new language" above, in the order the skill gives
    ([A new language](../../.claude/skills/ominous-i18n/SKILL.md#a-new-language)); the characters are step 4.

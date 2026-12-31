@@ -487,12 +487,14 @@ LANGUAGE_MENU_EN='["11 selected","Search...","No options","None selected"]'
 check "Omarchy in English: a text of each area, a count and the weekdays" language_gives en "" '"Dismiss"' '"Tue"'
 check "Omarchy in Italian" language_gives it "" '"mar"'
 check "Omarchy in Brazilian Portuguese" language_gives pt-BR "" '"dom."'
-check "Omarchy in a language Ominous lacks (Danish): all in English" language_gives da "" '"Dismiss"' '"Tue"'
-check "its menus too: the count of the ticks and Omarchy's other words" language_menu da "" "$LANGUAGE_MENU_EN"
+check "Omarchy in a language Ominous lacks (Finnish): all in English" language_gives "fi" "" '"Dismiss"' '"Tue"'
+check "its menus too: the count of the ticks and Omarchy's other words" language_menu "fi" "" "$LANGUAGE_MENU_EN"
 check "Omarchy in Italian: its menus in Italian" language_menu it "" '["11 selezionati",'
 check "Omarchy in Italian, English asked for: its menus in English" language_menu it en "$LANGUAGE_MENU_EN"
-# A made-up Danish, that nobody released.
+# A made-up Danish, that nobody released: always written over the files of this copy, so the texts of
+# the repository do not count.
 language_danish() {
+  echo '{}' > "$LANGUAGE_DIR/i18n/themes/da.json"
   echo '{ "ui.card.button.dismiss": "Luk nu" }' > "$LANGUAGE_DIR/i18n/card/da.json"
   echo '{ "ui.panel.button.reset": "Nulstil nu", "ui.panel.file.days": { "one": "%1 dag", "other": "%1 dage" } }' > "$LANGUAGE_DIR/i18n/panel/da.json"
 }
@@ -506,8 +508,7 @@ check "Danish asked for one preview, though not released, with Omarchy in Italia
 check "its menus in Danish, with Omarchy's own words" language_menu it da '["11 valgte","Søg...","Ingen valgmuligheder","Ingen valgt"]'
 check "English asked for with Omarchy in Italian: weekdays too" language_preview it en '"Dismiss"' '"Tue"'
 check "a language Ominous lacks asked for: all in English" language_preview it xx '"Dismiss"' '"Tue"'
-# A made-up Spanish for every country, which Omarchy lists only for Mexico: always written over the
-# files of this copy, so the texts of the repository do not count.
+# A made-up Spanish for every country, which Omarchy lists only for Mexico: written over, as the Danish.
 language_spanish() {
   for area in card panel themes; do echo '{}' > "$LANGUAGE_DIR/i18n/$area/es.json"; done
   echo '{ "ui.card.button.dismiss": "Cerrar ya" }' > "$LANGUAGE_DIR/i18n/card/es.json"

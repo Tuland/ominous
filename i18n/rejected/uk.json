@@ -1,0 +1,32 @@
+{
+  "ui.panel.seconds": {
+    "раніше": {
+      "why": "does not follow a number alone: 'за' goes before the number",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.host.bad": {
+    "Недійсний сайт": {
+      "why": "the name typed is wrong, not the site",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.file.days": {
+    "Файлу календаря": {
+      "why": "left hanging: does not say that the file is that old",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.file.today": {
+    "сьогоднішній": {
+      "why": "cut short: does not say what is of today",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.tip.openConfig": {
+    "зроблене тут": {
+      "why": "after 'in the file', 'here' reads as the file",
+      "by": "checkers"
+    }
+  }
+}

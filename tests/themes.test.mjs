@@ -555,7 +555,7 @@ describe("shipped themes", () => {
     const raw = load("marine.json"), ph = L.normalizeTheme(raw).phases
     assert.deepEqual([ph.tense.frames.length, ph.tense.frameMs, ph.tense.loopFrom], [12, 900, 8], "marine tense timing")
     assert.deepEqual([ph.angry.frames.length, ph.angry.frameMs, ph.angry.loopFrom, ph.angry.shake], [34, 120, 10, true], "marine angry timing")
-    assert.deepEqual(V.characterLines(T, "marine"), { relaxed: "All clear.", tense: "Incoming.", angry: "YOU'RE AWOL, MARINE!" })
+    assert.deepEqual(V.characterLines(T, "marine"), { relaxed: "All clear.", tense: "Look sharp.", angry: "YOU'RE AWOL, MARINE!" })
     for (const [k, v] of Object.entries(raw.palette)) assert.ok(v === "transparent" || /^#[0-9a-f]{6}$/i.test(v), `marine palette ${k}: ${v} is not a fixed color`)
   })
 
@@ -899,7 +899,7 @@ describe("where a line comes from", () => {
   }
 
   test("the user's own line for one phase, the built-in ones for the others", () => {
-    assert.deepEqual(said(file(""), { marine: { angry: "You are late!" } }, "marine"), ["All clear.", "Incoming.", "You are late!"])
+    assert.deepEqual(said(file(""), { marine: { angry: "You are late!" } }, "marine"), ["All clear.", "Look sharp.", "You are late!"])
   })
 
   test("an empty line of the user's is no line", () => {
@@ -919,7 +919,7 @@ describe("where a line comes from", () => {
 
   test("a theme replaced by its mode's default speaks the default's lines, in both modes", () => {
     const missing = { status: "missing", theme: null }
-    for (const [mode, want] of [["playful", ["All clear.", "Incoming.", "YOU'RE AWOL, MARINE!"]], ["professional", ["", "", "Now."]]]) {
+    for (const [mode, want] of [["playful", ["All clear.", "Look sharp.", "YOU'RE AWOL, MARINE!"]], ["professional", ["", "", "Now."]]]) {
       const picked = L.pickTheme("nobody", missing, missing, { status: "ok", theme: file("") })
       const captions = { nobody: { angry: "x" }, classic: { angry: "Now." } }
       assert.deepEqual(said(picked.theme, captions, L.shownTheme(mode, picked.source, "nobody")), want, mode)

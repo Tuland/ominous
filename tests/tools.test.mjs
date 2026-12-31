@@ -56,8 +56,8 @@ describe("tools/still-payload.mjs", async () => {
   test("the card and the character's line are in the language asked for, English without one", () => {
     const shot = (language) => stillPayload({ ...args, notice: "", language })
     const line = (r) => r.payload.themes.playful.phases.tense.caption
-    assert.deepEqual(["it", undefined, "da"].map((language) => shot(language).payload.language), ["it", "en", "da"])
-    assert.deepEqual(["it", undefined, "da"].map((language) => line(shot(language))), ["In arrivo!", TEXTS["theme.marine.tense"], TEXTS["theme.marine.tense"]])
+    assert.deepEqual(["it", undefined, "fi"].map((language) => shot(language).payload.language), ["it", "en", "fi"])
+    assert.deepEqual(["it", undefined, "fi"].map((language) => line(shot(language))), ["In arrivo!", TEXTS["theme.marine.tense"], TEXTS["theme.marine.tense"]])
     for (const language of ["reference", "../it", ""]) assert.match(shot(language).error, /^language must be a code/, language)
   })
 

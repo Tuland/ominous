@@ -39,7 +39,7 @@ them was changed here or the pool leaves a character out.
   a strategy (🎲 for the random ones): a switch picks Characters or Strategies, and a menu lists that group. With a strategy, also the **Next character** and **Picked from**, the pool, with how many characters are in play: a menu where a tick keeps a
   character in and no tick leaves it out (two always stay in).
 - **Timing:** **Card appears** and **Turns tense**, in seconds before the start (Turns tense 0 =
-  never), and **Full tense intro**.
+  never), and **Full tense animation**.
 - **Card:** the **Veil**, how dark the screen around the card gets: **Default** for the one of
   Omarchy's theme, or **Custom** and a slider from 0 (none) to 1 (black); and **Back from another
   monitor**, which brings a card you moved to another monitor back when the meeting starts.

@@ -55,7 +55,7 @@ Each label of the bar panel, its key in `ominous.json`, and the command that set
 | Join hosts | `joinServicesRemove`, `joinHostsAdd`, `joinHostsRemove` | `omarchy-shell ominous set 'joinServicesRemove ["Webex"]'` |
 | Card appears | `leadSeconds` | `omarchy-shell ominous set "leadSeconds 90"` |
 | Turns tense | `tenseSeconds` | `omarchy-shell ominous set "tenseSeconds 15"` (0 = never) |
-| Full tense intro | `fullTenseIntro` | `omarchy-shell ominous set "fullTenseIntro true"` |
+| Full tense animation | `fullTenseIntro` | `omarchy-shell ominous set "fullTenseIntro true"` |
 | Veil | `dim` | `omarchy-shell ominous set "dim 0.6"`, or `"dim theme"` for **Default**, the one of Omarchy's theme |
 | Back from another monitor | `returnWhenStarted` | `omarchy-shell ominous set "returnWhenStarted true"` |
 | Mode | `mode` | `omarchy-shell ominous mode "playful"` |
@@ -114,3 +114,4 @@ Older words for the same things, no longer used in the docs or the panel:
 | lead time | Card appears (`leadSeconds`) |
 | Come back when it starts | Back from another monitor (`returnWhenStarted`) |
 | Back from another monitor at start | Back from another monitor (`returnWhenStarted`) |
+| Full tense intro | Full tense animation (`fullTenseIntro`) |

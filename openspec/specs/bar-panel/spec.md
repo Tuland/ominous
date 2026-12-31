@@ -155,7 +155,7 @@ themes there are.
 The Timing section SHALL hold:
 - "Card appears" (`leadSeconds`), as seconds before the start, from 0 to 3600;
 - "Turns tense" (`tenseSeconds`), as seconds before the start, from 0 to 3600, where 0 means never;
-- "Full tense intro" (`fullTenseIntro`), with a tooltip that explains it.
+- "Full tense animation" (`fullTenseIntro`), with a tooltip that explains it.
 
 #### Scenario: Changing when the card appears
 - **WHEN** the user sets "Card appears" to 90

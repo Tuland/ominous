@@ -141,9 +141,13 @@ The card and the bar panel, tooltips and questions included, are in the language
 
 | To unlock | Code |
 |---|---|
+| Danish | `da` |
 | German | `de` |
 | Spanish | `es` |
 | French | `fr` |
+| Dutch | `nl` |
+| Polish | `pl` |
+| Ukrainian | `uk` |
 
 These were written by an AI and no person has checked them, so a text may be wrong.
 To use one when it is Omarchy's language, put `"allowAiTranslations": true` in [`ominous.json`](configuration.md). The

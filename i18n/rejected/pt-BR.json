@@ -15,6 +15,9 @@
     "aleatório": {"why": "says random, which a later strategy may not be", "by": "person"},
     "revezamento": {"why": "says in turn, but a daily strategy keeps one character for the whole day", "by": "checkers"}
   },
+  "ui.panel.row.fullTenseIntro": {
+    "intro": {"why": "what is whole is the animation, not the tension", "by": "person"}
+  },
   "ui.panel.result": {
     "limpar": {"why": "for a cache or a history, not for taking out what a file holds", "by": "person"}
   },

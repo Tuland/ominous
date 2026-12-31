@@ -1,0 +1,20 @@
+{
+  "ui.panel.tip.openConfig": {
+    "herfra i filen": {
+      "why": "two places in a row, from here and in the file: which one the setting is in stays unclear",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.result.reset": {
+    "er tilbage til": {
+      "why": "reads as English; one says that they are put back",
+      "by": "checkers"
+    }
+  },
+  "ui.card.button.back": {
+    "Forrige skærm": {
+      "why": "the usual words for the previous page of an app",
+      "by": "checkers"
+    }
+  }
+}

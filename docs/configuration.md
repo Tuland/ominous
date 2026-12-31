@@ -14,7 +14,7 @@ only when you ask it to: **Save to config file** in the bar panel, or `omarchy-s
 | `joinHostsRemove` | Join hosts | `[]` | Single hosts to take out of `joinHosts`. |
 | `leadSeconds` | Card appears | `60` | How long before the start the card appears (0–3600). |
 | `tenseSeconds` | Turns tense | `15` | How long before the start the card turns from relaxed to tense (0–3600). `0` = never. |
-| `fullTenseIntro` | Full tense intro | `false` | `true` = the card may turn tense earlier than `tenseSeconds`, while it is already open, so the tense intro plays whole. See [Tense timing](#tense-timing). |
+| `fullTenseIntro` | Full tense animation | `false` | `true` = the card may turn tense earlier than `tenseSeconds`, while it is already open, so the tense intro plays whole. See [Tense timing](#tense-timing). |
 | `dim` | Veil | Omarchy's theme | Opacity of the veil over the rest of the monitor, `0`–`1`. Unset = the veil of Omarchy's theme. |
 | `returnWhenStarted` | Back from another monitor | `false` | `true` = a card [set aside](usage.md#set-the-card-aside) on another monitor comes back, with the veil and the keyboard, when its meeting starts. A card counting down to close stays aside. |
 | `mode` | Mode | `"playful"` ([older installs](#defaults-across-versions): `"professional"`) | `"professional"` or `"playful"`: the mode used until you first flip the switch on the card. |

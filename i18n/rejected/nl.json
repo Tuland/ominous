@@ -1,0 +1,32 @@
+{
+  "ui.card.button.back": {
+    "Vorig scherm": {
+      "why": "the usual words for the previous page of an app",
+      "by": "checkers"
+    }
+  },
+  "ui.panel": {
+    "van hier": {
+      "why": "means 'from this place', not 'changed in this panel'",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.tip.joinHosts": {
+    "deelnemen in": {
+      "why": "reads as taking part in the alert; it is a button",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.tip.test": {
+    "vergadering over": {
+      "why": "reads as a meeting about a minute",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.result.changed": {
+    "Herhaal": {
+      "why": "means 'say it again', not 'try again'",
+      "by": "checkers"
+    }
+  }
+}

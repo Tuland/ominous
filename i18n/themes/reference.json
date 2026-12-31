@@ -13,30 +13,31 @@
   "theme.marine": {
     "must": [
       "Never a quotation from a film.",
-      "Talks like any soldier on duty: never a motto, an oath, a chant or a war cry of a real army, unit or militia, past or present."
+      "Talks like any soldier on duty: never a motto, an oath, a chant or a war cry of a real army, unit or militia, past or present.",
+      "He is in barracks, never in battle: what is coming is an inspection, a superior or trouble, never an attack. What people understand counts, not a single word: a saying everybody uses for trouble on the way is fine, even when it names a weapon."
     ],
-    "note": "Speaker: a battle-worn soldier in a helmet, on guard. Military radio talk: clipped, no pleasantries. Use the barracks words everybody in your country knows, from military service or from dubbed war films; leave out the ones that belong to one army or one time."
+    "note": "Speaker: a soldier in a worn helmet, on guard at the barracks, who fears an inspection more than anything. Clipped, no pleasantries. Use the barracks words everybody in your country knows, from military service or from films about it; leave out the ones that belong to one army or one time."
   },
   "theme.marine.relaxed": {
     "en": "All clear.",
     "where": "Card, line under the countdown",
     "when": "Relaxed: calm face, the card has just appeared",
     "must": ["Not 'everything is clean' or 'everything is understood'."],
-    "note": "A sentry's report: no enemy in sight.",
+    "note": "A sentry's report: nothing to report, no superior in sight.",
     "max": 59, "ideal": 40
   },
   "theme.marine.tense": {
-    "en": "Incoming.",
+    "en": "Look sharp.",
     "where": "Card, line under the countdown",
     "when": "Tense: eyes darting, a drop of sweat",
-    "note": "The warning shouted when shells or enemies approach. Here the enemy is the meeting.",
+    "note": "The moment before an inspection: an officer is about to walk in, be ready. Here the officer is the meeting.",
     "max": 59, "ideal": 40
   },
   "theme.marine.angry": {
     "en": "YOU'RE AWOL, MARINE!",
     "where": "Card, line under the countdown",
     "when": "Angry: eyes on fire, flames, he yells",
-    "note": "Shouted, hence the capitals. AWOL = absent without leave, not where you should be: being late for a meeting becomes a military matter. He turns into the drill sergeant of a war film. Write what a sergeant would really shout in your language, not the name of a crime in the law books; Italian barks the order to move and calls the reader a slacker. Put a rank where people shout it, or leave it out. AWOL itself stays only where people know it.",
+    "note": "Shouted, hence the capitals. AWOL = absent without leave, not where you should be: being late for a meeting becomes a military matter. He turns into the drill sergeant of a film about recruits. Write what a sergeant would really shout in your language, not the name of a crime in the law books; Italian barks the order to move and calls the reader a slacker. Put a rank where people shout it, or leave it out. AWOL itself stays only where people know it.",
     "max": 59, "ideal": 40
   },
 

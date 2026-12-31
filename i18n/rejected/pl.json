@@ -1,0 +1,32 @@
+{
+  "ui.card.button.back": {
+    "Poprzedni ekran": {
+      "why": "the usual words for the previous page of an app",
+      "by": "checkers"
+    }
+  },
+  "ui.card.notice.changed": {
+    "Zmieniono": {
+      "why": "impersonal, while the other notices agree with the meeting",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.row.pool": {
+    "Wybierane spośród": {
+      "why": "left hanging: the word it governs is missing",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.tip.joinHosts": {
+    "zaznaczone": {
+      "why": "reads as a ticked box",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.tip.openConfig": {
+    "z tego panelu": {
+      "why": "any setting of the panel, not one changed here",
+      "by": "checkers"
+    }
+  }
+}

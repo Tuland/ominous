@@ -57,7 +57,7 @@
 
   "ui.card.notice": {
     "must": ["The subject is the meeting: the words agree with it."],
-    "note": "One bold line under the countdown: what just changed in the calendar while the card was open."
+    "note": "One bold line under the countdown: what just changed in the calendar while the card was open. A form without a subject, where your language uses one for a finished action (Ukrainian 'скасовано'), respects the rule: no word in it agrees with anything else. Use one form in all the notices."
   },
   "ui.card.notice.changed": {
     "en": "Changed in your calendar: %1",
@@ -160,7 +160,7 @@
     "where": "Card, third button, in place of Next monitor",
     "when": "The card is on the other monitor",
     "must": ["Not 'previous page'."],
-    "note": "Brings the card back to the monitor it was moved from. The button is on the other one, so a word for 'here' names the wrong monitor.",
+    "note": "Brings the card back to the monitor it was moved from. The button is on the other one, so a word for 'here' names the wrong monitor. Where the word for 'screen' is also a page of an app, say 'monitor'.",
     "ideal": 8
   },
 
@@ -184,7 +184,8 @@
     "must": ["A security warning: clear before elegant, no abbreviations.", "It is clear that the URL is what may be fake, not the warning or the meeting."],
     "disambiguation": {
       "fake": "made to look like the address of another site, to deceive; not 'untrue' and not 'wrong'"
-    }
+    },
+    "note": "Where your language has another alphabet, its own letters are not unusual: say that the name of the site has letters that are not Latin."
   },
 
   "ui.card.hint": {

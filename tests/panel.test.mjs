@@ -25,7 +25,7 @@ describe("bar panel model", () => {
     assert.deepEqual(plain(m.buttons.map((b) => b.label)), ["Test card", "Open config"])
     assert.match(m.buttons[0].tooltip, /one minute away.*“Card appears” is for real meetings/)
     for (const b of [...m.buttons, ...m.moreButtons]) assert.ok(b.tooltip.length > 0, b.label + " has a tooltip")
-    assert.deepEqual(plain(m.sections[2].rows.map((r) => r.label)), ["Card appears", "Turns tense", "Full tense intro"])
+    assert.deepEqual(plain(m.sections[2].rows.map((r) => r.label)), ["Card appears", "Turns tense", "Full tense animation"])
   })
 
   test("always-visible rows, with and without a strategy; the rest behind More settings", () => {
@@ -428,16 +428,16 @@ describe("panel keys and file-only keys", () => {
 // `display` for the veil with a percent, the calendars, the join hosts and the pool.
 const SCENE_LABELS = {
   basic: ["Only meetings with a link", "Calendars · All calendars", "Join hosts · Built-in list", "Mode", "Playful character",
-          "Card appears", "Turns tense", "Full tense intro", "Veil", "Back from another monitor"],
+          "Card appears", "Turns tense", "Full tense animation", "Veil", "Back from another monitor"],
   more: ["Only meetings with a link", "Calendars · All calendars", "Join hosts · Built-in list", "Mode", "Playful character",
-         "Card appears", "Turns tense", "Full tense intro", "Veil", "Back from another monitor"],
+         "Card appears", "Turns tense", "Full tense animation", "Veil", "Back from another monitor"],
   strategy: ["Only meetings with a link", "Calendars · All calendars", "Join hosts · Built-in list", "Mode", "Playful character",
-             "Next character", "Picked from · 2 / 3", "Card appears", "Turns tense", "Full tense intro", "Veil",
+             "Next character", "Picked from · 2 / 3", "Card appears", "Turns tense", "Full tense animation", "Veil",
              "Back from another monitor"],
   changed: ["Only meetings with a link", "Calendars · 1 / 2", "Join hosts · Built-in list", "Mode", "Playful character",
-            "Card appears", "Turns tense", "Full tense intro", "Veil · 80%", "Back from another monitor"],
+            "Card appears", "Turns tense", "Full tense animation", "Veil · 80%", "Back from another monitor"],
   file: ["Only meetings with a link", "Calendars · All calendars", "Join hosts · Built-in list", "Mode", "Playful character",
-         "Card appears", "Turns tense", "Full tense intro", "Veil", "Back from another monitor"]
+         "Card appears", "Turns tense", "Full tense animation", "Veil", "Back from another monitor"]
 }
 const sceneRows = (scene) => {
   const run = { ready: true, holdSeconds: 0, demoStartMs: now, demoSeconds: 20, demoPanel: null }

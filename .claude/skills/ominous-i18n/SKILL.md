@@ -96,7 +96,8 @@ writes or chooses, and steps 5 and 6 are not needed.
    from. The best sources are people who complain about their own office: they are of today, and nobody's work.
    Series, films and their dubbing give the type and the tone, never a line, a name or a catchphrase. For the
    soldier, old barracks words that everybody uses now, such as the ones for a slacker. For a language with one file
-   for several countries, a type and words that all of them know.
+   for several countries, a type and words that all of them know. Search in the language itself. For many languages a
+   quick search finds little: before you write that something was not found, make a deeper one and read the pages.
 3. **Three ideas for each line**, in the character's voice, not three wordings of one. One of them is always plain,
    with no reference. At most one touch of local colour in a line: more sounds like an imitation.
 4. **The filter.** Drop a line that breaks a `must` or the `max`, that sounds wrong said aloud, or that makes people
@@ -112,8 +113,9 @@ writes or chooses, and steps 5 and 6 are not needed.
    unless a reader hears an imitation in it, or three lines that are not one person. Anything else goes to the
    maintainer before the pull request, a doubt on the bark and a line written by a reader included, once it has passed
    step 4. For each line: what it says word by word, what it recalls there (a punishment of the military service, a
-   cliché of the office), the readers' reasons and your advice. "None" from both: one more round of three ideas, then
-   the maintainer.
+   cliché of the office), the readers' reasons and your advice. The list opens by saying that every line in it is new
+   and that one stays for each place, the others are dropped. A line you shortened or changed after the readers is one
+   they have not seen: the list says so. "None" from both: one more round of three ideas, then the maintainer.
 
 The shiba only barks, with one word, so it needs no three ideas: write its three lines, and ask the readers what
 their brief says about it.

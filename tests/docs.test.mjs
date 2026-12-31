@@ -265,7 +265,8 @@ describe("glossary", () => {
   // docs/glossary.md: one name for one thing, in the panel, the commands and the docs.
   const glossary = read("docs/glossary.md")
   const section = (title) => (glossary.split(/^## /m).find((s) => s.startsWith(title + "\n")) || "")
-  const retired = ["sample", "notification", "scrim", "skip", "lead time", "Come back when it starts", "Back from another monitor at start"]
+  const retired = ["sample", "notification", "scrim", "skip", "lead time", "Come back when it starts", "Back from another monitor at start",
+    "Full tense intro"]
   // User docs: README and the pages at the top of docs/.
   const userDocs = ["README.md", ...docs]
 

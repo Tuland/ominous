@@ -239,9 +239,9 @@
     "max": 8
   },
   "ui.panel.row.fullTenseIntro": {
-    "en": "Full tense intro",
+    "en": "Full tense animation",
     "where": "Panel, name of a setting",
-    "note": "A switch: the tense phase starts a little earlier, so its first animation is seen whole. Say that the animation is whole: 'animation' is the clearer word (Italian 'Animazione completa')."
+    "note": "A switch: the tense phase starts a little earlier, so its first animation is seen whole. What is whole is the animation, not the tension."
   },
   "ui.panel.row.dim": {
     "en": "Veil",
@@ -479,7 +479,7 @@
   "ui.panel.tip.joinHosts": {
     "en": "Meeting sites where Join is the first choice on the card.",
     "where": "Panel, tooltip of 'Join hosts'",
-    "note": "Join is ui.card.button.join."
+    "note": "Join is ui.card.button.join: say that it is a button, already selected."
   },
   "ui.panel.tip.mode": {
     "en": "Professional or playful card; M on the card switches it too.",
@@ -498,7 +498,7 @@
   },
   "ui.panel.tip.fullTenseIntro": {
     "en": "Lets the tense phase (the second of three: relaxed, tense, angry) start a little earlier, so the character's tense animation plays from its beginning.",
-    "where": "Panel, tooltip of 'Full tense intro'"
+    "where": "Panel, tooltip of 'Full tense animation'"
   },
   "ui.panel.tip.dim": {
     "en": "How dark the screen around the card gets. The default comes from Omarchy's theme.",
@@ -571,7 +571,8 @@
   },
   "ui.panel.tip.openConfig": {
     "en": "Opens ominous.json in your editor. To change from the file a setting made here, save or reset it first.",
-    "where": "Panel, tooltip of 'Open config'"
+    "where": "Panel, tooltip of 'Open config'",
+    "note": "'Here' is this panel: say 'changed here in the panel', well apart from 'in the file'."
   },
   "ui.panel.ask": {
     "note": "A question over the panel, with two buttons. Clear before elegant: it changes the user's file or settings."
