@@ -4,6 +4,7 @@ import assert from "node:assert/strict"
 import { readdirSync, readFileSync } from "node:fs"
 import { describe, test } from "node:test"
 import { blank } from "../tools/code-metrics.mjs"
+import { textsOf } from "../tools/i18n.mjs"
 import { L, T, TEXTS, V, plain, shippedCharacters } from "./helpers.mjs"
 
 const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8")
@@ -24,14 +25,14 @@ describe("the card's lines", () => {
   })
 
   test("the time and place", () => {
-    assert.equal(V.timeLine(at(9, 5), 0, ""), "09:05")
-    assert.equal(V.timeLine(at(9, 5), at(10, 0), ""), "09:05 – 10:00")
-    assert.equal(V.timeLine(at(9, 5), at(10, 0), "Room 1"), "09:05 – 10:00   Room 1")
-    assert.equal(V.timeLine(at(23, 59), 0, "Room 1"), "23:59   Room 1")
+    assert.equal(V.timeLine(T, at(9, 5), 0, ""), "09:05")
+    assert.equal(V.timeLine(T, at(9, 5), at(10, 0), ""), "09:05 – 10:00")
+    assert.equal(V.timeLine(T, at(9, 5), at(10, 0), "Room 1"), "09:05 – 10:00   Room 1")
+    assert.equal(V.timeLine(T, at(23, 59), 0, "Room 1"), "23:59   Room 1")
   })
 
   test("a time that is no time is empty, as Qt writes it", () => {
-    for (const ms of [NaN, Infinity, 1e300, 8.7e15]) assert.equal(V.clockTime(ms), "", String(ms))
+    for (const ms of [NaN, Infinity, 1e300, 8.7e15]) assert.equal(V.clockTime(T, ms), "", String(ms))
   })
 
   test("the buttons and the mode switch", () => {
@@ -86,8 +87,8 @@ describe("the replies the service built", () => {
     said("reset", { ...L.resetCommand("all", {}), failed: [] }, all)
     said("reset", { ...L.resetCommand("all", {}), failed: ["overrides.json"] }, "could not clear overrides.json; the rest is " + all)
     said("mode", L.modeCommand("playful"), "mode: playful; applies from the next alert")
-    said("demo", L.demoCommand("0"), "demo ended")
-    said("demo", L.demoCommand("basic 5"), "ok")
+    said("demo", L.demoCommand("0", []), "demo ended")
+    said("demo", L.demoCommand("basic 5", []), "ok")
     said("calendars", { kind: "reading" }, "reading the calendars")
     for (const verb of ["test", "preview"]) {
       said(verb, { kind: "ok" }, "ok")
@@ -245,7 +246,7 @@ describe("no reply says \"undefined\"", () => {
     const keys = ["mode", "dim"]
     const outcomes = {
       test: [{ kind: "ok" }, { kind: "failed" }],
-      preview: [L.previewPayload("no-phase", 0), { kind: "ok" }, { kind: "failed" }],
+      preview: [L.previewCommand("no-phase", ["en"]), L.previewCommand("angry lang=xx", ["en"]), { kind: "ok" }, { kind: "failed" }],
       themes: [fromService("cmdThemes", { kind: "list", catalog: NAMES.map((name) => ({ name, source: "shipped" })),
                                           effective: { professional: "classic", playful: "shuffle" }, rotation: { exclude: ["boss"], next: "shiba" } })],
       theme: ["", "shuffle professional", "nobody", "reset", "reset playful", "shiba playful", "marine professional"].map(theme),
@@ -255,7 +256,7 @@ describe("no reply says \"undefined\"", () => {
               { ...L.resetCommand("all", {}), ...fromService("cmdReset", { failed }) }],
       mode: ["", "playful"].map(L.modeCommand),
       hold: ["soon", "0", "30"].map((spec) => L.holdCommand(spec, 0)),
-      demo: ["", "0", "basic 5"].map(L.demoCommand),
+      demo: ["", "0", "basic 5", "basic 5 lang=xx"].map((spec) => L.demoCommand(spec, ["en"])),
       config: [fromService("cmdConfig", { kind: "text", text: "{}" })],
       save: [{ kind: "unreadable" }, { kind: "changed" }, L.sizeRefusal(L.MAX_CONFIG_CHARS + 1), L.saveRefusal({ error: "broken", ignoredKeys: [] }),
              L.saveRefusal({ error: "", ignoredKeys: keys }), L.saveRefusal({ error: "", ignoredKeys: Array(9).fill("dim") }),
@@ -408,5 +409,119 @@ describe("texts are only in view/", () => {
                      ["2: ok", "4: Dismiss"])
     assert.deepEqual(plain(textsInLogic('import { a } from "./b c.mjs"\n// "not this"\nexport function f() {\n  return "a word" + "id" + "Dismiss"\n}\n')),
                      [{ name: "f", at: "4: a word" }, { name: "f", at: "4: Dismiss" }])
+  })
+})
+
+// Every line of the card and of the panel, in a language, with the values given to them.
+const NOW = at(9, 0)
+const VALUES = { title: "Quarterly planning", place: "Room", calendar: "work", host: "meet.example.com" }
+// The functions of view/card.mjs that give no line of the card: a value, or words that reach it in the payload.
+const NOT_LINES = ["clockTime", "clockLabel", "cardTitle", "characterLines", "testMeeting", "previewMeeting"]
+const CARD_LINES = {
+  headline: (t, v) => [V.headline(t, false, v.calendar), V.headline(t, true, "")],
+  timeLine: (t, v) => [V.timeLine(t, at(10, 0), at(10, 30), v.place), V.timeLine(t, at(10, 0), 0, "")],
+  countdown: (t) => [at(9, 10), NOW, at(8, 50)].map((ms) => V.countdown(t, ms, NOW)),
+  countdownSample: (t) => [V.countdownSample(t, false), V.countdownSample(t, true)],
+  noticeText: (t) => L.NOTICE_KINDS.flatMap((kind) => [0, NOW + 9000].map((closes) =>
+    V.noticeText(t, { kind, fields: ["title", "place"], closeInSeconds: 0, movedToMs: NOW + 90_000_000 }, NOW, closes))),
+  linkWarning: (t, v) => [v.host, "xn--e1afmkfd.example"].map((host) => V.linkWarning(t, { host, recognized: false })),
+  keyHints: (t) => [V.keyHints(t, { aside: true, hasLink: true, canMove: true }), V.keyHints(t, { aside: false, hasLink: true, canMove: true })]
+}
+const buttons = (t, v) => [V.text(t, "ui.card.button.join", [v.host])]
+// What a menu lists, named by the user, by a site or by a character, goes where its own letters go.
+const NAME_MENUS = ["calendars", "joinHosts", "themes.playful", "next", "pool"]
+const panelLines = (t) => {
+  const run = { ready: true, holdSeconds: 0, demoStartMs: NOW, demoSeconds: 20, demoPanel: null }
+  const models = Object.keys(L.DEMO_SCENES).map((scene) => V.panelModel(t, L.demoStatus(scene, run), NOW))
+  // Two more headers: a meeting of another day, and no OmaCal.
+  const status = L.demoStatus("basic", run)
+  models.push(V.panelModel(t, { ...status, nextStart: new Date(NOW + 90_000_000).toISOString() }, NOW), V.panelModel(t, null, NOW),
+    V.panelModel(t, { ...status, nextStart: null, agendaSource: "", agendaSources: { omacal: { error: "notFound" } } }, NOW))
+  const ofRow = (r) => [r.label + r.labelValue, r.display, r.unit, r.tooltip, r.note, r.caption, ...(r.groups || []).map((g) => g.title),
+    ...(r.menu || []).map((o) => o.description), ...(NAME_MENUS.includes(r.key) && r.key !== "calendars" ? [] : r.options || []).map((o) => o.label)]
+  return models.flatMap((m) => [m.header.line, m.header.tip, m.header.caption, m.tooltip, m.fileLine, m.moreLabels.open, m.moreLabels.closed,
+    ...m.sections.flatMap((s) => [s.title, ...s.rows.flatMap(ofRow)]), ...[...m.buttons, ...m.moreButtons].flatMap((b) => [b.label, b.tooltip])])
+}
+const resultLines = (t) => [
+  ...Object.keys(V.REFUSED_LINES).map((kind) => ["save", { kind }]),
+  ...L.OUTCOMES.save.flatMap((kind) => [[], ["state.json", "themes.json"]].map((failed) =>
+    ["save", { kind, failed, file: "ominous.json.bak", keys: ["leadSeconds", "dim", "a", "b", "c", ...failed] }])),
+  ["reset", { ...L.resetCommand("all", {}), failed: ["state.json"] }]
+].map(([verb, o]) => V.resultLine(t, verb, o))
+const everyLine = (t, v = VALUES) => [...Object.values(CARD_LINES).flatMap((lines) => lines(t, v)), ...buttons(t, v), ...panelLines(t), ...resultLines(t)]
+  .filter((s) => s !== undefined && s !== "" && s !== V.PANEL_TITLE)   // the plugin's name alone is no line
+
+const DIRECTION = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/
+// A made-up language: every letter and digit of the English is a Hebrew one, the values' marks aside.
+const MADE_UP = {
+  find: (key, count) => T.find(key, count).replace(/%[1-9]|[A-Za-z0-9]/g, (c) => c[0] === "%" ? c : "\u05d0"),
+  weekday: () => "\u05d9\u05d5\u05dd", rightToLeft: true, digits: (s) => L.withDigits(s, "\u06f0"), separator: "\u060c "
+}
+/** A line without its isolated values, the innermost first. */
+const ownWords = (s) => { for (;;) { const less = s.replace(/\u2068[^\u2068\u2069]*\u2069/g, ""); if (less === s) return s; s = less } }
+
+describe("a line that mixes scripts", () => {
+  test("every line of the card is in this check", () => {
+    const card = [...read("view/card.mjs").matchAll(/^export function (\w+)/gm)].map((m) => m[1])
+    assert.deepEqual([...Object.keys(CARD_LINES), ...NOT_LINES].sort(), card.sort())
+  })
+
+  test("in Latin letters it holds no direction character", () => {
+    for (const code of ["en", ...L.RELEASED_LANGUAGES]) for (const s of everyLine(textsOf(code))) assert.doesNotMatch(s, DIRECTION, code)
+  })
+
+  test("a Hebrew value is isolated, and nothing else", () => {
+    const place = "\u05d7\u05d3\u05e8", calendar = "\u05e2\u05d1\u05d5\u05d3\u05d4 (2)"
+    assert.equal(V.timeLine(T, at(10, 0), at(10, 30), place), "10:00 – 10:30   \u2068" + place + "\u2069")
+    assert.equal(V.headline(T, false, calendar), "MEETING  ·  \u2068" + calendar + "\u2069")
+    assert.equal(V.text(T, "ui.card.button.join", [place]), "Join on \u2068" + place + "\u2069")
+    assert.equal(everyLine(T, { ...VALUES, place, calendar }).filter((s) => DIRECTION.test(s)).length, 2)
+  })
+
+  test("from right to left it opens on the right, its values are isolated and its digits are the language's", () => {
+    const lines = everyLine(MADE_UP)
+    assert.ok(lines.length > 200, String(lines.length))
+    for (const s of lines) {
+      assert.match(s, /^[\u200f\u05d0-\u05ea]/, "opens the other way: " + JSON.stringify(s))
+      assert.doesNotMatch(ownWords(s), /[A-Za-z\u2068\u2069]/, "a value is not isolated: " + JSON.stringify(s))
+      // A value made of values has no letter of its own to say its direction.
+      assert.doesNotMatch(s, /\u2068\u2068/, "a list in a line opens the other way: " + JSON.stringify(s))
+      // The Persian zero is a dot: "· ۱ / ۲" reads as 10 / 2.
+      assert.doesNotMatch(s, /\u00b7[ \u200f\u2066-\u2069]*[\u06f0-\u06f9]|[\u06f0-\u06f9][ \u200f\u2066-\u2069]*\u00b7/, "a dot beside a number: " + JSON.stringify(s))
+      // A site keeps its own.
+      assert.doesNotMatch(s.replaceAll("8x8", ""), /[0-9]/, "Latin digits: " + JSON.stringify(s))
+    }
+  })
+
+  test("what the user wrote keeps its digits", () => {
+    assert.equal(V.timeLine(MADE_UP, at(10, 5), 0, "Room 4"), "\u200f\u06f1\u06f0:\u06f0\u06f5   \u2068Room 4\u2069")
+  })
+
+  test("each line of a longer text opens on its side, and an empty one stays empty", () => {
+    assert.equal(V.line(MADE_UP, "\u05d0?\n\nominous.json \u05d0"), "\u05d0?\n\n\u200fominous.json \u05d0")
+    assert.equal(V.line(T, "a\n\u05d0"), "a\n\u05d0")
+  })
+
+  test("the names of a list have the language's separator", () => {
+    const names = (t) => V.noticeText(t, { kind: "changed", fields: ["title", "place"], closeInSeconds: 0, movedToMs: 0 }, 0, 0)
+    assert.match(names(T), /title, place/)
+    assert.match(names({ ...T, separator: "\u3001" }), /title\u3001place/)
+  })
+
+  test("beside a number in digits of its own, no dot that reads as a zero", () => {
+    const count = (t) => V.panelModel(t, L.demoStatus("changed", { ready: true, holdSeconds: 0, demoStartMs: NOW, demoSeconds: 20, demoPanel: null }), NOW)
+      .sections[0].rows.find((r) => r.key === "calendars").labelValue
+    assert.equal(count(T), " \u00b7 1 / 2")
+    assert.equal(count(MADE_UP), ": \u2068\u200f\u06f1 / \u06f2\u2069")
+  })
+
+  test("the mark of a closed More settings points where the line goes", () => {
+    assert.deepEqual([V.moreLabels(T, false).closed[0], V.moreLabels(MADE_UP, false).closed.slice(0, 2)], ["\u25b8", "\u200f\u25c2"])
+  })
+
+  test("a name in the panel's line is cleaned, and the line keeps its own marks", () => {
+    const line = (t) => V.resultLine(t, "save", { kind: "not-written", file: "a\u202eb\nc" })
+    assert.equal(line(T), "Not saved: a b c cannot be written")
+    assert.ok(line(MADE_UP).includes("\u2068a b c\u2069"))
   })
 })

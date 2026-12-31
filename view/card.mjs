@@ -5,7 +5,7 @@ import { PHASES } from "../logic/config.mjs"
 import { pad2 } from "../logic/dates.mjs"
 import { displayHost } from "../logic/links.mjs"
 import { hasOwn } from "../logic/values.mjs"
-import { text } from "./texts.mjs"
+import { isolate, line, list, text } from "./texts.mjs"
 /** @import { Notice, NoticeKind } from "../logic/card.mjs" */
 /** @import { Lines } from "../logic/config.mjs" */
 /** @import { Texts } from "./texts.mjs" */
@@ -13,12 +13,13 @@ import { text } from "./texts.mjs"
 /**
  * A time as "HH:mm", local.
  *
+ * @param {Texts} texts The texts in the language in use.
  * @param {number} ms The time, epoch milliseconds.
  * @returns {string} "" for a time a Date cannot hold: a payload can carry any number.
  */
-export function clockTime(ms) {
+export function clockTime(texts, ms) {
   var d = new Date(ms)
-  return isFinite(d.getTime()) ? pad2(d.getHours()) + ":" + pad2(d.getMinutes()) : ""
+  return isFinite(d.getTime()) ? texts.digits(pad2(d.getHours()) + ":" + pad2(d.getMinutes())) : ""
 }
 
 /**
@@ -31,7 +32,7 @@ export function clockTime(ms) {
  */
 export function clockLabel(texts, ms, nowMs) {
   var d = new Date(ms)
-  return d.toDateString() === new Date(nowMs).toDateString() ? clockTime(ms) : texts.weekday(d.getDay()) + " " + clockTime(ms)
+  return d.toDateString() === new Date(nowMs).toDateString() ? clockTime(texts, ms) : line(texts, texts.weekday(d.getDay()) + " " + clockTime(texts, ms))
 }
 
 /**
@@ -43,7 +44,7 @@ export function clockLabel(texts, ms, nowMs) {
  * @returns {string}
  */
 export function headline(texts, started, calendar) {
-  return text(texts, started ? "ui.card.headline.started" : "ui.card.headline.before") + (calendar !== "" ? "  \u00b7  " + calendar : "")
+  return text(texts, started ? "ui.card.headline.started" : "ui.card.headline.before") + (calendar !== "" ? "  \u00b7  " + isolate(texts, calendar) : "")
 }
 
 /**
@@ -60,13 +61,14 @@ export function cardTitle(texts, title) {
 /**
  * The line under the title: from when to when, and where.
  *
+ * @param {Texts} texts The texts in the language in use.
  * @param {number} startMs Meeting start, epoch milliseconds.
  * @param {number} endMs Meeting end, epoch milliseconds, or 0 when unknown.
  * @param {string} location The place, or "".
  * @returns {string}
  */
-export function timeLine(startMs, endMs, location) {
-  return clockTime(startMs) + (endMs > 0 ? " \u2013 " + clockTime(endMs) : "") + (location !== "" ? "   " + location : "")
+export function timeLine(texts, startMs, endMs, location) {
+  return line(texts, clockTime(texts, startMs) + (endMs > 0 ? " \u2013 " + clockTime(texts, endMs) : "") + (location !== "" ? "   " + isolate(texts, location) : ""))
 }
 
 /**
@@ -82,7 +84,7 @@ export function countdown(texts, startMs, nowMs) {
   var diff = Math.round((Number(startMs) - nowMs) / 1000)
   if (diff === 0) return text(texts, "ui.card.countdown.now")
   var abs = Math.abs(diff)
-  return text(texts, diff > 0 ? "ui.card.countdown.before" : "ui.card.countdown.started", [Math.floor(abs / 60) + ":" + pad2(abs % 60)])
+  return text(texts, diff > 0 ? "ui.card.countdown.before" : "ui.card.countdown.started", [texts.digits(Math.floor(abs / 60) + ":" + pad2(abs % 60))])
 }
 
 /**
@@ -117,9 +119,9 @@ export var NOTICE_FIELD_TEXTS = {
  */
 export var NOTICES = {
   changed: function(texts, n) {
-    return text(texts, "ui.card.notice.changed", [n.fields.map(function(f) {
+    return text(texts, "ui.card.notice.changed", [list(texts, n.fields.map(function(f) {
       return text(texts, NOTICE_FIELD_TEXTS[/** @type {keyof typeof NOTICE_FIELD_TEXTS} */ (f)])
-    }).join(", ")])
+    }))])
   },
   moved: function(texts, n, nowMs) { return text(texts, "ui.card.notice.moved", [clockLabel(texts, n.movedToMs, nowMs)]) },
   removed: function(texts) { return text(texts, "ui.card.notice.removed") },
@@ -140,8 +142,8 @@ export var NOTICES = {
  */
 export function noticeText(texts, notice, nowMs, closesAtMs) {
   if (!notice || typeof notice.kind !== "string" || !hasOwn(NOTICES, notice.kind)) return ""
-  var line = NOTICES[notice.kind](texts, notice, nowMs)
-  return closesAtMs > 0 ? text(texts, "ui.card.notice.closing", [line, Math.max(0, Math.ceil((closesAtMs - nowMs) / 1000))]) : line
+  var said = NOTICES[notice.kind](texts, notice, nowMs)
+  return closesAtMs > 0 ? text(texts, "ui.card.notice.closing", [said, Math.max(0, Math.ceil((closesAtMs - nowMs) / 1000))]) : said
 }
 
 /**
@@ -167,12 +169,14 @@ export function linkWarning(texts, target) {
  * @returns {string}
  */
 export function keyHints(texts, card) {
-  if (card.aside) return "\udb80\udf0c  " + text(texts, "ui.card.aside.keyboardFree")
-  var hints = [text(texts, "ui.card.key.enter") + "  " + text(texts, "ui.card.hint.confirm"),
-               text(texts, "ui.card.key.escape") + "  " + text(texts, "ui.card.hint.dismiss"), "M  " + text(texts, "ui.card.hint.mode")]
-  if (card.hasLink) hints.unshift("\u2190 \u2192  " + text(texts, "ui.card.hint.choose"))
-  if (card.canMove) hints.push("N  " + text(texts, "ui.card.hint.nextMonitor"))
-  return hints.join("    ")
+  if (card.aside) return line(texts, "\udb80\udf0c  " + text(texts, "ui.card.aside.keyboardFree"))
+  /** @param {string} key @param {string} does The key of its text. */
+  var hint = function(key, does) { return isolate(texts, key) + "  " + isolate(texts, text(texts, does)) }
+  var hints = [hint(text(texts, "ui.card.key.enter"), "ui.card.hint.confirm"), hint(text(texts, "ui.card.key.escape"), "ui.card.hint.dismiss"),
+               hint("M", "ui.card.hint.mode")]
+  if (card.hasLink) hints.unshift(hint("\u2190 \u2192", "ui.card.hint.choose"))
+  if (card.canMove) hints.push(hint("N", "ui.card.hint.nextMonitor"))
+  return line(texts, hints.join("    "))
 }
 
 /**
@@ -186,8 +190,8 @@ export function characterLines(texts, name) {
   /** @type {Lines} */
   var lines = {}
   PHASES.forEach(function(p) {
-    var line = texts.find("theme." + name + "." + p)
-    if (line !== "") lines[p] = line
+    var said = texts.find("theme." + name + "." + p)
+    if (said !== "") lines[p] = said
   })
   return lines
 }

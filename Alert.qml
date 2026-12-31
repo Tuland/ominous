@@ -31,7 +31,7 @@ Item {
   property var shell: null
   property var manifest: null
 
-  readonly property Texts texts: Texts { allowAi: root.allowAiTranslations }
+  readonly property Texts texts: Texts { allowAi: root.allowAiTranslations; asked: root.language }
 
   // ---- What the current alert is about (from the payload; see Logic.normalizePayload)
   property bool opened: false
@@ -45,6 +45,8 @@ Item {
   // host makes of them.
   property var joinHosts: []
   property bool allowAiTranslations: false
+  // The language of this card alone, "" for Omarchy's (`preview`, a screenshot).
+  property string language: ""
   // The card's monitor (a Quickshell screen), or null while it has none; and the compositor's
   // entry for it, null until Hyprland lists that monitor. The window shows only with both.
   property var targetScreen: null
@@ -179,6 +181,7 @@ Item {
     root.url = p.url
     root.joinHosts = p.joinHosts
     root.allowAiTranslations = p.allowAiTranslations
+    root.language = p.language
     root.selected = Logic.initialSelection(root.url, root.target.recognized)
     root.dim = p.dim
     root.leadSeconds = p.leadSeconds
@@ -434,6 +437,9 @@ Item {
       color: root.cardColor
       borderSpec: Border.surfaceSpec("notifications", "border", Commons.Color.notifications.border, Math.max(2, Style.space(3)))
       padding: Style.space(28)
+      // Turns round anchors, rows and the alignment of the texts; what is placed by `x` follows by hand.
+      LayoutMirroring.enabled: root.texts.rightToLeft
+      LayoutMirroring.childrenInherit: true
 
       MouseArea { anchors.fill: parent; onClicked: {} }
 
@@ -477,7 +483,7 @@ Item {
 
       PhaseSprite {
         id: sprite
-        x: Math.round(card.contentLeftInset)
+        x: Math.round(root.texts.rightToLeft ? card.width - card.contentRightInset - sprite.width : card.contentLeftInset)
         // Centred on the text from the title to the last line before the buttons (Logic.spriteTop).
         y: content.y + Logic.spriteTop(titleText.y + titleText.topPadding, buttonsGap.y, sprite.height, 0)
         theme: root.theme
@@ -497,7 +503,7 @@ Item {
 
       Column {
         id: content
-        x: card.contentLeftInset + root.spriteReserve
+        x: card.contentLeftInset + (root.texts.rightToLeft ? 0 : root.spriteReserve)
         y: card.contentTopInset
         width: card.width - card.contentLeftInset - card.contentRightInset - root.spriteReserve
         // Grouped rhythm: each line carries the gap above it, so a hidden line takes its gap along.
@@ -515,10 +521,12 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             text: View.headline(root.texts, root.started, root.calendar)
             textFormat: Text.PlainText
+            horizontalAlignment: Text.AlignLeft
             color: root.mutedColor
             font.family: Style.font.family
             font.pixelSize: Style.font.body
-            font.letterSpacing: 1.5
+            // Never between letters that a script joins.
+            font.letterSpacing: Logic.hasRightToLeft(headline.text) ? 0 : 1.5
             maximumLineCount: 1
             elide: Text.ElideRight
             // Calendar text: combining marks stacked on a letter must not draw outside the line.
@@ -544,6 +552,7 @@ Item {
           topPadding: Style.space(10)
           text: View.cardTitle(root.texts, root.title)
           textFormat: Text.PlainText
+          horizontalAlignment: Text.AlignLeft
           color: root.textColor
           font.family: Style.font.family
           font.pixelSize: Math.round(root.hero * 1.3)
@@ -557,8 +566,9 @@ Item {
         Text {
           width: parent.width
           topPadding: Style.space(6)
-          text: View.timeLine(root.startMs, root.endMs, root.location)
+          text: View.timeLine(root.texts, root.startMs, root.endMs, root.location)
           textFormat: Text.PlainText
+          horizontalAlignment: Text.AlignLeft
           color: root.mutedColor
           font.family: Style.font.family
           font.pixelSize: Style.font.heading
@@ -574,6 +584,7 @@ Item {
           topPadding: Style.space(16)
           text: View.countdown(root.texts, root.startMs, root.nowMs)
           textFormat: Text.PlainText
+          horizontalAlignment: Text.AlignLeft
           color: root.signalColor
           font.family: Style.font.family
           font.pixelSize: Math.round(root.hero * 2)
@@ -592,6 +603,7 @@ Item {
           topPadding: Style.space(4)
           text: View.noticeText(root.texts, root.notice, root.nowMs, root.closesAtMs)
           textFormat: Text.PlainText
+          horizontalAlignment: Text.AlignLeft
           color: root.signalColor
           font.family: Style.font.family
           font.pixelSize: Style.font.title
@@ -608,6 +620,7 @@ Item {
           topPadding: Style.space(4)
           text: root.phaseSpec.caption
           textFormat: Text.PlainText
+          horizontalAlignment: Text.AlignLeft
           // The text color: the phase color stays on the countdown, the notice and the buttons.
           color: root.textColor
           font.family: Style.font.family
@@ -632,6 +645,7 @@ Item {
           bottomPadding: Style.space(10)
           text: View.linkWarning(root.texts, root.target)
           textFormat: Text.PlainText
+          horizontalAlignment: Text.AlignLeft
           color: root.signalColor
           font.family: Style.font.family
           font.pixelSize: Style.font.title
@@ -691,6 +705,7 @@ Item {
           // Set aside, the card has no keyboard: the text and the phase color say so.
           text: View.keyHints(root.texts, { aside: root.aside, hasLink: root.url !== "", canMove: root.canMove })
           textFormat: Text.PlainText
+          horizontalAlignment: Text.AlignLeft
           color: root.aside ? root.signalColor : root.mutedColor
           font.family: Style.font.family
           // Larger while aside, so the eye does not skip it.

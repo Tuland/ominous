@@ -11,14 +11,15 @@ import "../view/index.mjs" as View
  * the always-visible rows of View.PANEL_ROWS by section, "More settings" with the other rows and
  * three buttons, then the two buttons. Every string comes from the model (View.panelModel) or
  * View.text. Every Text is plain, one line and elided, since calendar names are free strings; what
- * tells the user something to do is a Note, which wraps, and so is a row's caption.
+ * tells the user something to do is a Note, which wraps, and so is a row's caption. Every Text says
+ * its alignment: without one it goes where its first letter goes.
  *
- * Laid out as the shell's own panels: one left edge for everything, a PanelSectionHeader per
- * section, and each setting on one line (name left, control right, Reset between them when
- * the value was set here), with a menu or a list under it only when needed; what a
- * name leaves unsaid is its tooltip. Rows behind a closed "More settings" are not created, so
- * the keyboard never reaches them. Save and Reset settings ask first, in a ConfirmDialog laid
- * over the panel that takes every key while it is open.
+ * Laid out as the shell's own panels: one edge for everything, a PanelSectionHeader per section, and
+ * each setting on one line (its name where a line starts in the language shown, its control at the
+ * other end, Reset between them when the value was set here), with a menu or a list under it only when
+ * needed; what a name leaves unsaid is its tooltip. Rows behind a closed "More settings" are not
+ * created, so the keyboard never reaches them. Save and Reset settings ask first, in a ConfirmDialog
+ * laid over the panel that takes every key while it is open.
  *
  * In: `texts` (Texts), `model` (View.panelModel), `bar`, `reply` (the last save or reset reply), `viewTop` and
  * `viewHeight` (the part on screen, inside a scroll view).
@@ -235,6 +236,7 @@ Item {
     visible: text !== ""
     width: parent ? parent.width : 0
     textFormat: Text.PlainText
+    horizontalAlignment: Text.AlignLeft
     wrapMode: Text.Wrap
     // Room for View.RESULT_LINE_MAX characters, the longest text BarWidget gives.
     maximumLineCount: 10
@@ -261,6 +263,7 @@ Item {
       width: parent.width
       text: panel.model.header.title
       textFormat: Text.PlainText
+      horizontalAlignment: Text.AlignLeft
       elide: Text.ElideRight
       maximumLineCount: 1
       color: Commons.Color.foreground
@@ -273,6 +276,7 @@ Item {
       width: parent.width
       text: panel.model.header.line
       textFormat: Text.PlainText
+      horizontalAlignment: Text.AlignLeft
       elide: Text.ElideRight
       maximumLineCount: 1
       color: Commons.Color.foreground
@@ -461,6 +465,7 @@ Item {
               anchors.verticalCenter: parent.verticalCenter
               text: row.modelData.label + row.modelData.labelValue
               textFormat: Text.PlainText
+              horizontalAlignment: Text.AlignLeft
               elide: Text.ElideRight
               maximumLineCount: 1
               color: Commons.Color.foreground
@@ -515,6 +520,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 text: row.modelData.unit || ""
                 textFormat: Text.PlainText
+                horizontalAlignment: Text.AlignLeft
                 elide: Text.ElideRight
                 maximumLineCount: 1
                 color: Commons.Color.foreground
@@ -602,6 +608,7 @@ Item {
             width: row.width
             text: View.text(panel.texts, "ui.panel.host.bad")
             textFormat: Text.PlainText
+            horizontalAlignment: Text.AlignLeft
             elide: Text.ElideRight
             maximumLineCount: 1
             color: Commons.Color.foreground
@@ -635,6 +642,7 @@ Item {
             width: row.width
             text: row.modelData.note || ""
             textFormat: Text.PlainText
+            horizontalAlignment: Text.AlignLeft
             elide: Text.ElideRight
             maximumLineCount: 1
             color: Commons.Color.accent

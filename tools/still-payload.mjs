@@ -1,19 +1,19 @@
 #!/usr/bin/env node
 // Prints the payload of a still card for tools/shoot-card.sh, built from logic/.
 //   tools/still-payload.mjs <mode> <phase> <theme-file> <title> <link> <notice> <frame> [language]
-// The character says its lines in <language> (default "en"), released or not: whoever takes a
-// picture of a language asks for it. A theme file whose name is no shipped character's keeps its
+// The card and the character's lines are in <language> (default "en"), released or not, as in a
+// `preview` with `lang=`: whoever takes a picture of a language asks for it. A theme file whose name is no shipped character's keeps its
 // own captions.
 // <notice> is empty (none) or any kind of NOTICE_KINDS in logic/card.mjs; STILL_NOTICES has one sample
 // for each (tests/tools.test.mjs checks that the two lists match). Every time comes from a fixed
 // clock face of today, never from now, so the same arguments give the same picture: the meeting
 // runs 10:00-10:30, relaxed and tense are drawn at 09:50:30, angry at 10:01:35, a move goes to
-// 13:00. The phase is held as `preview` holds it (Logic.previewPayload). A closing notice carries
+// 13:00. The phase is held as `preview` holds it (Logic.PREVIEW_PHASES). A closing notice carries
 // no link, as the service sends it (Logic.closingFollow). Exit status: 0 done, 2 bad usage.
 import { readFileSync } from "node:fs"
 import { basename } from "node:path"
 import { pathToFileURL } from "node:url"
-import { textsOf } from "./i18n.mjs"
+import { FOLDER, textsOf } from "./i18n.mjs"
 import { L, V } from "./logic.mjs"
 
 /**
@@ -48,19 +48,20 @@ export const STILL_NOTICES = {
  * The payload of a still card.
  *
  * @param {{mode: string, phase: string, themeFile: string, title: string, link: string, notice: string, frame: number, language?: string}} a
- *   `notice` is "" for none; `language` is a code of i18n/, English when left out.
+ *   `notice` is "" for none; `language` is a language's code, "en" when left out; the card of one without texts is in English.
  * @returns {{payload?: Object<string, *>, error?: string}} The payload, or why the arguments are refused.
  */
 export function stillPayload({ mode, phase, themeFile, title, link, notice, frame, language = "en" }) {
   if (!L.MODES.includes(mode)) return { error: "mode must be one of: " + L.MODES.join(", ") }
   if (!L.PHASES.includes(phase)) return { error: "phase must be one of: " + L.PHASES.join(", ") }
   if (notice !== "" && !Object.hasOwn(STILL_NOTICES, notice)) return { error: "notice must be one of: " + L.NOTICE_KINDS.join(", ") }
+  if (!L.isLanguageCode(language)) return { error: "language must be a code, such as it or pt-BR" }
   const sample = notice === "" ? null : STILL_NOTICES[notice]
   // The config defaults, with the values that hold the phase on top, as `preview` does.
   const config = L.normalizeConfig({})
-  const timing = { leadSeconds: config.leadSeconds, tenseSeconds: config.tenseSeconds, ...L.previewPayload(phase).overrides }
+  const timing = { leadSeconds: config.leadSeconds, tenseSeconds: config.tenseSeconds, ...L.PREVIEW_PHASES[phase].overrides }
   const read = (file) => JSON.parse(readFileSync(file, "utf8"))
-  const lines = V.characterLines(textsOf(language, true), basename(themeFile, ".json"))
+  const lines = V.characterLines(textsOf(language, false, FOLDER, true), basename(themeFile, ".json"))
   return {
     payload: {
       notice: sample, title, location: "Room 4", calendar: "work",
@@ -68,7 +69,7 @@ export function stillPayload({ mode, phase, themeFile, title, link, notice, fram
       startMs: at(10, 0), endMs: at(10, 30),
       still: { nowMs: phase === "angry" ? at(10, 1, 35) : at(9, 50, 30), frame },
       leadSeconds: timing.leadSeconds, tenseSeconds: timing.tenseSeconds,
-      dim: 1, mode, allowAiTranslations: true,
+      dim: 1, mode, language,
       themes: { professional: read("themes/classic.json"), playful: L.withCaptions({ phases: {}, ...read(themeFile) }, undefined, lines) },
     },
   }

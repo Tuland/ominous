@@ -184,6 +184,7 @@ already in use. A changed file is read again at the next poll.
 ```bash
 omarchy-shell ominous test                     # a synthetic meeting one minute away: all three phases in a minute
 omarchy-shell ominous preview "tense playful"  # land in one phase and stay there
+omarchy-shell ominous preview "tense lang=it"  # the same, in another language of Ominous
 omarchy-shell shell hide io.github.tuland.ominous        # close the card from a terminal
 omarchy-shell ominous status                   # JSON: config, mode, themes, counts, next start, errors
 omarchy-shell ominous config                   # your complete config with comments, defaults filled in; writes nothing; see configuration.md
@@ -207,20 +208,24 @@ omarchy-shell ominous hold 30                  # hold real alerts for 30 s (at m
 omarchy-shell ominous demo "more 20"           # the bar panel with made-up data for 20 s (at most 60), for screenshots; demo 0 ends it
 ```
 
-`preview` takes `<relaxed|tense|angry> [professional|playful] [title...]`. Without a mode it uses
-the current one and saves nothing; a long title is a quick way to check that text fits.
+`preview` takes `<relaxed|tense|angry> [professional|playful] [lang=<code>] [title...]`. Without a mode
+it uses the current one and saves nothing; a long title is a quick way to check that text fits.
+`lang=<code>` shows that card in a language of Ominous, ready to use or not, and nothing else changes:
+Omarchy, the bar panel and the next card keep their language. A code Ominous has no texts for is
+refused, with the ones it has.
 
 `hold` is for development: while it lasts no alert opens and an open card is not updated, and
 it ends by itself (a shell restart ends it too). A meeting due meanwhile alerts right after,
 if its alert window is still open. `status` shows the seconds left as `holdSeconds`.
 
-`demo` is for development too: `demo "<scene> <seconds>"` opens the bar panel on the focused
+`demo` is for development too: `demo "<scene> <seconds> [lang=<code>]"` opens the bar panel on the focused
 monitor with made-up settings (calendars `work@example.com` and `Personal`, the built-in join
 hosts, the shipped characters, a start 30 minutes away) and one of five looks: `basic` (the rows
 always shown), `more` ("More settings" open), `strategy` (a strategy, the next character and
 "Picked from" with one character left out), `changed` (settings changed here, with their
 Reset) or `file` (as `basic`, with a calendar file named `work@example.com`, three days old, as
-the source). The panel takes the keyboard while it is open. The demo ends by itself after at most
+the source). `lang=<code>` is as in `preview`; the words of Omarchy's own controls, such as
+"11 selected" in a menu, stay in Omarchy's language. The panel takes the keyboard while it is open. The demo ends by itself after at most
 60 seconds, with `demo 0`, when you close the panel (Close all windows included), or with a shell restart; meanwhile `status`
 shows the made-up settings (with `demoScene`, `demoSeconds` and `demoPanel`, where the panel is
 in a capture of its monitor), and every command that would change a setting or a file, open a

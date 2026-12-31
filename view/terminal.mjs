@@ -308,6 +308,16 @@ export function readBackText(keys) {
   return "nothing saved: ominous.json read back different (" + (keys.length > 0 ? keys.join(", ") : "the file") + "); "
 }
 
+/**
+ * How `preview` and `demo` refuse a language there are no texts for.
+ *
+ * @param {{asked: string, languages: string[]}} o The code asked for, and the ones there are.
+ * @returns {string}
+ */
+export function noLanguageText(o) {
+  return "no texts in " + quoted(o.asked) + "; lang= takes one of: " + o.languages.join(", ")
+}
+
 /** What any command answers when it is refused before it runs. @type {Record<typeof COMMAND_REFUSALS[number], (o: {verb: string}) => string>} */
 export var REFUSAL_REPLIES = {
   demo: function() { return "demo running: nothing changed" },
@@ -327,7 +337,8 @@ export var REPLIES = {
     failed: function() { return "failed" }
   },
   preview: {
-    usage: function() { return "usage: preview <" + PHASES.join("|") + "> [" + MODES.join("|") + "] [title...]" },
+    usage: function() { return "usage: preview <" + PHASES.join("|") + "> [" + MODES.join("|") + "] [lang=<code>] [title...]" },
+    language: noLanguageText,
     ok: function() { return "ok" },
     failed: function() { return "failed" }
   },
@@ -380,9 +391,10 @@ export var REPLIES = {
   },
   demo: {
     usage: function() {
-      return 'demo takes "<scene> <seconds>": a scene (' + Object.keys(DEMO_SCENES).join(", ") + ") and whole seconds from 1 to "
+      return 'demo takes "<scene> <seconds> [lang=<code>]": a scene (' + Object.keys(DEMO_SCENES).join(", ") + ") and whole seconds from 1 to "
         + DEMO_MAX_SECONDS + "; demo 0 ends it"
     },
+    language: noLanguageText,
     ended: function() { return "demo ended" },
     started: function() { return "ok" }
   },

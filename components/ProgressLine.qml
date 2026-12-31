@@ -23,6 +23,7 @@ Rectangle {
   color: line.trackColor
 
   Rectangle {
+    anchors.left: parent.left
     width: line.width * line.fraction
     height: parent.height
     radius: parent.radius

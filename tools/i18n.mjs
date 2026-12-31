@@ -29,8 +29,9 @@ import { createHash } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { pathToFileURL } from "node:url"
 import { localDay } from "../logic/dates.mjs"
-import { RELEASED_LANGUAGES, showsLanguage } from "../logic/languages.mjs"
+import { RELEASED_LANGUAGES, listSeparator, showsLanguage, withDigits } from "../logic/languages.mjs"
 import { HIDDEN_CHARACTERS } from "../logic/values.mjs"
+/** @import { Texts } from "../view/texts.mjs" */
 import { writeOrCheck } from "./generated.mjs"
 /** @typedef {string | Object<string, string>} Entry  A text, or its plural forms by category. */
 /**
@@ -112,37 +113,49 @@ export const allAreas = (read) => Object.assign({}, ...Object.keys(AREAS).map(re
 export const languages = (folder = FOLDER) => [...new Set(Object.keys(AREAS).flatMap((area) => readdirSync(new URL(area + "/", folder))))]
   .filter((file) => file.endsWith(".json") && !["en.json", "reference.json"].includes(file)).map((file) => file.slice(0, -5)).sort()
 
+// From Omarchy's list of languages, which is not there on GitHub: the languages written from right to
+// left, and the zero of those with digits of their own. The live block "language" ties them to it.
+const RIGHT_TO_LEFT = ["ar", "fa", "he", "ur"]
+/** @type {Object<string, string>} */
+const ZEROS = { bn: "\u09e6", fa: "\u06f0" }
+
 /**
- * The texts of a language, with the two functions of components/Texts.qml, read from the same files
+ * The texts of a language, with what components/Texts.qml gives, read from the same files
  * and with the same choice: the language, its base language, English, and English for a text of a
- * language that may not show.
+ * language that may not show. With `asked`, as with that component's own `asked`: the language, released
+ * or not, then English.
  *
  * @param {string} code The language's code, such as "it" or "pt-BR".
  * @param {boolean} [allowAi] As `allowAiTranslations`: a language that is not released shows too.
  * @param {URL} [folder]
- * @returns {{find: (key: string, count?: *) => string, weekday: (day: number) => string}}
+ * @param {boolean} [asked] For one preview or one demo: no base language, whatever `allowAi`.
+ * @returns {Texts}
  */
-export function textsOf(code, allowAi = false, folder = FOLDER) {
-  const layers = [...new Set([code, code.split("-")[0], "en"])].map((language) => ({
-    language, texts: allAreas((area) => readJson(area + "/" + language + ".json", folder)), form: new Intl.PluralRules(language)
+export function textsOf(code, allowAi = false, folder = FOLDER, asked = false) {
+  const layers = [...new Set(asked ? [code, "en"] : [code, code.split("-")[0], "en"])].map((language) => ({
+    language, texts: allAreas((area) => readJson(area + "/" + language + ".json", folder)), form: new Intl.PluralRules(asked ? "en" : language)
   }))
   const english = layers[layers.length - 1]
   /** @param {(layer: typeof english) => *} has @returns {typeof english} The first layer that has what is asked, when it may show; else English. */
   const layerWith = (has) => {
     const first = layers.find(has)
-    return first && showsLanguage(first.language, allowAi) ? first : english
+    return first && showsLanguage(first.language, allowAi || asked) ? first : english
   }
   /** @param {typeof english} layer @param {string} key @param {*} count @returns {string} */
   const textIn = ({ texts, form }, key, count) => {
     const entry = Object.hasOwn(texts, key) ? texts[key] : ""
     return typeof entry === "string" ? entry : entry[form.select(Math.abs(Math.trunc(Number(count) || 0)))] || entry.other || ""
   }
-  // A language with no text in the panel has English days too.
-  const days = new Intl.DateTimeFormat(layerWith(({ texts }) => Object.keys(texts).some((key) => key.startsWith(AREAS.panel))) === english ? "en" : code, { weekday: "short", timeZone: "UTC" })
+  // A language with no text in the panel has English days, digits, direction and lists too.
+  const shown = layerWith(({ texts }) => Object.keys(texts).some((key) => key.startsWith(AREAS.panel))) === english ? "en" : code
+  const days = new Intl.DateTimeFormat(shown, { weekday: "short", timeZone: "UTC" })
   return {
     find: (key, count) => textIn(layerWith((layer) => textIn(layer, key, count) !== ""), key, count),
     // 4 January 1970 was a Sunday, day 0.
-    weekday: (day) => days.format(new Date(Date.UTC(1970, 0, 4 + day)))
+    weekday: (day) => days.format(new Date(Date.UTC(1970, 0, 4 + day))),
+    rightToLeft: RIGHT_TO_LEFT.includes(shown),
+    digits: (text) => withDigits(text, ZEROS[shown] || ""),
+    separator: listSeparator(shown)
   }
 }
 

@@ -36,8 +36,11 @@ BarWidget {
   // The md-bomb glyph (U+F0691), the same in every state.
   readonly property string icon: "\uDB81\uDE91"
 
-  // English until a status says that the user asked for more.
-  readonly property Texts texts: Texts { allowAi: root.status?.config?.allowAiTranslations === true }
+  // English until a status says that the user asked for more; a demo may ask for its own language.
+  readonly property Texts texts: Texts {
+    allowAi: root.status?.config?.allowAiTranslations === true
+    asked: root.status?.demo?.language ?? ""
+  }
 
   property bool panelOpen: false
   // Looked up as the widget loads, every 5 s until found, and whenever the panel opens: the
@@ -185,11 +188,11 @@ BarWidget {
   function shown(verb: string, spec: string): bool { return verb === "save" || (verb === "reset" && spec === "all") }
 
   /**
-   * Shows one line in the panel, cleaned: a name in it can come from outside.
+   * Shows one line in the panel.
    *
-   * @param line The line.
+   * @param line The line, its names already cleaned.
    */
-  function showReply(line: string): void { settingsPanel.reply = Logic.cleanText(line, View.RESULT_LINE_MAX) }
+  function showReply(line: string): void { settingsPanel.reply = line }
 
   /**
    * Sends one command from the panel: to the service, else through IPC. After a save or a reset
@@ -244,7 +247,7 @@ BarWidget {
     stdout: StdioCollector { id: commandOut; waitForEnd: true }
     onExited: {
       if (!root) return
-      if (root.shown(root.running[0], root.running[1])) root.showReply(commandOut.text.slice(0, 4096))
+      if (root.shown(root.running[0], root.running[1])) root.showReply(Logic.cleanText(commandOut.text.slice(0, 4096), View.RESULT_LINE_MAX))
       // Refused during a demo: the row shows the status's value again, not what was clicked. A demo
       // that began after the last status read needs nothing: the next read builds the rows again.
       if (root.status && root.status.demoScene) settingsPanel.snapBack()
@@ -305,6 +308,9 @@ BarWidget {
 
     Flickable {
       id: scroller
+      // The direction of the language shown, over the one KeyboardPanel takes from Omarchy's.
+      LayoutMirroring.enabled: root.texts.rightToLeft
+      LayoutMirroring.childrenInherit: true
       width: parent ? parent.width : 0
       height: panel.contentHeight - panel.verticalContentInset
       contentWidth: scroller.width
@@ -342,8 +348,10 @@ BarWidget {
 
     SettingsPanel {
       id: settingsPanel
-      // Beside the scroll bar, never under it.
-      width: scroller.width - (scroller.interactive ? scrollBar.width + Style.spacing.sm : 0)
+      // Beside the scroll bar, never under it: the bar is on the left from right to left.
+      readonly property real barRoom: scroller.interactive ? scrollBar.width + Style.spacing.sm : 0
+      x: root.texts.rightToLeft ? settingsPanel.barRoom : 0
+      width: scroller.width - settingsPanel.barRoom
       texts: root.texts
       model: root.model
       demo: root.holdingDemo

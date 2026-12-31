@@ -8,7 +8,7 @@
 //   values ........ the checks of untrusted values, cleaned text, values as text
 //   links ......... meeting links and hosts: what Join recognizes and what may open
 //   dates ......... the bound of a time, two digits, the local calendar day
-//   languages ..... the released languages: which ones show by themselves
+//   languages ..... which languages show, the code of one asked for, its digits and lists
 //   config ........ ominous.json: its keys, defaults, checks, printed form and schema
 //   overrides ..... the panel's settings over the config file, and save
 //   agenda ........ what alerts, OmaCal's calendar list

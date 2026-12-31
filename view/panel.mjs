@@ -3,7 +3,7 @@
 
 import { clockLabel } from "./card.mjs"
 import { keysToFix } from "./terminal.mjs"
-import { text } from "./texts.mjs"
+import { isolate, line, list, text } from "./texts.mjs"
 import { rotationPool } from "../logic/characters.mjs"
 import { MODES, STRATEGY_NAMES, isCharacterName, isStrategy, isVeil } from "../logic/config.mjs"
 import { localDay } from "../logic/dates.mjs"
@@ -80,7 +80,7 @@ export var PANEL_ALWAYS = ["onlyWithLink", "calendars", "mode", "themes.playful"
 
 /** The panel's title: the plugin's name, the same in every language. */
 export var PANEL_TITLE = "Ominous"
-/** Between two things on one line of the panel. */
+/** Between two things on one line of the panel, each isolated. */
 export var SEPARATOR = " \u00b7 "
 
 /** The mode row's label for each mode (a test ties them to MODES). */
@@ -169,8 +169,20 @@ export function emojiOption(name, emoji) {
  * @returns {{open: string, closed: string}}
  */
 export function moreLabels(texts, changed) {
-  return { open: "\u25be " + text(texts, "ui.panel.button.more"),
-           closed: "\u25b8 " + text(texts, changed ? "ui.panel.button.moreChanged" : "ui.panel.button.more") }
+  return { open: line(texts, "\u25be " + text(texts, "ui.panel.button.more")),
+           closed: line(texts, (texts.rightToLeft ? "\u25c2 " : "\u25b8 ") + text(texts, changed ? "ui.panel.button.moreChanged" : "ui.panel.button.more")) }
+}
+
+/**
+ * How many of how many, as "2 / 3", in the direction of the language.
+ *
+ * @param {Texts} texts The texts in the language in use.
+ * @param {number} some
+ * @param {number} all
+ * @returns {string}
+ */
+export function countOf(texts, some, all) {
+  return line(texts, texts.digits(some + " / " + all))
 }
 
 /**
@@ -273,7 +285,7 @@ export function calendarsRow(ctx) {
     if (!known.some(function(k) { return k.value === v })) known.push({ value: v, label: v })
   })
   /** @param {string[]} list */
-  var calText = function(list) { return list.length === 0 ? text(ctx.texts, "ui.panel.value.allCalendars") : list.length + " / " + known.length }
+  var calText = function(list) { return list.length === 0 ? text(ctx.texts, "ui.panel.value.allCalendars") : countOf(ctx.texts, list.length, known.length) }
   var r = settingRow(ctx, "calendars", chosen)
   if (ctx.status.agendaSource === CALENDAR_FILE_SOURCE.name) {
     // `calendars` names OmaCal's calendars: nothing to choose or write until OmaCal is back.
@@ -283,9 +295,9 @@ export function calendarsRow(ctx) {
     r.options = []
     r.menu = []
     r.chooseStart = []
-    r.caption = (Array.isArray(ctx.status.calendarList) ? ctx.status.calendarList : []).map(function(/** @type {*} */ c) {
-      return c ? cleanText(c.name, CALENDAR_TEXT_MAX) : ""
-    }).join(SEPARATOR)
+    r.caption = line(ctx.texts, (Array.isArray(ctx.status.calendarList) ? ctx.status.calendarList : []).map(function(/** @type {*} */ c) {
+      return isolate(ctx.texts, c ? cleanText(c.name, CALENDAR_TEXT_MAX) : "")
+    }).join(SEPARATOR))
     r.note = chosen.length > 0 ? text(ctx.texts, "ui.panel.note.omacalChoice") : ""
     return { row: r, beside: true }
   }
@@ -320,7 +332,7 @@ export function joinHostsRow(ctx) {
   /** @type {Object<string, *>} */
   var r = { key: "joinHosts", value: menu.ticked,
             menu: menu.options.map(function(o) {
-              return { value: o.value, label: o.label, description: o.note !== "" ? text(ctx.texts, JOIN_NOTE_TEXTS[o.note]) : o.hosts.join(", ") }
+              return { value: o.value, label: o.label, description: o.note !== "" ? text(ctx.texts, JOIN_NOTE_TEXTS[o.note]) : list(ctx.texts, o.hosts) }
             }),
             // What joinDifferences reads, and the keys Reset clears.
             base: joinBase,
@@ -377,7 +389,7 @@ export function poolRow(ctx) {
   return { row: { key: "pool", items: items, caption: text(ctx.texts, "ui.panel.note.pool"),
                   menu: items.map(function(i) { return { value: i.name, label: emojiLabel(i.emoji, i.name) } }),
                   value: items.filter(function(i) { return !i.excluded }).map(function(i) { return i.name }),
-                  display: ctx.inPool.length + " / " + items.length },
+                  display: countOf(ctx.texts, ctx.inPool.length, items.length) },
            beside: true }
 }
 
@@ -406,7 +418,7 @@ export function secondsRow(ctx, row) {
   var r = settingRow(ctx, row.key, seconds)
   // Beside the number field, which shows the number itself.
   r.unit = text(ctx.texts, never ? "ui.panel.seconds.never" : "ui.panel.seconds.before")
-  r.display = never ? r.unit : seconds + " " + r.unit
+  r.display = never ? r.unit : line(ctx.texts, ctx.texts.digits(String(seconds)) + " " + r.unit)
   return { row: r, beside: false }
 }
 
@@ -473,7 +485,7 @@ export var ROW_BUILDERS = {
 /**
  * One row of PANEL_ROWS for a status: its builder's fields, then the fields every row has.
  * null when the row is not shown (the next character and the pool without a strategy) or its
- * control is unknown. `labelValue` is the display shown beside the label, for the rows whose
+ * control is unknown. `labelValue` is the display shown beside the label, after a separator, for the rows whose
  * control does not show their value.
  *
  * @param {PanelContext} ctx The context.
@@ -486,7 +498,8 @@ export function panelRow(ctx, row) {
   var r = built.row
   r.label = text(ctx.texts, row.label)
   r.control = row.control
-  r.labelValue = built.beside ? SEPARATOR + r.display : ""
+  // The Persian zero is a dot too: before a number, the separator would read as one more digit.
+  r.labelValue = built.beside ? (ctx.texts.digits("0") === "0" ? SEPARATOR : ": ") + isolate(ctx.texts, r.display) : ""
   r.always = PANEL_ALWAYS.indexOf(row.key) >= 0
   r.tooltip = row.tooltip ? text(ctx.texts, row.tooltip) : ""
   return r
@@ -537,7 +550,7 @@ export function panelModel(texts, status, nowMs) {
     return sec.rows.some(function(r) { return !r.always && r.resettable === true })
   })
   var outsideFile = Object.keys(ctx.sources).some(function(k) { return ctx.sources[k] === "panel" || ctx.sources[k] === "saved" })
-  return { ready: true, header: header, tooltip: PANEL_TITLE + SEPARATOR + header.line,
+  return { ready: true, header: header, tooltip: line(texts, isolate(texts, PANEL_TITLE) + SEPARATOR + isolate(texts, header.line)),
            sections: sections, buttons: panelButtons(texts, PANEL_BUTTONS), moreButtons: panelButtons(texts, PANEL_MORE_BUTTONS),
            moreChanged: changedBehind, moreLabels: moreLabels(texts, changedBehind), fileLine: outsideFile ? panelText(texts, "ui.panel.unsaved") : "" }
 }
@@ -618,6 +631,14 @@ export function panelButtons(texts, buttons) {
 // ---------------------------------------------------------------- After a save or a reset
 
 /**
+ * A name in a line about a save or a reset, cleaned: a key can come from ominous.json.
+ *
+ * @param {string} name The name.
+ * @returns {string}
+ */
+function resultValue(name) { return cleanText(name, RESULT_LINE_MAX) }
+
+/**
  * The line of a save or a reset that went through: another one when a state file kept its values.
  *
  * @param {string} done The key when every file was cleared.
@@ -625,7 +646,7 @@ export function panelButtons(texts, buttons) {
  * @returns {(texts: Texts, o: {failed: string[]}) => string}
  */
 export function doneLine(done, uncleared) {
-  return function(texts, o) { return o.failed.length > 0 ? text(texts, uncleared, [o.failed.join(", ")]) : text(texts, done) }
+  return function(texts, o) { return o.failed.length > 0 ? text(texts, uncleared, [list(texts, o.failed.map(resultValue))]) : text(texts, done) }
 }
 
 /** The panel's line when a command is refused before it runs. */
@@ -652,9 +673,9 @@ export var RESULT_LINES = {
     invalid: function(texts) { return text(texts, "ui.panel.result.invalid") },
     ignored: function(texts, o) {
       var more = o.keys.length - RESULT_KEYS_MAX
-      return text(texts, more > 0 ? "ui.panel.result.ignoredMore" : "ui.panel.result.ignored", [keysToFix(o.keys.slice(0, RESULT_KEYS_MAX)), more])
+      return text(texts, more > 0 ? "ui.panel.result.ignoredMore" : "ui.panel.result.ignored", [list(texts, o.keys.slice(0, RESULT_KEYS_MAX).map(function(k) { return resultValue(keysToFix([k])) })), more])
     },
-    "not-written": function(texts, o) { return text(texts, "ui.panel.result.notWritten", [o.file]) },
+    "not-written": function(texts, o) { return text(texts, "ui.panel.result.notWritten", [resultValue(o.file)]) },
     restored: function(texts) { return text(texts, "ui.panel.result.restored") },
     "not-restored": function(texts) { return text(texts, "ui.panel.result.notRestored") },
     nothing: doneLine("ui.panel.result.nothing", "ui.panel.result.nothingUncleared"),
@@ -665,7 +686,8 @@ export var RESULT_LINES = {
 
 /**
  * The line the panel shows after a command; the terminal words the same outcome in its own way
- * (replyText). A name in it can come from ominous.json: BarWidget.qml cleans the line.
+ * (replyText). A name in it can come from ominous.json: each is cleaned here (resultValue), as the
+ * line may hold direction characters of ours.
  *
  * @param {Texts} texts The texts in the language in use.
  * @param {string} verb The command.

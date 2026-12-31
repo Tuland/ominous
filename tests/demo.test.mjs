@@ -6,30 +6,51 @@ import { describe, test } from "node:test"
 import { L, T, V, plain, rows, row, shippedCharacters } from "./helpers.mjs"
 
 const start = new Date(2026, 11, 9, 10, 0).getTime()   // local time
-const run = (o = {}) => ({ ready: true, holdSeconds: 0, demoStartMs: start, demoSeconds: 20, demoPanel: null, ...o })
+const run = (o = {}) => ({ ready: true, holdSeconds: 0, demoStartMs: start, demoSeconds: 20, demoPanel: null, demoLanguage: "", ...o })
 const scenes = ["basic", "more", "strategy", "changed", "file"]
+const LANGUAGES = ["en", "it", "pt-BR"]
+const demo = (spec) => L.demoCommand(spec, LANGUAGES)
 
 describe("demo command", () => {
   test("each scene with whole seconds from 1 to 60 starts", () => {
     assert.deepEqual(Object.keys(L.DEMO_SCENES), scenes)
-    for (const s of scenes) assert.deepEqual(plain(L.demoCommand(s + " 30")), { kind: "started", scene: s, seconds: 30 })
-    assert.deepEqual(plain(L.demoCommand("basic 1")), { kind: "started", scene: "basic", seconds: 1 })
-    assert.deepEqual(plain(L.demoCommand("basic 60")), { kind: "started", scene: "basic", seconds: 60 })
-    assert.deepEqual(plain(L.demoCommand("  more   30 ")), { kind: "started", scene: "more", seconds: 30 })
+    for (const s of scenes) assert.deepEqual(plain(demo(s + " 30")), { kind: "started", scene: s, seconds: 30, language: "" })
+    assert.deepEqual(plain(demo("basic 1")), { kind: "started", scene: "basic", seconds: 1, language: "" })
+    assert.deepEqual(plain(demo("basic 60")), { kind: "started", scene: "basic", seconds: 60, language: "" })
+    assert.deepEqual(plain(demo("  more   30 ")), { kind: "started", scene: "more", seconds: 30, language: "" })
   })
 
   test("0 ends a demo", () => {
-    assert.deepEqual(plain(L.demoCommand("0")), { kind: "ended", scene: "", seconds: 0 })
-    assert.deepEqual(plain(L.demoCommand(" 0 ")), { kind: "ended", scene: "", seconds: 0 })
+    assert.deepEqual(plain(demo("0")), { kind: "ended", scene: "", seconds: 0, language: "" })
+    assert.deepEqual(plain(demo(" 0 ")), { kind: "ended", scene: "", seconds: 0, language: "" })
   })
 
   test("anything else is refused, with the scenes named", () => {
     for (const bad of ["party 30", "more 61", "more 0", "more 1.5", "more", "abc", "", undefined, null,
                        "more 30 x", "MORE 30", "constructor 30", "__proto__ 30", "more -5", "more 0x1"]) {
-      const r = L.demoCommand(bad)
+      const r = demo(bad)
       assert.deepEqual(plain(r), { kind: "usage" }, String(bad) + " is refused")
       for (const s of scenes) assert.ok(V.replyText("demo", r).includes(s), "the reply names " + s)
     }
+  })
+})
+
+describe("demo in a language", () => {
+  test("one there are texts for, after the seconds", () => {
+    assert.deepEqual(plain(demo("more 20 lang=it")), { kind: "started", scene: "more", seconds: 20, language: "it" })
+    assert.deepEqual(plain(demo(" more  20   lang=pt-BR ")), { kind: "started", scene: "more", seconds: 20, language: "pt-BR" })
+    for (const bad of ["more lang=it 20", "lang=it more 20", "more 20 it", "more 20 lang=it x", "0 lang=it", "party 20 lang=xx", "more 61 lang=it"])
+      assert.deepEqual(plain(demo(bad)), { kind: "usage" }, bad)
+  })
+
+  test("any other is refused, with the ones there are", () => {
+    for (const code of ["xx", "", "reference", "../it"])
+      assert.deepEqual(plain(demo("more 20 lang=" + code)), { kind: "language", asked: code, languages: LANGUAGES })
+    assert.equal(V.replyText("demo", demo("more 20 lang=xx")), 'no texts in "xx"; lang= takes one of: en, it, pt-BR')
+  })
+
+  test("the status carries it to the panel", () => {
+    assert.deepEqual(["", "it"].map((demoLanguage) => L.demoStatus("basic", run({ demoLanguage })).demo.language), ["", "it"])
   })
 })
 

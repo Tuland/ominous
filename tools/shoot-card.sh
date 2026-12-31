@@ -29,6 +29,7 @@
 # from 0, 0 by default; the phase's first when it has fewer). OMINOUS_SHOOT_WAIT sets the
 # seconds between summoning the card and the capture (a number from 0 to 30, 1.6 by default), for
 # the veil to turn opaque; too short a wait is refused while the veil is still fading in.
+# OMINOUS_SHOOT_LANG sets the card's language, a code of i18n/card/ (Omarchy's by default).
 
 set -u
 cd "$(dirname "$0")/.." || exit 2
@@ -40,9 +41,11 @@ theme=$1 mode=$2 phase=$3 out=$4 title=${5:-Quarterly planning} link=${6:-https:
 [[ -f $theme_file ]] || { echo "no theme file: $theme_file"; exit 1; }
 frame=${OMINOUS_SHOOT_FRAME:-0} wait=${OMINOUS_SHOOT_WAIT:-1.6}
 [[ $frame =~ ^[0-9]+$ ]] || { echo "OMINOUS_SHOOT_FRAME must be a whole number from 0: $frame" >&2; exit 2; }
-# The payload, from logic/ (tools/still-payload.mjs), the character's lines in Omarchy's language as
-# the rest of the card; it refuses an unknown mode, phase or notice.
-payload=$(node tools/still-payload.mjs "$mode" "$phase" "$theme_file" "$title" "$link" "$notice" "$frame" "$(omarchy_language)") || exit 2
+language=${OMINOUS_SHOOT_LANG:-$(omarchy_language)}
+[[ -z ${OMINOUS_SHOOT_LANG:-} || -f i18n/card/$language.json ]] || { echo "OMINOUS_SHOOT_LANG: no texts in $language (i18n/card/)" >&2; exit 2; }
+# The payload, from logic/ (tools/still-payload.mjs), the card and the character's lines in that
+# language; it refuses an unknown mode, phase or notice.
+payload=$(node tools/still-payload.mjs "$mode" "$phase" "$theme_file" "$title" "$link" "$notice" "$frame" "$language") || exit 2
 # At most 30 s: the hold lasts 60 s and is renewed only before each try, and a still card never
 # closes by itself, so a longer wait could let a real alert replace the card before the capture.
 if ! [[ $wait =~ ^([0-9]+(\.[0-9]*)?|\.[0-9]+)$ ]] || ! python3 -I -c 'import sys; sys.exit(float(sys.argv[1]) > 30)' "$wait"; then

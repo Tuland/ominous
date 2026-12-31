@@ -377,8 +377,10 @@ block "language"
 # The list of lookups is one module, read by the process and by node, whose answers must be the same.
 LANGUAGE_DIR=$BK/language
 LANGUAGE_REPO=$(cd "$(dirname "$0")/.." && pwd)
-# The user's allowAiTranslations in the process and in node, and the i18n/ node reads.
+# The user's allowAiTranslations in the process and in node, the language asked for one preview or
+# one demo ("" for none), and the i18n/ node reads.
 ALLOW_AI=false
+ASKED=""
 LANGUAGE_TEXTS=$LANGUAGE_DIR/i18n/
 #######################################
 # Writes the folder the process runs from.
@@ -394,6 +396,7 @@ export function lookups(card, others) {
     card.find("ui.card.button.dismiss"), others.find("ui.panel.button.reset"), others.find("theme.marine.angry"),
     ...[0, 1, 2].map((n) => others.find("ui.panel.file.days", n)),
     ...[0, 1, 2, 3, 4, 5, 6].map((day) => others.weekday(day)),
+    others.rightToLeft, others.digits("10:59"), others.separator,
     others.find("ui.card.none")
   ])
 }
@@ -406,14 +409,38 @@ import "lookups.mjs" as Lookups
 
 ShellRoot {
   Texts { id: texts; allowAi: Quickshell.env("ALLOW_AI") === "true" }
-  Component.onCompleted: console.log("texts: " + Lookups.lookups(texts, texts))
+  // Asked and cleared in one turn, as the service does for a preview.
+  Component.onCompleted: {
+    texts.asked = Quickshell.env("ASKED")
+    const asked = Lookups.lookups(texts, texts)
+    texts.asked = ""
+    console.log("after: " + Lookups.lookups(texts, texts))
+    console.log("texts: " + asked)
+  }
 }
 EOF
 }
 #######################################
-# Whether components/Texts.qml gives, in a language, what textsOf of tools/i18n.mjs gives for it.
+# Prints what textsOf of tools/i18n.mjs gives for the lookups.
 # Globals:
 #   LANGUAGE_DIR, LANGUAGE_REPO, LANGUAGE_TEXTS, ALLOW_AI
+# Arguments:
+#   The language of the panel's texts; the one of the card's; not empty when they are asked for.
+#######################################
+language_wanted() {
+  node --input-type=module -e '
+    import { pathToFileURL } from "node:url"
+    const [lookups, tool, folder, allowAi, code, card, asked] = process.argv.slice(1)
+    const { textsOf } = await import(pathToFileURL(tool).href)
+    const of = (code) => textsOf(code, allowAi === "true", pathToFileURL(folder), asked !== "")
+    console.log((await import(pathToFileURL(lookups).href)).lookups(of(card), of(code)))
+  ' "$LANGUAGE_DIR/lookups.mjs" "$LANGUAGE_REPO/tools/i18n.mjs" "$LANGUAGE_TEXTS" "$ALLOW_AI" "$1" "$2" "$3"
+}
+#######################################
+# Whether components/Texts.qml gives, in a language, what textsOf of tools/i18n.mjs gives for it; with
+# ASKED, first in the language asked for, then in Omarchy's again.
+# Globals:
+#   LANGUAGE_DIR, LANGUAGE_REPO, LANGUAGE_TEXTS, ALLOW_AI, ASKED
 # Arguments:
 #   Omarchy's language, such as "da".
 #   The language expected for the card's texts; the same without it.
@@ -422,23 +449,22 @@ EOF
 #   On a failure, what each of the two gave.
 #######################################
 language_gives() {
-  local pid got want text
+  local pid got want text after
   echo "$1" > "$LANGUAGE_DIR/language"
   # The process never ends by itself: it is stopped once its line is out, or after 15 s.
-  env -u WAYLAND_DISPLAY QT_QPA_PLATFORM=offscreen OMARCHY_LANGUAGE_FILE="$LANGUAGE_DIR/language" OMARCHY_PATH=/usr/share/omarchy ALLOW_AI="$ALLOW_AI" \
+  env -u WAYLAND_DISPLAY QT_QPA_PLATFORM=offscreen OMARCHY_LANGUAGE_FILE="$LANGUAGE_DIR/language" OMARCHY_PATH=/usr/share/omarchy ALLOW_AI="$ALLOW_AI" ASKED="$ASKED" \
     quickshell --no-color -p "$LANGUAGE_DIR/shell.qml" > "$LANGUAGE_DIR/out" 2>&1 &
   pid=$!
   wait_for 75 grep -q "texts: " "$LANGUAGE_DIR/out"
   kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
   got=$(sed -n 's/^.*texts: //p' "$LANGUAGE_DIR/out")
-  want=$(node --input-type=module -e '
-    import { pathToFileURL } from "node:url"
-    const [lookups, tool, folder, allowAi, code, card] = process.argv.slice(1)
-    const { textsOf } = await import(pathToFileURL(tool).href)
-    const of = (code) => textsOf(code, allowAi === "true", pathToFileURL(folder))
-    console.log((await import(pathToFileURL(lookups).href)).lookups(of(card), of(code)))
-  ' "$LANGUAGE_DIR/lookups.mjs" "$LANGUAGE_REPO/tools/i18n.mjs" "$LANGUAGE_TEXTS" "$ALLOW_AI" "$1" "${2:-$1}") || return 1
+  after=$(sed -n 's/^.*after: //p' "$LANGUAGE_DIR/out")
+  want=$(language_wanted "${ASKED:-$1}" "${2:-${ASKED:-$1}}" "$ASKED") || return 1
   [[ -n $got && $got == "$want" ]] || { echo "the shell gives ${got:-nothing}, i18n/ has $want" >&2; return 1; }
+  if [[ -n $ASKED ]]; then
+    want=$(language_wanted "$1" "$1" "") || return 1
+    [[ $after == "$want" ]] || { echo "after $ASKED the shell gives ${after:-nothing}, i18n/ has $want" >&2; return 1; }
+  fi
   for text in "${@:3}"; do
     [[ $got == *"$text"* ]] || { echo "no $text in $got" >&2; return 1; }
   done
@@ -457,6 +483,35 @@ want language && language_danish
 check "a language not released: all in English, weekdays too" language_gives da "" '"Dismiss"' '"Reset"' '"Tue"'
 language_asked() { local ALLOW_AI=true; language_gives da "" '"Luk nu"' '"Nulstil nu"' '"%1 dag"' '"tirs'; }
 check "the same with allowAiTranslations: its texts, forms and weekdays" language_asked
+# In language $1 of Omarchy, language $2 asked for one preview: the texts $3... are in the answer.
+language_preview() { local ASKED=$2; language_gives "$1" "" "${@:3}"; }
+check "Danish asked for one preview, though not released, with Omarchy in Italian; then Italian again" language_preview it da '"Luk nu"' '"Nulstil nu"' '"%1 dag"' '"tirs'
+check "English asked for with Omarchy in Italian: weekdays too" language_preview it en '"Dismiss"' '"Tue"'
+check "a language Ominous lacks asked for: all in English" language_preview it xx '"Dismiss"' '"Tue"'
+# A path in place of a code. The answer of node is not looked at: it takes the path as it is.
+language_no_path() {
+  mkdir -p "$LANGUAGE_DIR/outside" && echo '{"ui.card.button.dismiss": "OUTSIDE"}' > "$LANGUAGE_DIR/outside/xx.json" || return 1
+  language_preview it ../../outside/xx > /dev/null 2>&1
+  grep -qF 'texts: ["Dismiss",' "$LANGUAGE_DIR/out"
+}
+check "a path asked for in place of a code: no file is read, all in English" language_no_path
+# How a language is written, by Omarchy's list and by textsOf: from right to left, other digits, other
+# lists. In a made-up file of each, asked for one preview: the same as with Omarchy set to it, so an
+# update of Omarchy cannot part the two. The count of the lookups stays out: its form is Omarchy's.
+language_written() {
+  local code=$1 set asked
+  for area in card panel; do echo '{}' > "$LANGUAGE_DIR/i18n/$area/$code.json"; done
+  echo '{ "ui.panel.button.reset": "Nulstil nu" }' > "$LANGUAGE_DIR/i18n/panel/$code.json"
+  set=$(ALLOW_AI=true; language_gives "$code" "" "${@:2}" && cat "$LANGUAGE_DIR/out") || return 1
+  asked=$(ASKED=$code; language_gives it "" "${@:2}" && cat "$LANGUAGE_DIR/out") || return 1
+  set=$(sed -n 's/^.*texts: //p' <<<"$set"); asked=$(sed -n 's/^.*texts: //p' <<<"$asked")
+  [[ -n $set && $set == "$asked" ]] || { echo "Omarchy in $code gives $set, lang=$code $asked" >&2; return 1; }
+}
+check "Persian: from right to left, its digits and its comma, the same with lang=" language_written fa 'true,"۱۰:۵۹","، "'
+check "Bengali: its digits, the same with lang=" language_written bn 'false,"১০:৫৯",", "'
+check "Hebrew: from right to left, the same with lang=" language_written he 'true,"10:59",", "'
+check "Japanese: its comma, the same with lang=" language_written ja 'false,"10:59","、"'
+check "a Persian that may not show: written as English" language_gives fa "" '"Reset"' 'false,"10:59",", "'
 # Brazilian Portuguese without a text that a made-up Portuguese, not released, has.
 language_base() {
   echo '{ "ui.card.button.dismiss": "Fechar isto" }' > "$LANGUAGE_DIR/i18n/card/pt.json"
@@ -464,6 +519,8 @@ language_base() {
   language_gives pt-BR "" '"Dismiss"' '"dom."'
 }
 check "a text missing in Brazilian Portuguese: in English, not in a Portuguese nobody released" language_base
+language_asked_base() { local ALLOW_AI=true; language_preview it pt-BR '"Dismiss"' '"dom."'; }
+check "the same asked for one preview: in English, whatever allowAiTranslations" language_asked_base
 # An Italian file of the card that is not JSON: those texts in English, the others in Italian.
 # Node cannot read the broken file: it reads the texts of the repository.
 language_broken() {
@@ -806,6 +863,18 @@ for phase in relaxed tense angry; do
     check "preview $phase $mode opens and closes" preview_opens "$phase $mode"
   done
 done
+# What the user keeps: ominous.json and the state files, as one sum.
+kept_sum() { cat "$CONFIG" "$STATE_DIR"/*.json 2>/dev/null | md5sum | cut -d' ' -f1; }
+preview_in_language() {
+  local before; before=$(kept_sum)
+  preview_opens "angry playful lang=en Weekly sync" && [[ $(kept_sum) == "$before" ]]
+}
+check "preview with lang=en opens and closes, and writes nothing" preview_in_language
+preview_unknown_language() {
+  [[ $(omarchy-shell ominous preview "angry lang=xx") == 'no texts in "xx"; lang= takes one of: en, '* ]] || return 1
+  sleep 1; overlay_closed
+}
+check "preview refuses a language without texts, and opens nothing" preview_unknown_language
 check "a very long title still opens" preview_opens "relaxed playful $(printf 'word%.0s ' {1..60})Supercalifragilisticexpialidocious_without_spaces"
 
 # ---- an unrecognized link
@@ -955,6 +1024,16 @@ demo_refuses_bad() {
   omarchy-shell ominous demo 0 >/dev/null; return $r
 }
 check "demo refuses bad arguments and keeps the running demo" demo_refuses_bad
+demo_in_language() {
+  local before r=0; before=$(kept_sum)
+  [[ $(omarchy-shell ominous demo "basic 20 lang=en") == ok && $(jsonget "d['demo']['language']") == en ]] || r=1
+  [[ $(omarchy-shell ominous demo "more 30 lang=xx") == 'no texts in "xx"; '* ]] || r=1
+  demo_is basic && demo_between 15 20 && [[ $(jsonget "d['demo']['language']") == en ]] || r=1
+  omarchy-shell ominous demo "basic 20" >/dev/null; [[ -z $(jsonget "d['demo']['language']") ]] || r=1
+  omarchy-shell ominous demo 0 >/dev/null; [[ $(kept_sum) == "$before" ]] || r=1
+  return $r
+}
+check "demo with lang=en: status names it, an unknown one changes nothing, the next demo has none" demo_in_language
 demo_ends_early() {
   omarchy-shell ominous demo "basic 30" >/dev/null
   [[ $(omarchy-shell ominous demo 0) == "demo ended" ]] && no_demo && [[ $(jsonget "'demo' in d") == False ]]

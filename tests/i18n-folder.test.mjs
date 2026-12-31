@@ -308,6 +308,16 @@ describe("the texts a language gives (textsOf)", () => {
     assert.deepEqual([false, true].map((allowAi) => textsOf("pt-BR", allowAi, folder).find(DISMISS)), ["Dismiss", "Fechar isto"])
     assert.deepEqual(days(textsOf("pt-BR", false, folder)), ["dom.", "ter."])
   })
+
+  test("asked for one preview: its own texts though not released, then English, never a base language", () => {
+    const folder = world()
+    change(folder, "card/pt-BR.json", (texts) => { delete texts[DISMISS] })
+    writeFileSync(new URL("card/pt.json", folder), JSON.stringify({ [DISMISS]: "Fechar isto" }))
+    const [es, br, none] = ["es", "pt-BR", "da"].map((code) => textsOf(code, false, folder, true))
+    assert.deepEqual([es.find(DISMISS), es.find("ui.panel.value.changes", 1), ...days(es)], [readJson("card/it.json", folder)[DISMISS], readJson("panel/it.json", folder)["ui.panel.value.changes"].one, "dom", "mar"])
+    assert.deepEqual([br.find(DISMISS), ...days(br)], ["Dismiss", "dom.", "ter."])
+    assert.deepEqual([none.find(DISMISS), ...days(none)], ["Dismiss", "Sun", "Tue"])
+  })
 })
 
 describe("the label of a text", () => {

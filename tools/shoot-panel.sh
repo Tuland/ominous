@@ -3,6 +3,9 @@
 #   tools/shoot-panel.sh <basic|more|strategy|changed|file> <out.png>
 # e.g. tools/shoot-panel.sh more /tmp/panel-more.png
 #
+# OMINOUS_SHOOT_LANG sets the panel's language, a code of i18n/ (Omarchy's by default); the words of
+# Omarchy's own controls stay in Omarchy's.
+#
 # It runs `omarchy-shell ominous demo "<scene> 20"`: the bar widget on the focused monitor opens
 # its panel with the service's fixed demo data (docs/usage.md, "Commands") and reports where the
 # card is in a capture of that monitor (`demoPanel` in `status`). Once that rectangle has stayed
@@ -64,8 +67,8 @@ else
   trap 'omarchy-shell -q ominous demo 0 2>/dev/null; echo "demo ended" >&2; rm -rf "$TMP"' EXIT
 fi
 
-# The service checks the scene: anything it refuses stops the run with its reply.
-reply=$(omarchy-shell ominous demo "$scene 20" 2>&1)
+# The service checks the scene and the language: anything it refuses stops the run with its reply.
+reply=$(omarchy-shell ominous demo "$scene 20${OMINOUS_SHOOT_LANG:+ lang=$OMINOUS_SHOOT_LANG}" 2>&1)
 [[ $reply == ok ]] || { echo "$reply" >&2; exit 1; }
 rect=""
 for _ in $(seq 25); do

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 import { existsSync, readdirSync } from "node:fs"
-import { L, plain, read } from "./helpers.mjs"
+import { L, TEXTS, plain, read } from "./helpers.mjs"
 
 /** A shell variable's value as tools/capture.sh assigns it (`NAME=value` at the start of a line). */
 const captureValue = (name) => (read("tools/capture.sh").match(new RegExp("^" + name + "=(\\S+)$", "m")) || [])[1]
@@ -51,6 +51,22 @@ describe("tools/still-payload.mjs", async () => {
     }
     assert.ok(Object.values(STILL_NOTICES).some((n) => n.closeInSeconds > 0), "some sample closes")
     assert.equal(stillPayload({ ...args, notice: "" }).payload.url, args.link)
+  })
+
+  test("the card and the character's line are in the language asked for, English without one", () => {
+    const shot = (language) => stillPayload({ ...args, notice: "", language })
+    const line = (r) => r.payload.themes.playful.phases.tense.caption
+    assert.deepEqual(["it", undefined, "da"].map((language) => shot(language).payload.language), ["it", "en", "da"])
+    assert.deepEqual(["it", undefined, "da"].map((language) => line(shot(language))), ["In arrivo!", TEXTS["theme.marine.tense"], TEXTS["theme.marine.tense"]])
+    for (const language of ["reference", "../it", ""]) assert.match(shot(language).error, /^language must be a code/, language)
+  })
+
+  test("each phase is held as preview holds it", () => {
+    for (const phase of L.PHASES) {
+      const { payload } = stillPayload({ ...args, phase, notice: "" })
+      const { overrides } = L.previewPayload(L.previewCommand(phase, []), 0)
+      assert.deepEqual([payload.leadSeconds, payload.tenseSeconds], [overrides.leadSeconds ?? 60, overrides.tenseSeconds ?? 15], phase)
+    }
   })
 })
 

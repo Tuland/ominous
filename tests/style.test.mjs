@@ -186,6 +186,17 @@ describe("theme colors", () => {
     })
 })
 
+describe("the side a text starts on", () => {
+  // Without an alignment, Qt puts a text on the side of its first letter: a Hebrew title would leave
+  // the column of an English card.
+  for (const file of ["Alert.qml", "components/SettingsPanel.qml"])
+    test(file + ": every Text says its alignment", () => {
+      const texts = [...read(file).matchAll(/^( *)(?:component \w+: )?Text \{\n([\s\S]*?)^\1\}/gm)].map((m) => m[2])
+      assert.equal(texts.length, read(file).match(/\bText \{/g)?.length, "a Text this check does not see")
+      for (const t of texts) assert.match(t, /^ *horizontalAlignment: Text\.AlignLeft$/m, t)
+    })
+})
+
 /**
  * The pattern for one API not allowed: the name after a word boundary, and after it too unless
  * the name ends in "(".

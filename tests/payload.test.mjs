@@ -4,6 +4,13 @@ import { describe, test } from "node:test"
 import { readFileSync } from "node:fs"
 import { L, T, V, cfg, plain } from "./helpers.mjs"
 
+const LANGUAGES = ["en", "it", "pt-BR"]
+/** What `preview` gives for its argument, as the service builds it: the refusal, or the payload and the overrides. */
+const previewed = (spec, nowMs, meeting) => {
+  const asked = L.previewCommand(spec, LANGUAGES)
+  return asked.kind ? asked : L.previewPayload(asked, nowMs, meeting)
+}
+
 describe("payload between Service and Alert", () => {
   const themes = { professional: L.normalizeTheme({ progress: true }), playful: L.normalizeTheme({ phases: { angry: { caption: "grr" } } }) }
   const roundTrip = (p) => L.normalizePayload(JSON.parse(JSON.stringify(p)))
@@ -79,7 +86,7 @@ describe("payload between Service and Alert", () => {
     for (const tenseSeconds of [15, 600, 3600]) {
       const cfgT = L.normalizeConfig({ tenseSeconds, fullTenseIntro: true })
       for (const ph of ["relaxed", "tense", "angry"]) {
-        const r = L.previewPayload(ph, at)
+        const r = previewed(ph, at)
         const p = roundTrip({ ...r.payload, ...L.look(cfgT, "professional", themes), ...r.overrides })
         // The threshold the card uses, with an intro as long as the shipped characters'.
         const thresholdS = L.tenseThresholdMs(p.tenseSeconds, true, 7200, p.startMs - at) / 1000
@@ -98,7 +105,7 @@ describe("payload between Service and Alert", () => {
 describe("preview", () => {
   test("rejects anything but a phase first", () => {
     for (const bad of ["", "   ", "bogus", "playful angry", undefined, null])
-      assert.match(V.replyText("preview", L.previewPayload(bad, 0)), /^usage: preview/, JSON.stringify(bad))
+      assert.match(V.replyText("preview", previewed(bad, 0)), /^usage: preview/, JSON.stringify(bad))
   })
 
   // Lists that must agree: each phase has its preview, and nothing else does.
@@ -111,27 +118,45 @@ describe("preview", () => {
 
 
   test("phase, optional mode, optional title", () => {
-    const r = L.previewPayload("tense playful Weekly   sync  with the team", 1000)
+    const r = previewed("tense playful Weekly   sync  with the team", 1000)
     assert.equal(r.payload.title, "Weekly sync with the team")
     assert.equal(r.overrides.mode, "playful")
     assert.equal(r.overrides.tenseSeconds, 3600)
     assert.equal(r.overrides.leadSeconds, 900)
-    assert.equal(L.previewPayload("relaxed", 1000).overrides.tenseSeconds, 0)             // relaxed turns tense off
-    const noMode = L.previewPayload("angry Late again", 1000)
+    assert.equal(previewed("relaxed", 1000).overrides.tenseSeconds, 0)             // relaxed turns tense off
+    const noMode = previewed("angry Late again", 1000)
     assert.equal(noMode.payload.title, "Late again")
     assert.equal(noMode.overrides.mode, undefined)                                          // the active mode is kept
     assert.equal(noMode.overrides.leadSeconds, undefined)
-    assert.equal(L.previewPayload("relaxed", 0, V.previewMeeting(T)).payload.title, "Ominous preview meeting")
-    assert.equal(L.previewPayload("relaxed professional", 0, V.previewMeeting(T)).payload.title, "Ominous preview meeting")
+    assert.equal(previewed("relaxed", 0, V.previewMeeting(T)).payload.title, "Ominous preview meeting")
+    assert.equal(previewed("relaxed professional", 0, V.previewMeeting(T)).payload.title, "Ominous preview meeting")
   })
 
   test("a title that starts with a mode word keeps the word after the mode", () => {
-    assert.equal(L.previewPayload("relaxed playful playful hour", 0, V.previewMeeting(T)).payload.title, "playful hour")
+    assert.equal(previewed("relaxed playful playful hour", 0, V.previewMeeting(T)).payload.title, "playful hour")
+  })
+
+  test("a language, right after the phase and the mode", () => {
+    const asked = (spec) => plain(L.previewCommand(spec, LANGUAGES))
+    assert.deepEqual(asked("tense lang=it Weekly sync"), { phase: "tense", mode: "", language: "it", title: "Weekly sync" })
+    assert.deepEqual(asked("angry playful lang=pt-BR"), { phase: "angry", mode: "playful", language: "pt-BR", title: "" })
+    assert.deepEqual(asked("tense Notes on lang=it"), { phase: "tense", mode: "", language: "", title: "Notes on lang=it" })
+    assert.deepEqual(asked("tense lang=it playful"), { phase: "tense", mode: "", language: "it", title: "playful" }, "each word in its place")
+    assert.deepEqual(asked("tense lang=it lang=en"), { phase: "tense", mode: "", language: "it", title: "lang=en" })
+    assert.equal(previewed("tense lang=it", 0, V.previewMeeting(T)).payload.language, "it")
+    assert.equal(previewed("tense", 0, V.previewMeeting(T)).payload.language, "")
+  })
+
+  test("a language there are no texts for is refused, with the ones there are", () => {
+    for (const code of ["xx", "", "reference", "IT", "pt", "../it"])
+      assert.deepEqual(plain(L.previewCommand("angry lang=" + code + " Title", LANGUAGES)), { kind: "language", asked: code, languages: LANGUAGES })
+    assert.equal(V.replyText("preview", L.previewCommand("angry lang=xx", LANGUAGES)), 'no texts in "xx"; lang= takes one of: en, it, pt-BR')
+    assert.equal(L.previewCommand("bogus lang=xx", LANGUAGES).kind, "usage", "the phase first")
   })
 
   test("every preview opens with a secure link and a future end", () => {
     for (const ph of ["relaxed", "tense", "angry"]) {
-      const p = L.previewPayload(ph, 5_000_000).payload
+      const p = previewed(ph, 5_000_000).payload
       assert.ok(p.endMs > 5_000_000)
       assert.equal(L.safeUrl(p.url), p.url)
     }
@@ -292,7 +317,7 @@ describe("a card held still for a screenshot", () => {
     const update = L.calendarFollow(shown, [{ ...ev, title: "Moved sync" }], 0)
     assert.equal(update.action, "update")
     assert.equal("still" in update.payload, false, "update")
-    for (const phase of ["relaxed", "tense", "angry"]) assert.equal("still" in L.previewPayload(phase, 0).payload, false, phase)
+    for (const phase of ["relaxed", "tense", "angry"]) assert.equal("still" in previewed(phase, 0).payload, false, phase)
     const service = readFileSync(new URL("../Service.qml", import.meta.url), "utf8")
     assert.doesNotMatch(service, /\bstill\s*:|\.still\b|\["still"\]/, "Service.qml builds the test card and every payload without it")
   })
@@ -307,7 +332,7 @@ describe("payload checks: pinned outputs", () => {
                  "facetime.apple.com"]
   const base = (o) => ({ title: "", startMs: 0, endMs: 0, location: "", calendar: "", url: "", dim: null,
                          leadSeconds: 60, tenseSeconds: 15, fullTenseIntro: false, returnWhenStarted: false,
-                         mode: "professional", joinHosts: HOSTS, allowAiTranslations: false, notice: null, still: null, ...o })
+                         mode: "professional", joinHosts: HOSTS, allowAiTranslations: false, language: "", notice: null, still: null, ...o })
   const withoutThemes = (p) => { const o = plain(p); delete o.themes; return o }
   const payloads = [
     ["empty", {}, base({})],
@@ -320,14 +345,14 @@ describe("payload checks: pinned outputs", () => {
     ["every field valid",
       { title: "Sync", startMs: 5000, endMs: 9000, location: "R1", calendar: "work", url: "https://meet.google.com/x",
         dim: 0.3, leadSeconds: 3600, tenseSeconds: 0, fullTenseIntro: true, returnWhenStarted: true, mode: "playful",
-        joinHosts: ["Zoom.US", "bad host"], allowAiTranslations: true, notice: { kind: "quiet", closeInSeconds: 15 }, still: { nowMs: 1000, frame: 2 } },
+        joinHosts: ["Zoom.US", "bad host"], allowAiTranslations: true, language: "pt-BR", notice: { kind: "quiet", closeInSeconds: 15 }, still: { nowMs: 1000, frame: 2 } },
       base({ title: "Sync", startMs: 5000, endMs: 9000, location: "R1", calendar: "work", url: "https://meet.google.com/x",
              dim: 0.3, leadSeconds: 3600, tenseSeconds: 0, fullTenseIntro: true, returnWhenStarted: true, mode: "playful",
-             joinHosts: ["zoom.us"], allowAiTranslations: true, notice: { kind: "quiet", fields: [], closeInSeconds: 15, movedToMs: 0 },
+             joinHosts: ["zoom.us"], allowAiTranslations: true, language: "pt-BR", notice: { kind: "quiet", fields: [], closeInSeconds: 15, movedToMs: 0 },
              still: { nowMs: 1000, frame: 2 } })],
     ["every field refused",
       { title: 7, startMs: "soon", endMs: -1, url: "http://x", dim: 2, leadSeconds: 3601, tenseSeconds: -1,
-        fullTenseIntro: "true", returnWhenStarted: 1, mode: "PLAYFUL", joinHosts: "zoom.us", allowAiTranslations: "true",
+        fullTenseIntro: "true", returnWhenStarted: 1, mode: "PLAYFUL", joinHosts: "zoom.us", allowAiTranslations: "true", language: "../../secrets",
         notice: { kind: "__proto__" }, still: { nowMs: 1.5, frame: 0 } },
       base({ title: "7", endMs: -1 })],
     ["a still given as a list with a valid nowMs and frame",
@@ -359,13 +384,31 @@ describe("payload checks: pinned outputs", () => {
 
 // The service builds a payload from eventPayload and look; the card reads it back through
 // normalizePayload and open(). The three lists of keys must agree.
+describe("the language of a payload", () => {
+  test("only the form of a language's code passes", () => {
+    for (const code of ["it", "pt-BR", "zh-CN", "fil", "xx"]) assert.equal(L.normalizePayload({ language: code }).language, code)
+    for (const bad of ["../../secrets", "IT", "it/../en", "reference", "", "it\n", "pt-BRA", "pt_BR", 7, ["it"], { toString: () => "it" }, null, true])
+      assert.equal(L.normalizePayload({ language: bad }).language, "", JSON.stringify(bad))
+  })
+
+  test("a meeting's card names none", () => {
+    const themes = { professional: L.normalizeTheme({}), playful: L.normalizeTheme({}) }
+    assert.equal("language" in { ...L.eventPayload({ startMs: 1, language: "it" }), ...L.followLook(L.look(cfg, "playful", themes), null) }, false)
+  })
+
+  test("the languages there are: the files named as a code, and English", () => {
+    assert.deepEqual(L.languageCodes(["reference.json", "pt-BR.json", "it.json", "en.json", "notes.txt", "it.json.bak"]), ["en", "it", "pt-BR"])
+    assert.deepEqual(L.languageCodes([]), ["en"], "a folder not listed yet")
+  })
+})
+
 describe("payload keys", () => {
   const themes = { professional: L.normalizeTheme({}), playful: L.normalizeTheme({}) }
   const sent = [...Object.keys(L.eventPayload({ startMs: 1 })), ...Object.keys(L.look(L.normalizeConfig({}), "playful", themes))]
   const read = Object.keys(L.normalizePayload({}))
 
-  test("what the service sends is what the card checks, less notice and still", () => {
-    assert.deepEqual([...sent].sort(), read.filter((k) => k !== "notice" && k !== "still").sort())
+  test("what the service sends for a meeting is what the card checks, less notice, still and language", () => {
+    assert.deepEqual([...sent].sort(), read.filter((k) => !["notice", "still", "language"].includes(k)).sort())
   })
 
   test("the timing a card keeps is part of the look", () => {

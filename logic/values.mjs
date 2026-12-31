@@ -166,6 +166,21 @@ export var MEETING_TEXT_MAX = 200
 export var HIDDEN_CHARACTERS = /[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u2028-\u202e\u2060\u2066-\u2069\ufeff]/g
 
 /**
+ * The letters of the scripts written from right to left: Hebrew, Arabic and their neighbours, without
+ * their digits, which have no direction of their own; then those of the higher planes, by the first
+ * half of their pair.
+ */
+export var RIGHT_TO_LEFT_RE = /[\u0590-\u065f\u066a-\u06ef\u06fa-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]|[\ud802\ud803\ud83a\ud83b][\udc00-\udfff]/
+
+/**
+ * Whether a text holds a letter of a script written from right to left.
+ *
+ * @param {string} text The text.
+ * @returns {boolean}
+ */
+export function hasRightToLeft(text) { return RIGHT_TO_LEFT_RE.test(text) }
+
+/**
  * Calendar text for the card: HIDDEN_CHARACTERS become a space, runs of white space collapse, and
  * the result is cut at `max` characters. A calendar's owner cannot stretch the card with line
  * breaks or reorder what is shown.

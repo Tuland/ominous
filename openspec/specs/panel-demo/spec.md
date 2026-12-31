@@ -9,9 +9,9 @@ a bounded time, so the panel can be captured for the docs without any of the use
 
 ### Requirement: Starting a demo for a bounded time
 The `demo` IPC command SHALL take a scene name and a whole number of seconds from 1 to 60, as
-`demo "<scene> <seconds>"`, and run that scene for that long. `demo 0` SHALL end a demo at
+`demo "<scene> <seconds> [lang=<code>]"`, and run that scene for that long. `demo 0` SHALL end a demo at
 once. Any other argument SHALL be refused with a message naming the scenes, and SHALL leave a
-running demo as it is. A new `demo` SHALL replace the scene and the time left.
+running demo as it is. A new `demo` SHALL replace the scene, the time left and the language.
 
 #### Scenario: A demo
 - **WHEN** the user runs `omarchy-shell ominous demo "more 30"`
@@ -28,6 +28,14 @@ running demo as it is. A new `demo` SHALL replace the scene and the time left.
 #### Scenario: Refused arguments
 - **WHEN** the user runs `demo` with `"party 30"`, `"more 61"`, `"more 0"`, `"more 1.5"`, `"more"`, `abc` or nothing
 - **THEN** the command prints why it refused and the scenes it knows, and a demo already running keeps its scene and time
+
+#### Scenario: The same scene in another language
+- **WHEN** `demo "more 60 lang=it"` runs and the user runs `demo "more 60 lang=en"`
+- **THEN** the open panel is in English
+
+#### Scenario: A language refused
+- **WHEN** `demo "more 60 lang=it"` runs and the user runs `demo "more 20 lang=xx"`
+- **THEN** the command names the codes it takes, and the demo keeps its scene, its time and its Italian
 
 ### Requirement: The scenes
 There SHALL be exactly five scenes, all in playful mode with the defaults unless named:

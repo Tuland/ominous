@@ -10,12 +10,18 @@ All notable changes to Ominous are listed here. The format follows
 - The card and the bar panel follow Omarchy's language: Italian and Brazilian Portuguese beside
   English, characters' lines included, with nothing to set. Any other language shows English.
   Commands, `status` and the log stay in English. See [Languages](docs/usage.md#languages).
+- The card and the bar panel are ready for languages of any script: laid out from right to left where the
+  language is, with its own digits, and with its own sign between the items of a list. No such language is
+  ready to use yet.
 - `allowAiTranslations` in `ominous.json` is for the languages that will come before they are ready
   to use, such as those written by an AI that no person has checked: they show only to who sets it to
   `true`. None is waiting for it yet.
 - Whoever wants to add a language, or correct one, has the whole path written down, from a single
   wrong word to a new language, with or without an agent. See
   [Translations](docs/contributing/translations.md).
+- `lang=<code>` in `preview` and `demo` shows the card or the bar panel in a language of Ominous, ready
+  to use or not, without changing Omarchy's: `omarchy-shell ominous preview "angry playful lang=it"`.
+  See [Commands](docs/usage.md#commands).
 - `captions` in `ominous.json` changes what a character says, phase by phase, without copying its
   theme. See [Change a phrase](docs/themes.md#change-a-phrase).
 - Without OmaCal, meetings come from a calendar file you export and save as
@@ -37,6 +43,8 @@ All notable changes to Ominous are listed here. The format follows
   [the shell's log](docs/usage.md#the-shells-log).
 
 ### Fixed
+- A place or a calendar name in Hebrew or Arabic no longer turns the card's times round ("10:30 – 10:00"),
+  and a title in those letters starts on the left like the other lines of an English card.
 - `preview relaxed` stays relaxed whatever `tenseSeconds` you set; with 600 or more it used to
   open in tense.
 - Join hosts in the bar panel says "1 change", not "1 changes".

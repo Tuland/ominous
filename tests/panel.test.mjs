@@ -503,7 +503,7 @@ describe("the panel's controls", () => {
   })
 
   test("an unknown control gives no row", () => {
-    const ctx = V.panelContext(T, L.demoStatus("basic", { ready: true, holdSeconds: 0, demoStartMs: 1, demoSeconds: 0, demoPanel: null }))
+    const ctx = V.panelContext(T, L.demoStatus("basic", { ready: true, holdSeconds: 0, demoStartMs: 1, demoSeconds: 0, demoPanel: null, demoLanguage: "" }))
     assert.equal(V.panelRow(ctx, { key: "x", label: "X", control: "nope" }), null)
     assert.equal(V.panelRow(ctx, { key: "x", label: "X", control: "toString" }), null)
   })

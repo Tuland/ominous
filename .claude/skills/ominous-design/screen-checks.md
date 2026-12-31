@@ -21,6 +21,9 @@ proves nothing. Take the hard cases, not only the usual one:
   refused save that names one key, and one that names five. `demo` has no scene for the last three: a
   local edit of `demoStatus` or of the panel's `reply`, undone after and compared with a copy.
 - **Each language**: the longest one, not English.
+- **Each kind of script**, with `OMINOUS_SHOOT_LANG` and trial texts in `i18n/`, taken out after: one from right
+  to left, one with digits of its own (Persian is both), one without spaces (Japanese); and Hebrew or Arabic
+  calendar text on an English card.
 
 ## On each picture
 
@@ -62,6 +65,19 @@ proves nothing. Take the hard cases, not only the usual one:
   ended in "…" beside the scroll bar.
 - Check: the longest language, with the panel open enough to show its scroll bar.
 - Fix: a `Note`, which wraps, not one elided line.
+
+**SCREEN-09 A sign of ours that another script reads as something else**
+- Seen: the "·" between a name and its count, in Persian: the Persian zero is a dot, so "· ۱ / ۲" read as
+  10 / 2. In English nothing is wrong, and the string is the one we wanted.
+- Check: enlarge each sign that is not a letter (dot, dash, arrow, slash, bar) beside the digits and the
+  letters of that script, and ask what else it can be there.
+- Fix: another sign in that script (": "), and a line in the test of all the lines ("a line that mixes
+  scripts", `tests/view.test.mjs`), so the next text cannot bring it back.
+
+**SCREEN-10 In the wrong order from right to left**
+- Seen: the fields of "Changed in your calendar" from the last to the first, in Persian.
+- Check: read every list, time and count aloud from the right, beside the same picture in English.
+- Fix: `list()` and `line()` of `view/texts.mjs`, never a `join` in the text.
 
 ## On each text
 

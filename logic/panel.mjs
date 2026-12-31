@@ -5,6 +5,7 @@ import { agendaErrorText } from "./agenda.mjs"
 import { HOLD_MAX_SECONDS } from "./card.mjs"
 import { LATEST_EPOCH, defaultsFor, isStrategy } from "./config.mjs"
 import { configSources, fileValues, setSpec, withOverrides } from "./overrides.mjs"
+import { askedLanguage } from "./languages.mjs"
 import { CALENDAR_FILE_SOURCE } from "./sources/calendar-file.mjs"
 import { OMACAL_SOURCE } from "./sources/omacal.mjs"
 import { JOIN_DIFF_KEYS, JOIN_SERVICE_NAMES, OPTIONAL_JOIN_HOSTS, hostsOfServices, isServiceHost, serviceHostsIn } from "./links.mjs"
@@ -284,14 +285,14 @@ export var COMMAND_REFUSALS = /** @type {const} */ (["demo", "not-ready", "unkno
  */
 export var OUTCOMES = /** @type {const} */ ({
   test: ["ok", "failed"],
-  preview: ["usage", "ok", "failed"],
+  preview: ["usage", "language", "ok", "failed"],
   themes: ["list"],
   theme: ["usage", "strategy-professional", "unknown", "reset", "set"],
   set: ["too-long", "usage", "unknown-key", "refused", "full", "as-file", "set"],
   reset: ["unknown-key", "not-set", "reset", "all"],
   mode: ["usage", "set"],
   hold: ["usage", "ended", "held"],
-  demo: ["usage", "ended", "started"],
+  demo: ["usage", "language", "ended", "started"],
   config: ["text"],
   save: ["unreadable", "changed", "too-big", "invalid", "ignored", "not-written", "restored", "not-restored", "nothing", "saved"],
   help: ["text"],
@@ -303,7 +304,7 @@ export var OUTCOMES = /** @type {const} */ ({
  *     what its function in logic/ returns, and what Service.qml writes, which `tsc` does not read
  *     (tests/view.test.mjs says every reply). `{}`: nothing.
  * @property {{}} test
- * @property {{}} preview
+ * @property {{asked: string, languages: string[]}} preview
  * @property {{catalog: {name: string, source: string}[], effective: {professional: string, playful: string},
  *     rotation: {exclude: string[], next: string}}} themes
  * @property {Required<ThemeOutcome>} theme
@@ -311,7 +312,7 @@ export var OUTCOMES = /** @type {const} */ ({
  * @property {ReturnType<typeof resetCommand> & {failed: string[]}} reset
  * @property {ReturnType<typeof modeCommand>} mode
  * @property {{}} hold
- * @property {{}} demo
+ * @property {{asked: string, languages: string[]}} demo
  * @property {{text: string}} config
  * @property {Pick<SaveRefusal, "keys"> & {file: string, backup: boolean, failed: string[]}} save
  * @property {{}} help
@@ -380,17 +381,21 @@ export var DEMO_CALENDARS = [{ name: "Personal", value: "personal" }, { name: "w
  * DEMO_SCENES and whole seconds from 1 to DEMO_MAX_SECONDS, digits only.
  *
  * @param {*} spec The argument, as typed; untrusted.
- * @returns {{kind: typeof OUTCOMES.demo[number], scene?: string, seconds?: number}} The scene ("" to
- *     end) and its seconds; neither for "usage".
+ * @param {string[]} languages The languages there are (languageCodes).
+ * @returns {{kind: typeof OUTCOMES.demo[number], scene?: string, seconds?: number, language?: string, asked?: string, languages?: string[]}} The
+ *     scene ("" to end), its seconds and its language ("" for Omarchy's); none of them when it is
+ *     refused, and for "language" the code asked for and the ones there are.
  */
-export function demoCommand(spec) {
+export function demoCommand(spec, languages) {
   var t = commandText(spec)
-  if (t === "0") return { kind: "ended", scene: "", seconds: 0 }
-  var m = /^([a-z]+)\s+([0-9]{1,2})$/.exec(t)
+  if (t === "0") return { kind: "ended", scene: "", seconds: 0, language: "" }
+  var m = /^([a-z]+)\s+([0-9]{1,2})(?:\s+(lang=\S*))?$/.exec(t)
   var s = m ? Number(m[2]) : NaN
   if (!m || !hasOwn(DEMO_SCENES, m[1]) || !(s >= 1 && s <= DEMO_MAX_SECONDS))
     return { kind: "usage" }
-  return { kind: "started", scene: m[1], seconds: s }
+  var asked = askedLanguage(m[3], languages)
+  if (asked && !asked.known) return { kind: "language", asked: asked.code, languages: languages }
+  return { kind: "started", scene: m[1], seconds: s, language: asked ? asked.code : "" }
 }
 
 /**
@@ -495,9 +500,10 @@ export function statusJoin(parts) {
  * demo began, at most 23:59 that day, so the header reads a plain time for the whole demo.
  *
  * @param {string} scene A scene of DEMO_SCENES.
- * @param {{ready: boolean, holdSeconds: number, demoStartMs: number, demoSeconds: number, demoPanel: *}} run The
+ * @param {{ready: boolean, holdSeconds: number, demoStartMs: number, demoSeconds: number, demoPanel: *, demoLanguage: string}} run The
  *     run's own fields: whether the service is ready, the hold's and the demo's seconds left,
- *     when the demo began (epoch milliseconds), and the panel's rectangle or null.
+ *     when the demo began (epoch milliseconds), the panel's rectangle or null, and the language
+ *     asked for, or "".
  * @returns {Object<string, *>}
  */
 export function demoStatus(scene, run) {
@@ -528,7 +534,7 @@ export function demoStatus(scene, run) {
                    omacal: { error: fromFile ? /** @type {const} */ ("notFound") : "" },
                    calendarFile: { error: "", changedMs: changedMs, unreadEvents: 0, calendars: fileCalendar } }),
   ])
-  status.demo = { scene: scene, look: { moreOpen: sc.look.moreOpen, top: sc.look.top } }
+  status.demo = { scene: scene, language: run.demoLanguage, look: { moreOpen: sc.look.moreOpen, top: sc.look.top } }
   return status
 }
 

@@ -93,7 +93,10 @@ node --test tests/i18n.test.mjs                # names a text that lost a value 
 1. Take the code Omarchy uses: the folders of `/usr/share/omarchy/default/i18n/`. Read how Omarchy speaks
    that language, in the `shell.json` of its folder, and `i18n/rejected/<code>.json` if it is there.
 2. Write the three `<code>.json`, with the keys of the `en.json` beside them. The lines of the characters are
-   written again, not translated: the scene is in the reference.
+   written again, not translated: the scene is in the reference. Write the words only: Ominous turns the card
+   and the panel round for a language written from right to left, keeps each value in its place, and writes its
+   numbers with your language's digits and lists with its separator (a comma, "、" or a space). A text with a
+   direction character fails the test.
 3. Look at it on the card and in the panel: [See your language](development.md#see-your-language).
 4. Record what you read: `tools/i18n.mjs read <code> ui theme` for everything, or the start of the keys you
    read. The rest stays `open`, and that is fine: another person can go on, or two checkers.

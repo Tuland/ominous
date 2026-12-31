@@ -5,6 +5,7 @@ import { HOLD_MAX_SECONDS, NOTICE_FIELDS, NOTICE_KINDS } from "./card.mjs"
 import { DEFAULTS, MODES, TIMING_MAX_SECONDS, isVeil } from "./config.mjs"
 import { normalizeTheme } from "./themes.mjs"
 import { isDateMs } from "./dates.mjs"
+import { askedLanguage, isLanguageCode } from "./languages.mjs"
 import { hostList, resolveJoinHosts, safeUrl } from "./links.mjs"
 import { CALENDAR_TEXT_MAX, MEETING_TEXT_MAX, cleanText, commandText, hasOwn, numberOrNaN } from "./values.mjs"
 /** @import { AgendaEvent } from "./agenda.mjs" */
@@ -33,6 +34,8 @@ import { CALENDAR_TEXT_MAX, MEETING_TEXT_MAX, cleanText, commandText, hasOwn, nu
  * @property {{professional: Theme, playful: Theme}} themes
  * @property {string[]} joinHosts  The recognized join hosts.
  * @property {boolean} allowAiTranslations  Use a language that is not released too.
+ * @property {string} language  The language of this card alone, or "" for Omarchy's: only `preview`
+ *     and the screenshot tools name one.
  * @property {?Notice} notice  What changed in the calendar since the card first opened, or null.
  * @property {?Still} still  A fixed clock and frame for a screenshot (normalizeStill), or null.
  */
@@ -191,6 +194,7 @@ export function normalizePayload(p) {
     mode: p.mode === "playful" ? "playful" : "professional",
     joinHosts: Array.isArray(p.joinHosts) ? hostList(p.joinHosts) : DEFAULTS.joinHosts.slice(),
     allowAiTranslations: p.allowAiTranslations === true,
+    language: isLanguageCode(p.language) ? p.language : "",
     notice: normalizeNotice(p.notice),
     still: normalizeStill(p.still),
     // normalizeTheme({}) is never null: an empty object is a valid, empty theme.
@@ -230,30 +234,50 @@ export var PREVIEW_PHASES = {
 }
 
 /**
- * The synthetic meeting of `preview "<phase> [mode] [title...]"`, which lands in one phase and
- * stays there. Relaxed and tense start ten minutes out: relaxed turns tense off (tenseSeconds 0,
- * which also skips the full tense intro), and tense stretches its threshold to cover them, so the
- * phase holds instead of lasting only tenseSeconds. Both turn angry at the synthetic start.
+ * @typedef {Object} PreviewAsked  What `preview` was asked for.
+ * @property {string} phase  A key of PREVIEW_PHASES.
+ * @property {string} mode  A mode, or "" for the one in use.
+ * @property {string} language  A language's code, or "" for Omarchy's.
+ * @property {string} title  The meeting's title, or "" for the made-up one.
+ */
+
+/**
+ * What `preview "<phase> [mode] [lang=<code>] [title...]"` asks for. Each word counts only in its
+ * place: a `lang=` after the title began is part of it.
  *
  * @param {string} spec The command's argument.
- * @param {number} nowMs Now, epoch milliseconds.
- * @param {MeetingWords=} meeting What it says, its title only when `spec` has none.
- * @returns {{kind: Extract<typeof OUTCOMES.preview[number], "usage">}|{payload: Object, overrides: Object}} The
- *     overrides (mode, leadSeconds, tenseSeconds) replace the look's own.
+ * @param {string[]} languages The languages there are (languageCodes).
+ * @returns {{kind: Exclude<typeof OUTCOMES.preview[number], "ok"|"failed">, asked?: string, languages?: string[]}|PreviewAsked}
+ *     Why it is refused, for "language" with the code asked for and the ones there are; else what
+ *     was asked.
  */
-export function previewPayload(spec, nowMs, meeting) {
+export function previewCommand(spec, languages) {
   var words = commandText(spec).split(/\s+/)
-  var look = hasOwn(PREVIEW_PHASES, words[0]) ? PREVIEW_PHASES[words[0]] : null
-  if (!look) return { kind: "usage" }
+  if (!hasOwn(PREVIEW_PHASES, words[0])) return { kind: "usage" }
   var hasMode = /** @type {readonly string[]} */ (MODES).indexOf(words[1]) >= 0
-  var title = words.slice(hasMode ? 2 : 1).join(" ")
-  /** @type {Object<string, *>} */
-  var overrides = {}
-  if (hasMode) overrides.mode = words[1]
-  Object.assign(overrides, look.overrides)
+  var rest = words.slice(hasMode ? 2 : 1)
+  var asked = askedLanguage(rest[0], languages)
+  if (asked && !asked.known) return { kind: "language", asked: asked.code, languages: languages }
+  return { phase: words[0], mode: hasMode ? words[1] : "", language: asked ? asked.code : "", title: rest.slice(asked ? 1 : 0).join(" ") }
+}
+
+/**
+ * The synthetic meeting of `preview`, which lands in one phase and stays there. Relaxed and tense
+ * start ten minutes out: relaxed turns tense off (tenseSeconds 0, which also skips the full tense
+ * intro), and tense stretches its threshold to cover them, so the phase holds instead of lasting
+ * only tenseSeconds. Both turn angry at the synthetic start.
+ *
+ * @param {PreviewAsked} asked What was asked (previewCommand).
+ * @param {number} nowMs Now, epoch milliseconds.
+ * @param {MeetingWords=} meeting What it says, its title only when none was asked.
+ * @returns {{payload: Object, overrides: Object}} The overrides (mode, leadSeconds, tenseSeconds)
+ *     replace the look's own.
+ */
+export function previewPayload(asked, nowMs, meeting) {
+  var phase = PREVIEW_PHASES[asked.phase]
   return {
-    payload: Object.assign({ startMs: nowMs + look.startInMs, endMs: nowMs + 30 * 60000, url: "https://meet.google.com/" },
-                           meeting, title !== "" ? { title: title } : {}),
-    overrides: overrides
+    payload: Object.assign({ startMs: nowMs + phase.startInMs, endMs: nowMs + 30 * 60000, url: "https://meet.google.com/", language: asked.language },
+                           meeting, asked.title !== "" ? { title: asked.title } : {}),
+    overrides: Object.assign(asked.mode !== "" ? { mode: asked.mode } : {}, phase.overrides)
   }
 }

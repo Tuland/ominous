@@ -50,6 +50,25 @@ describe("which languages show", () => {
     assert.deepEqual([0, 1, 2, -1, "1", 1.5, undefined].map((n) => L.englishForm(days, n)), ["%1 days", "%1 day", "%1 days", "%1 day", "%1 day", "%1 day", "%1 days"])
     assert.deepEqual([L.englishForm("Back"), L.englishForm("Back", 1), L.englishForm({ other: "%1 days" }, 1), L.englishForm(undefined, 1)], ["Back", "Back", "%1 days", ""])
   })
+
+  test("the letters written from right to left, and no digit", () => {
+    for (const s of ["\u05d7\u05d3\u05e8", "\u0627\u062a\u0627\u0642", "a \u067e", "\ufefb", "\u{10900}", "\u{1e900}"]) assert.equal(L.hasRightToLeft(s), true, s)
+    for (const s of ["", "Room 4", "\u039a\u03b1\u03b9", "\u0e2b\u0e49\u0e2d\u0e07", "\u4f1a\u8b70", "\u0661\u0662", "\u06f1\u06f2", "\u{1F600}", "\u{1F468}\u200d\u{1F469}"]) assert.equal(L.hasRightToLeft(s), false, s)
+  })
+
+  test("a language's digits", () => {
+    assert.deepEqual([L.withDigits("09:30", "0"), L.withDigits("09:30", ""), L.withDigits("09:30", "\u06f0"), L.withDigits("2 / 3", "\u09e6")],
+                     ["09:30", "09:30", "\u06f0\u06f9:\u06f3\u06f0", "\u09e8 / \u09e9"])
+  })
+
+  test("the separator of a list is the one of the language", () => {
+    // Between the first two of four, as some languages put a word near the end; a direction mark in it is not ours.
+    const known = (code) => new Intl.ListFormat(code).formatToParts(["a", "b", "c", "d"])[1].value.replace(/\u200f/g, "")
+    for (const code of ["en", ...L.RELEASED_LANGUAGES, ...Object.keys(L.LIST_SEPARATORS)].filter((c) => c !== "ar"))
+      assert.equal(L.listSeparator(code), known(code), code)
+    // In Arabic, "and" goes between all the items there: the comma is ours.
+    assert.deepEqual([L.listSeparator("ar"), L.listSeparator("toString")], ["\u060c ", ", "])
+  })
 })
 
 describe("every language", () => {

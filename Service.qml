@@ -157,6 +157,8 @@ Item {
   // ms), and the panel's rectangle in a capture once the bar widget reports it (null before).
   // In memory only, so a shell restart ends it.
   property string demoScene: ""
+  // The language asked for the demo, "" for Omarchy's.
+  property string demoLanguage: ""
   property real demoStartMs: 0
   property real demoUntilMs: 0
   property var demoPanel: null
@@ -968,6 +970,17 @@ Item {
     showDirs: false
   }
 
+  // The card's texts, one file per language, for the languages `preview` and `demo` take.
+  FolderListModel {
+    id: languageFiles
+    folder: Qt.resolvedUrl("i18n/card")
+    nameFilters: ["*.json"]
+    showDirs: false
+  }
+
+  /** The languages there are texts for (Logic.languageCodes). */
+  function languages(): var { return Logic.languageCodes(root.fileNames(languageFiles)) }
+
   /**
    * The file names a folder model lists.
    *
@@ -1191,13 +1204,31 @@ Item {
   /**
    * `preview`: holds the card in one phase (Logic.previewPayload).
    *
-   * @param spec "<phase> [mode] [title...]".
+   * @param spec "<phase> [mode] [lang=<code>] [title...]".
    */
   function cmdPreview(spec: string): var {
     const no = root.guard("preview"); if (no !== "") return { kind: no }
-    var r = Logic.previewPayload(spec, Date.now(), View.previewMeeting(root.texts))
-    if (!r.payload) return r
-    return root.summonSynthetic(Object.assign(root.withLook(r.payload, null, null), r.overrides))
+    const asked = Logic.previewCommand(spec, root.languages())
+    if (asked.kind !== undefined) return asked
+    return root.summonSynthetic(root.previewPayload(asked))
+  }
+
+  /**
+   * The full payload of a preview. The words the service puts in it, the made-up meeting's and the
+   * character's, are read with the language asked for set on `texts`, and only while this runs: no
+   * other card is built meanwhile.
+   *
+   * @param asked What was asked (Logic.previewCommand).
+   * @returns The payload.
+   */
+  function previewPayload(asked: var): var {
+    root.texts.asked = asked.language
+    try {
+      const r = Logic.previewPayload(asked, Date.now(), View.previewMeeting(root.texts))
+      return Object.assign(root.withLook(r.payload, null, null), r.overrides)
+    } finally {
+      root.texts.asked = ""
+    }
   }
 
   /** `themes`: every theme on disk, where it comes from, which mode uses it, and the pool. */
@@ -1328,14 +1359,15 @@ Item {
 
   /**
    * `demo`: the bar panel with synthetic data and a scene's look for a while, for captures of
-   * the panel (Logic.demoCommand); `demo 0` ends it. A new demo replaces the scene and the time.
+   * the panel (Logic.demoCommand); `demo 0` ends it. A new demo replaces the scene, the time and
+   * the language.
    *
-   * @param spec "<scene> <seconds>" or "0".
+   * @param spec "<scene> <seconds> [lang=<code>]" or "0".
    * @returns What happens, or why the argument is refused.
    */
   function cmdDemo(spec: string): var {
     const no = root.guard("demo"); if (no !== "") return { kind: no }
-    const r = Logic.demoCommand(spec)
+    const r = Logic.demoCommand(spec, root.languages())
     if (r.scene === undefined) return r
     if (r.scene === "") {
       root.endDemo()
@@ -1343,6 +1375,8 @@ Item {
     }
     const now = Date.now()
     root.event(Logic.demoLine(root.demoScene, r.scene))
+    // First: the panel reads the status again as soon as the start or the scene changes.
+    root.demoLanguage = r.language
     root.demoStartMs = now
     root.demoUntilMs = now + r.seconds * 1000
     root.demoScene = r.scene
@@ -1353,6 +1387,7 @@ Item {
   function endDemo(): void {
     root.event(Logic.demoLine(root.demoScene, ""))
     root.demoScene = ""
+    root.demoLanguage = ""
     root.demoStartMs = 0
     root.demoUntilMs = 0
     root.demoPanel = null
@@ -1412,7 +1447,8 @@ Item {
     // During a demo, a status of fixed values only: nothing of the user's reaches it.
     if (root.demoScene !== "")
       return Logic.demoStatus(root.demoScene, { ready: root.ready, holdSeconds: hold, demoStartMs: root.demoStartMs,
-                                                demoSeconds: Logic.holdLeft(root.demoUntilMs, now), demoPanel: root.demoPanel })
+                                                demoSeconds: Logic.holdLeft(root.demoUntilMs, now), demoPanel: root.demoPanel,
+                                                demoLanguage: root.demoLanguage })
     return Logic.statusJoin([
       Logic.statusRun({ ready: root.ready, lastEvent: root.lastEvent, lastEventAt: root.lastEventAt, holdSeconds: hold,
                         demoScene: "", demoSeconds: 0, demoPanel: null }),

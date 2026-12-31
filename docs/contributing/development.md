@@ -51,7 +51,7 @@ goes is in [design.md](design.md).
 | Path | What it is |
 |---|---|
 | `logic/` | The pure functions, with no QML types, so node can run them: ES modules by area (`values`, `links`, `dates`, `languages`, `config`, `overrides`, `agenda`, `card`, `payloads`, `themes`, `characters`, `panel`, `log`; and `sources/`, below), each opening with a comment that says what it holds. `index.mjs` re-exports them all, and it is the only file QML imports (`import "logic/index.mjs" as Logic`). |
-| `view/` | What a person reads, as pure functions too: `texts` (`text()`, which gives a text of `i18n/` with its values in place), `card` (the card's lines), `panel` (the bar panel's model: rows, header, buttons) and `terminal` (the replies of the commands, and `help`). `index.mjs` re-exports them, and it is the only file of the folder QML imports (`import "view/index.mjs" as View`). |
+| `view/` | What a person reads, as pure functions too: `texts` (`text()`, which gives a text of `i18n/` with its values in place, and `isolate()`, `line()` and `list()`, which keep a line in order when it mixes scripts), `card` (the card's lines), `panel` (the bar panel's model: rows, header, buttons) and `terminal` (the replies of the commands, and `help`). `index.mjs` re-exports them, and it is the only file of the folder QML imports (`import "view/index.mjs" as View`). |
 | `logic/sources/` | The meeting sources: `omacal.mjs` (OmaCal's bounded commands and agenda read), `calendar-file.mjs` (the calendar file) and `ics.mjs` (the iCalendar reader it uses). |
 | `Service.qml` | Polls `omacal agenda --json` (or the calendar file without OmaCal) every 60 s, checks the alert window every 5 s, summons the overlay through the injected `shell.summon(id, payloadJson)`, watches the config, state and theme files; IPC target `ominous` (`test`, `preview`, `status`, `config`, `themes`, `theme`, `set`, `reset`, `mode`...), and `command()` / `statusObject()` for the bar panel, sharing the IPC handlers' functions. The mode lives in `~/.local/state/ominous/state.json` (written by the overlay and the service, each replacing it whole), the `theme` choice in `themes.json` and the panel's settings in `overrides.json` beside it (both written only by the service); `ominous.json` is written only by `save` (the panel's "Save to config file"), with a backup beside it (`config` only prints it). |
 | `BarWidget.qml` | The bar icon (`md-bomb`) and its settings panel (`components/SettingsPanel.qml`): reaches the service through `shell.serviceFor`, else through the same IPC commands. |
@@ -72,8 +72,8 @@ goes is in [design.md](design.md).
 | `.githooks/pre-push` | The pre-push hook: runs the unit checks before every push except a deletion. |
 | `tools/lint.sh` | Static checks: `qmllint` on the QML, `shellcheck` on the scripts, `tsc` on the JSDoc types of `logic/` and `view/`, `mypy` on the Python. |
 | `tools/capture.sh` | The capture helpers, sourced by `shoot-card.sh`, `shoot-panel.sh`, `make-preview.sh`, `make-doc-images.sh` and `tests/theme-check.sh`: the hold of real alerts, the check for the card's layer, the font lookup, the Omarchy theme's name and Omarchy's language (`tests/tools.test.mjs` ties its values to `logic/` and `Alert.qml`). |
-| `tools/shoot-card.sh`, `tools/still-payload.mjs` | Photographs one theme in one phase, in Omarchy's language: a synthetic card on an opaque veil, never the desktop. The payload comes from `still-payload.mjs`, built from `logic/`; the optional notice is any kind of `NOTICE_KINDS`. Holds real alerts while it runs (`hold`) and stops if a card is already on screen; `make-preview.sh` and `theme-check.sh` hold them for their whole run. Every shot is a still card: the payload's `still: {nowMs, frame}` holds the card at a fixed time and one sprite frame, with no animation, no jolt and no closing by itself, so the same arguments give the same picture (start 10:00, end 10:30; relaxed and tense drawn at 09:50:30, angry at 10:01:35, local time). `OMINOUS_SHOOT_FRAME=<n>` picks the frame (default 0; the phase's first when it has fewer); `OMINOUS_SHOOT_WAIT=<seconds>` (0 to 30) waits longer (or shorter) than the default 1.6 s for the veil to turn opaque before the capture. Only screenshot tools send `still`; the input guard keeps the real clock. |
-| `tools/shoot-panel.sh` | Photographs the bar panel in one `demo` scene (`basic`, `more`, `strategy`, `changed`): made-up data only, cropped to the panel card from the rectangle the widget reports (`demoPanel`), corners outside its radius transparent, never the bar or the desktop. Holds real alerts while it runs and stops if a card is on screen; the panel opens on the focused monitor and takes the keyboard for a few seconds (at most 20). Only on Omarchy's own bar. |
+| `tools/shoot-card.sh`, `tools/still-payload.mjs` | Photographs one theme in one phase, in Omarchy's language or in the one of `OMINOUS_SHOOT_LANG`: a synthetic card on an opaque veil, never the desktop. The payload comes from `still-payload.mjs`, built from `logic/`; the optional notice is any kind of `NOTICE_KINDS`. Holds real alerts while it runs (`hold`) and stops if a card is already on screen; `make-preview.sh` and `theme-check.sh` hold them for their whole run. Every shot is a still card: the payload's `still: {nowMs, frame}` holds the card at a fixed time and one sprite frame, with no animation, no jolt and no closing by itself, so the same arguments give the same picture (start 10:00, end 10:30; relaxed and tense drawn at 09:50:30, angry at 10:01:35, local time). `OMINOUS_SHOOT_FRAME=<n>` picks the frame (default 0; the phase's first when it has fewer); `OMINOUS_SHOOT_WAIT=<seconds>` (0 to 30) waits longer (or shorter) than the default 1.6 s for the veil to turn opaque before the capture. Only screenshot tools send `still`; the input guard keeps the real clock. |
+| `tools/shoot-panel.sh` | Photographs the bar panel in one `demo` scene (`basic`, `more`, `strategy`, `changed`), in Omarchy's language or in the one of `OMINOUS_SHOOT_LANG`: made-up data only, cropped to the panel card from the rectangle the widget reports (`demoPanel`), corners outside its radius transparent, never the bar or the desktop. Holds real alerts while it runs and stops if a card is on screen; the panel opens on the focused monitor and takes the keyboard for a few seconds (at most 20). Only on Omarchy's own bar. |
 | `tools/render-frames.py` | Renders a theme's frames as pictures, exactly as the card draws them (one PPM per frame, a cell size, over a background color): the faces and strips of `make-doc-images.sh` and `make-preview.sh` need no screenshot. |
 | `tools/make-doc-images.sh`, `docs/images/` | The pictures of the README and the docs, and the script that makes them: `cards` (two still cards, `shoot-card.sh`), `panels` (the four demo scenes, `shoot-panel.sh`) and `art` (each character's faces, filmstrip and angry animation, rendered from the theme files). `cards` and `panels` need the running shell, the Omarchy theme `ethereal` and Omarchy in English, and hold real alerts; `art` runs anywhere and gives the same bytes on every run. |
 | `tools/make-preview.sh`, `preview.png` | The marketplace picture (1600x900) and the script that composes it: the title and tagline, the shiba's and the boss's faces relaxed and angry (`render-frames.py`, the showcase frames), the marine's relaxed card behind its angry card (`shoot-card.sh`), the mode hint, over the background picture. Only under the Omarchy theme `ethereal` and with Omarchy in English (it writes nothing otherwise) and with JetBrains Mono Nerd Font; holds real alerts. |
@@ -222,17 +222,26 @@ answer at all, the failure reason ends with `ipc:` and `omarchy-shell`'s own one
 
 The plugin in use must be your clone: the link at the top of this page.
 
-1. `omarchy language` prints your language: write it down. Then `omarchy language <code>` sets the new one
-   for the whole desktop and restarts the shell.
-2. When the language is not in `RELEASED_LANGUAGES` (`logic/languages.mjs`), put `"allowAiTranslations": true` in
-   `~/.config/omarchy/ominous.json`. The panel follows at once, and the next card too.
-3. Open the panel from the bar, **More settings** included, and stop on each control for its tooltip. **Test
-   card** shows the card in its three phases; `omarchy-shell ominous preview "angry playful"` holds one. A
-   change of a text shows as you save its file.
-4. To go back: `omarchy language <yours>`, and take the key out of `ominous.json`.
+Ask for the language, released or not. Omarchy keeps its own, and so do the real cards:
 
-`tools/shoot-card.sh` takes a picture of the card in Omarchy's language, released or not. A picture of the
-panel (`tools/shoot-panel.sh`) has the default settings, so a language not released is in English there.
+```bash
+omarchy-shell ominous preview "angry playful lang=pt-BR"   # the card, in one phase; add a long title to test fit
+omarchy-shell ominous demo "more 60 lang=pt-BR"            # the bar panel; stop on each control for its tooltip
+OMINOUS_SHOOT_LANG=pt-BR tools/shoot-card.sh marine playful angry /tmp/card.png   # a picture of the card
+OMINOUS_SHOOT_LANG=pt-BR tools/shoot-panel.sh more /tmp/panel.png                 # and of the panel
+```
+
+A change of a text shows as you save its file; a character's line, at the next `preview`.
+
+This is the whole look: nobody needs to set Omarchy to the language. `tests/live.sh --only language` checks, in a
+process of its own, that a language asked for gives the same texts, weekdays, direction, digits and lists as
+Omarchy set to it. It runs before every release; run it after an update of Omarchy too. What still follows
+Omarchy's language is not a text of Ominous, or needs no look:
+
+- the words inside Omarchy's own controls ("11 selected") and the side their menus open on;
+- which plural form a count takes, in a language with more than two: Omarchy picks it, and you read every form in
+  the list of `tools/i18n.mjs texts <code>`;
+- the shape of some Chinese and Korean characters, which the font takes from the session.
 
 ## Code style
 
