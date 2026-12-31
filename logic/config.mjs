@@ -97,7 +97,7 @@ export var CONFIG_FIELDS = [
     schema: { type: "boolean" } },
   // The "Veil" in the panel and the docs.
   { key: "dim", default: null,
-    description: "Opacity of the veil behind the card, 0-1; null = the theme's own.",
+    description: "Opacity of the veil behind the card, 0-1; null = the one of Omarchy's theme.",
     schema: { type: ["number", "null"], minimum: VEIL_MIN, maximum: VEIL_MAX } },
   { key: "returnWhenStarted", default: false,
     description: "true = a card set aside on another monitor comes back when the meeting starts.",
@@ -208,7 +208,7 @@ export var STRATEGY_NAMES = ["shuffle", "daily"]
  * @typedef {Object} Config  ominous.json after normalizeConfig; every field has its default.
  * @property {string[]} calendars  Lowercased calendar names or ids; empty = every calendar.
  * @property {number} leadSeconds  How long before the start the card appears.
- * @property {?number} dim  Veil opacity 0..1, or null for the theme's.
+ * @property {?number} dim  Veil opacity 0..1, or null for the one of Omarchy's theme.
  * @property {number} tenseSeconds  How long before the start the card turns tense.
  * @property {boolean} fullTenseIntro  Turn tense earlier, inside the open card, so the tense
  *     intro plays whole.

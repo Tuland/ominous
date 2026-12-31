@@ -70,7 +70,9 @@ The card and the bar panel follow the language of Omarchy.
 
 **Ready to use:** `en, it, pt-BR`
 
-Names: [Languages](docs/usage.md#languages). A wrong word, a language you miss, or one you can check?
+**To unlock** (not ready yet, such as those written by an AI that no person has checked): `de, es, fr`
+
+Names, and how to unlock one: [Languages](docs/usage.md#languages). A wrong word, a language you miss, or one you can check?
 [Open an issue](https://github.com/Tuland/ominous/issues). To write one:
 [Translations](docs/contributing/translations.md).
 
@@ -182,6 +184,7 @@ rm -f  ~/.config/omarchy/ominous.ics    # your calendar file, if you saved one
 - [Design](docs/contributing/design.md) — where code goes, one rule in one place, how a review grades
 - [Security](docs/contributing/security.md) — the review levels, the map of untrusted data, the APIs not allowed
 - [Translations](docs/contributing/translations.md) — correct a text or add a language
+- [What Ominous never evokes](docs/contributing/never-evoke.md) — politics, real wars, religion, hatred: what no text, name or drawing may recall
 - [Review gates](docs/contributing/review-gates.md) — the review setup (hook, per-change and release reviews) and why
 - [Changelog](CHANGELOG.md) — what each version changed
 

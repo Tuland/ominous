@@ -3,8 +3,7 @@
 #   tools/shoot-panel.sh <basic|more|strategy|changed|file> <out.png>
 # e.g. tools/shoot-panel.sh more /tmp/panel-more.png
 #
-# OMINOUS_SHOOT_LANG sets the panel's language, a code of i18n/ (Omarchy's by default); the words of
-# Omarchy's own controls stay in Omarchy's.
+# OMINOUS_SHOOT_LANG sets the panel's language, a code of i18n/ (Omarchy's by default).
 #
 # It runs `omarchy-shell ominous demo "<scene> 20"`: the bar widget on the focused monitor opens
 # its panel with the service's fixed demo data (docs/usage.md, "Commands") and reports where the

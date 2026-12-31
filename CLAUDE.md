@@ -23,6 +23,9 @@ goes: `docs/contributing/design.md`. Notes for agents:
   `tools/i18n.mjs read` only for what a person who speaks the language said they read; run `fallback`, `same-meaning`
   or `reopen`, or edit `RELEASED_LANGUAGES`, only on the maintainer's yes. Tell them the label of a language
   before and after. The labels: `docs/contributing/translations.md`.
+- Texts in every language, and the names and art of the characters, follow `docs/contributing/never-evoke.md`
+  (politics, real wars and tragedies, religion, hatred). Whoever reviews a text, a name or a drawing is asked the
+  question of that page. Never write a dropped phrase in the repository.
 - UI strings and docs use the terms of `docs/glossary.md`; a change that adds or renames a
   user-facing term updates it (`tests/docs.test.mjs` checks the panel labels and retired terms).
 - No personal or employer data anywhere: no real emails, calendar names, meeting links, home

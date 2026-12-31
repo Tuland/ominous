@@ -556,6 +556,7 @@ Item {
 
           TickMenu {
             id: calendarsMenu
+            texts: panel.texts
             visible: calendarsChoice.choice === "choose"
             width: row.width
             options: row.control === View.PANEL_CONTROL.calendars ? row.modelData.menu : []
@@ -571,6 +572,7 @@ Item {
 
           TickMenu {
             id: hostsMenu
+            texts: panel.texts
             visible: row.control === View.PANEL_CONTROL.joinHosts
             width: row.width
             options: row.control === View.PANEL_CONTROL.joinHosts ? row.modelData.menu : []
@@ -680,6 +682,7 @@ Item {
           // The pool: ticked = in play; fewer than two ticked applies nothing (Logic.poolCommands).
           TickMenu {
             id: poolMenu
+            texts: panel.texts
             visible: row.control === View.PANEL_CONTROL.pool
             width: row.width
             options: row.control === View.PANEL_CONTROL.pool ? row.modelData.menu : []
@@ -695,7 +698,7 @@ Item {
           // for it (the calendar file's calendar).
           Note { text: row.modelData.caption || "" }
 
-          // The veil: the theme's own, or an opacity of the user's (the slider, only then).
+          // The veil: the one of Omarchy's theme, or an opacity of the user's (the slider, only then).
           Choices {
             id: veilChoice
             readonly property string choice: row.control !== View.PANEL_CONTROL.veil ? ""

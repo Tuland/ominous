@@ -59,6 +59,18 @@ export function list(texts, items) {
 }
 
 /**
+ * What a closed menu of ticks says, as Omarchy's own does: up to three ticks by name, more by their count.
+ *
+ * @param {Texts} texts The texts in the language in use.
+ * @param {string[]} names The names of the ticks.
+ * @param {string} counted Omarchy's text for that count, with `%1` where the number goes; for "", the number alone.
+ * @returns {string}
+ */
+export function ticksLabel(texts, names, counted) {
+  return names.length > 3 ? line(texts, (counted || "%1").replace("%1", texts.digits(String(names.length)))) : list(texts, names)
+}
+
+/**
  * A text with its values in place. A text is a whole sentence or label, with `%1`, `%2` where its
  * values go, never a piece to join to another. Looked up when it is called, never kept by a table: a
  * table holds the key.

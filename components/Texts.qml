@@ -16,7 +16,7 @@ import "../logic/index.mjs" as Logic
  * In: `allowAi`, `asked`, Omarchy's language and its list of languages (Commons.I18n), and the files
  * of i18n/, all watched.
  * Out: `find(key, count)`, `weekday(day)`, `rightToLeft`, `digits(text)` and `separator`;
- * tools/i18n.mjs gives the same five under node.
+ * tools/i18n.mjs gives the same five under node. And `ofOmarchy(key, count)`, for Omarchy's own words.
  */
 QtObject {
   id: root
@@ -27,18 +27,22 @@ QtObject {
   /** The code of a language to show in place of Omarchy's, "" for none; what is no code gives English. */
   property string asked: ""
 
+  /** A file of the language asked for, read at once, as Omarchy's reader reads its own. */
+  component AskedFile: FileView {
+    preload: false
+    blockAllReads: true
+    printErrors: false
+    watchChanges: true
+    onFileChanged: reload()
+  }
+
   /** The texts of one folder of i18n/: Omarchy's reader, and the file of the language asked for. */
   component Area: Commons.Translations {
     id: area
-    // Omarchy's reader follows Omarchy's language only. Read at once, as its own files are. The code
-    // becomes a path, so its form is checked here, whoever sets `asked`.
-    readonly property FileView askedFile: FileView {
+    // Omarchy's reader follows Omarchy's language only. The code becomes a path, so its form is
+    // checked here, whoever sets `asked`.
+    readonly property AskedFile askedFile: AskedFile {
       path: Logic.isLanguageCode(root.asked) ? area.catalogPath(root.asked) : ""
-      preload: false
-      blockAllReads: true
-      printErrors: false
-      watchChanges: true
-      onFileChanged: reload()
     }
     readonly property var askedStrings: root.asked !== "" ? area.parseCatalog(area.askedFile.text()) : ({})
   }
@@ -64,7 +68,15 @@ QtObject {
   }
   // How that language is written; as English when the panel's texts are in English.
   readonly property var shown: root.registry[root.shownLanguage] ?? ({})
-  readonly property string dayLocale: root.shown.formatLocale || "en-US"
+  // Omarchy lists some languages only for a country (es-MX, not es): Qt knows those by their code.
+  readonly property string dayLocale: root.shown.formatLocale || root.shownLanguage
+
+  // Omarchy's own words in the language asked for, from the folder Omarchy has for it.
+  readonly property string askedListed: Logic.isLanguageCode(root.asked) ? Logic.listedLanguage(root.asked, Object.keys(root.registry)) : ""
+  readonly property AskedFile askedOmarchyFile: AskedFile {
+    path: root.askedListed !== "" ? Commons.I18n.omarchyPath + "/default/i18n/" + root.askedListed + "/shell.json" : ""
+  }
+  readonly property var askedOmarchyStrings: root.asked !== "" ? root.panel.parseCatalog(root.askedOmarchyFile.text()) : ({})
 
   /** Whether the language shown is written from right to left, whatever Omarchy's own direction. */
   readonly property bool rightToLeft: root.shown.direction === "rtl"
@@ -95,6 +107,21 @@ QtObject {
     if (root.asked !== "") return Logic.englishForm(area.askedStrings[key], count) || Logic.englishForm(area.englishStrings[key], count)
     // tn() looks in the language first, so it cannot be asked for the English.
     return root.shows(!!area.languageStrings[key], !!area.baseStrings[key]) ? area.tn(key, count, "") : Logic.englishForm(area.englishStrings[key], count)
+  }
+
+  /**
+   * A text of Omarchy's own controls, in the language shown, so a control of Omarchy's does not speak
+   * another language than the panel around it: English, the language asked for, or Omarchy's. A word
+   * Omarchy lacks in the language asked for is in English.
+   *
+   * @param key A key of Omarchy's, such as "common.search".
+   * @param count The count that picks the plural form, for a text that has them; its %1 stays, for view/.
+   * @returns The text, "" when Omarchy no longer has the key.
+   */
+  function ofOmarchy(key: string, count: var): string {
+    if (root.asked === "" && root.shownLanguage !== "en") return Commons.I18n.tn(key, count, "")
+    const asked = root.shownLanguage === "en" ? undefined : root.askedOmarchyStrings[key]
+    return Logic.englishForm(asked, count) || Logic.englishForm(Commons.I18n.englishStrings[key], count)
   }
 
   /**

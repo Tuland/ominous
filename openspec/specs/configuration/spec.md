@@ -294,7 +294,7 @@ unchanged, except through the `save` command.
 For each of these keys, Ominous SHALL use the first of these that holds a valid value:
 `overrides.json`, then `ominous.json`, then the default of the user's epoch. A key that
 `overrides.json` does not hold SHALL fall through to the next source. For `dim`, a saved `null`
-SHALL be a value: the theme's own veil.
+SHALL be a value: the veil of Omarchy's theme.
 
 #### Scenario: Panel over file
 - **WHEN** `ominous.json` sets `leadSeconds` 120 and `overrides.json` sets it to 30
@@ -306,7 +306,7 @@ SHALL be a value: the theme's own veil.
 
 #### Scenario: Theme veil chosen over the file
 - **WHEN** `ominous.json` sets `dim` 0.4 and `overrides.json` holds `"dim": null`
-- **THEN** the card uses the theme's own veil
+- **THEN** the card uses the veil of Omarchy's theme
 
 ### Requirement: A broken settings file is reported, not obeyed
 `overrides.json` SHALL be read as untrusted input with the same checks as `ominous.json`. A value

@@ -50,7 +50,7 @@
     "where": "Card, the largest text",
     "when": "After the start; changes every second",
     "must": ["The subject is the meeting: the words agree with it."],
-    "note": "Past the ideal length the text gets smaller.",
+    "note": "Past the ideal length the text gets smaller. Say how long ago the meeting started: 12:34 is minutes and seconds.",
     "args": { "%1": { "is": "minutes and seconds since the start", "example": "12:34" } },
     "max": 22, "ideal": 17
   },
@@ -104,7 +104,7 @@
     "en": "Quiet in OmaCal",
     "where": "Card, line under the countdown",
     "when": "The meeting's title was put on the Quiet events list of OmaCal, so it no longer alerts",
-    "note": "OmaCal is the calendar app Ominous reads. Quiet is the name of its list, in English: no need to keep it, say that the meeting no longer alerts. A word people use for a muted microphone is read that way here.",
+    "note": "OmaCal is the calendar app Ominous reads. Quiet is the name of its list, in English: no need to keep it, say that the meeting no longer alerts. The everyday word for silencing is fine (Italian 'silenziata').",
     "max": 38
   },
   "ui.card.notice.closing": {

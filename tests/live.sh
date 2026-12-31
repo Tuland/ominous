@@ -373,7 +373,7 @@ check "the journal never holds a meeting title, and status names the last line l
 
 # ---- the texts in Omarchy's language: components/Texts.qml, offscreen and in a process of its own
 block "language"
-# The process reads copies of i18n/, of logic/ and of the component, and the shell's own Commons.
+# The process reads copies of i18n/, logic/, view/ and the two components, and the shell's own Commons and Ui.
 # The list of lookups is one module, read by the process and by node, whose answers must be the same.
 LANGUAGE_DIR=$BK/language
 LANGUAGE_REPO=$(cd "$(dirname "$0")/.." && pwd)
@@ -388,8 +388,9 @@ LANGUAGE_TEXTS=$LANGUAGE_DIR/i18n/
 #   LANGUAGE_DIR, LANGUAGE_REPO
 #######################################
 language_folder() {
-  mkdir -p "$LANGUAGE_DIR/components" && cp "$LANGUAGE_REPO/components/Texts.qml" "$LANGUAGE_DIR/components/" \
-    && cp -r "$LANGUAGE_REPO/i18n" "$LANGUAGE_REPO/logic" "$LANGUAGE_DIR/" && ln -s /usr/share/omarchy/shell/Commons "$LANGUAGE_DIR/Commons" || return 1
+  mkdir -p "$LANGUAGE_DIR/components" && cp "$LANGUAGE_REPO"/components/{Texts,TickMenu}.qml "$LANGUAGE_DIR/components/" \
+    && cp -r "$LANGUAGE_REPO/i18n" "$LANGUAGE_REPO/logic" "$LANGUAGE_REPO/view" "$LANGUAGE_DIR/" \
+    && ln -s /usr/share/omarchy/shell/{Commons,Ui} "$LANGUAGE_DIR/" || return 1
   cat > "$LANGUAGE_DIR/lookups.mjs" <<'EOF'
 export function lookups(card, others) {
   return JSON.stringify([
@@ -408,13 +409,17 @@ import "components"
 import "lookups.mjs" as Lookups
 
 ShellRoot {
-  Texts { id: texts; allowAi: Quickshell.env("ALLOW_AI") === "true" }
+  readonly property var eleven: Array.from({ length: 11 }, (_, i) => "site " + i)
+  Texts { id: words; allowAi: Quickshell.env("ALLOW_AI") === "true" }
+  TickMenu { id: ticks; texts: words; options: eleven; inUse: eleven }
   // Asked and cleared in one turn, as the service does for a preview.
   Component.onCompleted: {
-    texts.asked = Quickshell.env("ASKED")
-    const asked = Lookups.lookups(texts, texts)
-    texts.asked = ""
-    console.log("after: " + Lookups.lookups(texts, texts))
+    words.asked = Quickshell.env("ASKED")
+    const asked = Lookups.lookups(words, words)
+    const menu = JSON.stringify([ticks.selectionLabel(), ticks.placeholderText, ticks.emptyText, ticks.noSelectionText])
+    words.asked = ""
+    console.log("after: " + Lookups.lookups(words, words))
+    console.log("menu: " + menu)
     console.log("texts: " + asked)
   }
 }
@@ -452,7 +457,7 @@ language_gives() {
   local pid got want text after
   echo "$1" > "$LANGUAGE_DIR/language"
   # The process never ends by itself: it is stopped once its line is out, or after 15 s.
-  env -u WAYLAND_DISPLAY QT_QPA_PLATFORM=offscreen OMARCHY_LANGUAGE_FILE="$LANGUAGE_DIR/language" OMARCHY_PATH=/usr/share/omarchy ALLOW_AI="$ALLOW_AI" ASKED="$ASKED" \
+  env -u WAYLAND_DISPLAY QT_QPA_PLATFORM=offscreen OMARCHY_LANGUAGE_FILE="$LANGUAGE_DIR/language" OMARCHY_PATH="$LANGUAGE_OMARCHY" ALLOW_AI="$ALLOW_AI" ASKED="$ASKED" \
     quickshell --no-color -p "$LANGUAGE_DIR/shell.qml" > "$LANGUAGE_DIR/out" 2>&1 &
   pid=$!
   wait_for 75 grep -q "texts: " "$LANGUAGE_DIR/out"
@@ -470,10 +475,22 @@ language_gives() {
   done
 }
 want language && language_folder
+# The words of a menu of the panel: with Omarchy in $1 and $2 asked for ("" for none), eleven ticks,
+# the empty search field, no entry and no tick read as $3.
+language_menu() {
+  ASKED=$2 language_gives "$1" || return 1
+  grep -qF "menu: $3" "$LANGUAGE_DIR/out" || { echo "no $3 in $(grep "menu: " "$LANGUAGE_DIR/out")" >&2; return 1; }
+}
+# Omarchy's own files, of which one check makes a copy.
+LANGUAGE_OMARCHY=/usr/share/omarchy
+LANGUAGE_MENU_EN='["11 selected","Search...","No options","None selected"]'
 check "Omarchy in English: a text of each area, a count and the weekdays" language_gives en "" '"Dismiss"' '"Tue"'
 check "Omarchy in Italian" language_gives it "" '"mar"'
 check "Omarchy in Brazilian Portuguese" language_gives pt-BR "" '"dom."'
 check "Omarchy in a language Ominous lacks (Danish): all in English" language_gives da "" '"Dismiss"' '"Tue"'
+check "its menus too: the count of the ticks and Omarchy's other words" language_menu da "" "$LANGUAGE_MENU_EN"
+check "Omarchy in Italian: its menus in Italian" language_menu it "" '["11 selezionati",'
+check "Omarchy in Italian, English asked for: its menus in English" language_menu it en "$LANGUAGE_MENU_EN"
 # A made-up Danish, that nobody released.
 language_danish() {
   echo '{ "ui.card.button.dismiss": "Luk nu" }' > "$LANGUAGE_DIR/i18n/card/da.json"
@@ -486,8 +503,66 @@ check "the same with allowAiTranslations: its texts, forms and weekdays" languag
 # In language $1 of Omarchy, language $2 asked for one preview: the texts $3... are in the answer.
 language_preview() { local ASKED=$2; language_gives "$1" "" "${@:3}"; }
 check "Danish asked for one preview, though not released, with Omarchy in Italian; then Italian again" language_preview it da '"Luk nu"' '"Nulstil nu"' '"%1 dag"' '"tirs'
+check "its menus in Danish, with Omarchy's own words" language_menu it da '["11 valgte","Søg...","Ingen valgmuligheder","Ingen valgt"]'
 check "English asked for with Omarchy in Italian: weekdays too" language_preview it en '"Dismiss"' '"Tue"'
 check "a language Ominous lacks asked for: all in English" language_preview it xx '"Dismiss"' '"Tue"'
+# A made-up Spanish for every country, which Omarchy lists only for Mexico: always written over the
+# files of this copy, so the texts of the repository do not count.
+language_spanish() {
+  for area in card panel themes; do echo '{}' > "$LANGUAGE_DIR/i18n/$area/es.json"; done
+  echo '{ "ui.card.button.dismiss": "Cerrar ya" }' > "$LANGUAGE_DIR/i18n/card/es.json"
+  echo '{ "ui.panel.button.reset": "Volver ya" }' > "$LANGUAGE_DIR/i18n/panel/es.json"
+}
+want language && language_spanish
+check "Spanish asked for, which Omarchy lists only for a country: its texts and weekdays" language_preview it es '"Cerrar ya"' '"Volver ya"' '"mar"'
+check "its menus in the only Spanish Omarchy has" language_menu it es '["11 seleccionados","Buscar...","Sin opciones","Ninguno seleccionado"]'
+# Welsh, which Omarchy does not list at all. The answer of node is not looked at: it shortens the days in
+# another way.
+language_unlisted() {
+  echo '{ "ui.panel.button.reset": "Volver ya" }' > "$LANGUAGE_DIR/i18n/panel/cy.json" || return 1
+  language_preview it cy > /dev/null 2>&1
+  grep -q 'texts: .*"Volver ya"' "$LANGUAGE_DIR/out" && grep -qF "menu: $LANGUAGE_MENU_EN" "$LANGUAGE_DIR/out"
+}
+check "a language Omarchy does not have asked for: its menus in English" language_unlisted
+# The words Omarchy's menus take from its files, by the keys the components ask for.
+language_words() {
+  node --input-type=module -e '
+    import { readFileSync, readdirSync } from "node:fs"
+    import { pathToFileURL } from "node:url"
+    const [repo, omarchy] = process.argv.slice(1)
+    const { englishForm, listedLanguage } = await import(pathToFileURL(repo + "/logic/index.mjs").href)
+    const { languages } = await import(pathToFileURL(repo + "/tools/i18n.mjs").href)
+    const json = (file) => JSON.parse(readFileSync(omarchy + "/default/i18n/" + file, "utf8"))
+    const qml = readdirSync(repo + "/components").map((file) => readFileSync(repo + "/components/" + file, "utf8")).join("\n")
+    const keys = [...qml.matchAll(/\.ofOmarchy\("([^"]+)"/g)].map((m) => m[1])
+    const listed = Object.keys(json("locales.json"))
+    const missing = ["en", ...languages()].flatMap((code) => {
+      const own = listedLanguage(code, listed), words = own ? json(own + "/shell.json") : {}
+      return own ? keys.filter((key) => !englishForm(words[key], 11)).map((key) => code + ": " + key) : []
+    })
+    if (!keys.length || missing.length) { console.error("Omarchy lacks " + (missing.join(", ") || "every key: none found in components/")); process.exit(1) }
+  ' "$LANGUAGE_REPO" "$LANGUAGE_OMARCHY"
+}
+check "Omarchy has the words of its menus in every language of Ominous it lists" language_words
+# A copy of Omarchy's files where Danish has no search word, and nobody has the count.
+language_word_gone() {
+  local LANGUAGE_OMARCHY=$LANGUAGE_DIR/omarchy
+  mkdir -p "$LANGUAGE_OMARCHY/default" && cp -r /usr/share/omarchy/default/i18n "$LANGUAGE_OMARCHY/default/" || return 1
+  python3 - "$LANGUAGE_OMARCHY/default/i18n" <<'EOF_GONE' || return 1
+import json, sys
+for code, gone in (("en", ["multiSelect.selectedCount"]), ("da", ["multiSelect.selectedCount", "common.search"])):
+    path = f"{sys.argv[1]}/{code}/shell.json"
+    words = json.load(open(path))
+    for key in gone: del words[key]
+    json.dump(words, open(path, "w"))
+EOF_GONE
+  ! language_words 2>/dev/null || { echo "the check above does not see a missing word" >&2; return 1; }
+  language_menu it da '["11","Search...","Ingen valgmuligheder","Ingen valgt"]'
+}
+check "a word Omarchy no longer has: in English, and a count as the number alone" language_word_gone
+check "Omarchy in Mexican Spanish: all in English, weekdays too" language_gives es-MX "" '"Dismiss"' '"Tue"'
+language_mexican() { local ALLOW_AI=true; language_gives es-MX "" '"Cerrar ya"' '"Volver ya"' '"mar"'; }
+check "the same with allowAiTranslations: the Spanish of every country, with the weekdays" language_mexican
 # A path in place of a code. The answer of node is not looked at: it takes the path as it is.
 language_no_path() {
   mkdir -p "$LANGUAGE_DIR/outside" && echo '{"ui.card.button.dismiss": "OUTSIDE"}' > "$LANGUAGE_DIR/outside/xx.json" || return 1
@@ -871,7 +946,7 @@ preview_in_language() {
 }
 check "preview with lang=en opens and closes, and writes nothing" preview_in_language
 preview_unknown_language() {
-  [[ $(omarchy-shell ominous preview "angry lang=xx") == 'no texts in "xx"; lang= takes one of: en, '* ]] || return 1
+  [[ $(omarchy-shell ominous preview "angry lang=xx") == 'no texts in "xx"; lang= takes one of: '*en,* ]] || return 1
   sleep 1; overlay_closed
 }
 check "preview refuses a language without texts, and opens nothing" preview_unknown_language

@@ -326,7 +326,8 @@ describe("texts are only in view/", () => {
   const SHOWN = /^\s*(?:readonly property string )?(?:text|label|description|tooltipText|tip|message|confirmText|cancelText|noSelectionText|placeholderText|title)\s*:/
 
   const textsInQml = (text) => literals(text)
-    .filter((l) => !/Quickshell\.env\($/.test(l.before) && !/^ui\./.test(l.s))
+    // Not texts: the name of a variable, a key of ours, a key of Omarchy's.
+    .filter((l) => !/(Quickshell\.env|\.ofOmarchy)\($/.test(l.before) && !/^ui\./.test(l.s))
     .filter((l) => reads(l.s) || /^[A-Z]/.test(l.s) || (SHOWN.test(l.before) && /[A-Za-z]/.test(l.s)))
     .map((l) => l.line + ": " + l.s)
 
@@ -506,6 +507,14 @@ describe("a line that mixes scripts", () => {
     const names = (t) => V.noticeText(t, { kind: "changed", fields: ["title", "place"], closeInSeconds: 0, movedToMs: 0 }, 0, 0)
     assert.match(names(T), /title, place/)
     assert.match(names({ ...T, separator: "\u3001" }), /title\u3001place/)
+  })
+
+  test("a menu of ticks names up to three, then counts them with the language's digits", () => {
+    assert.equal(V.ticksLabel(T, [], "%1 selected"), "")
+    assert.equal(V.ticksLabel(T, ["a", "b", "c"], "%1 selected"), "a, b, c")
+    assert.equal(V.ticksLabel(T, ["a", "b", "c", "d"], "%1 selected"), "4 selected")
+    assert.equal(V.ticksLabel(T, ["a", "b", "c", "d"], ""), "4", "a text Omarchy no longer has")
+    assert.equal(V.ticksLabel(MADE_UP, ["a", "b", "c", "d"], "%1 \u05d0"), "\u200f\u06f4 \u05d0")
   })
 
   test("beside a number in digits of its own, no dot that reads as a zero", () => {

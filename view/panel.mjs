@@ -423,7 +423,7 @@ export function secondsRow(ctx, row) {
 }
 
 /**
- * The veil row: the theme's veil, or a custom percent shown beside the label.
+ * The veil row: the veil of Omarchy's theme, or a custom percent shown beside the label.
  *
  * @param {PanelContext} ctx The context.
  * @returns {BuiltRow}

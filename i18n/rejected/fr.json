@@ -1,0 +1,11 @@
+{
+  "ui.card.button.back": {
+    "d'avant": {"why": "spoken, and read as 'previous page'", "by": "checkers"}
+  },
+  "ui.panel.tip": {
+    "depuis votre": {"why": "without a verb it reads as a time ('since')", "by": "checkers"}
+  },
+  "ui.panel.row.fullTenseIntro": {
+    "intro": {"why": "what is whole is the animation: beside 'tension' it reads as full tension", "by": "checkers"}
+  }
+}

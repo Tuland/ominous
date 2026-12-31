@@ -8,14 +8,15 @@ All notable changes to Ominous are listed here. The format follows
 
 ### Added
 - The card and the bar panel follow Omarchy's language: Italian and Brazilian Portuguese beside
-  English, characters' lines included, with nothing to set. Any other language shows English.
-  Commands, `status` and the log stay in English. See [Languages](docs/usage.md#languages).
+  English, characters' lines included, with nothing to set. Any other language shows English, unless you
+  unlock it (below). Commands, `status` and the log stay in English. See
+  [Languages](docs/usage.md#languages).
 - The card and the bar panel are ready for languages of any script: laid out from right to left where the
   language is, with its own digits, and with its own sign between the items of a list. No such language is
   ready to use yet.
-- `allowAiTranslations` in `ominous.json` is for the languages that will come before they are ready
-  to use, such as those written by an AI that no person has checked: they show only to who sets it to
-  `true`. None is waiting for it yet.
+- Spanish, French and German, written by an AI and read by no person: they show only to who sets
+  `allowAiTranslations` to `true` in `ominous.json`, the key for the languages that are not ready to use. See
+  [Languages](docs/usage.md#languages).
 - Whoever wants to add a language, or correct one, has the whole path written down, from a single
   wrong word to a new language, with or without an agent. See
   [Translations](docs/contributing/translations.md).
@@ -45,6 +46,8 @@ All notable changes to Ominous are listed here. The format follows
 ### Fixed
 - A place or a calendar name in Hebrew or Arabic no longer turns the card's times round ("10:30 – 10:00"),
   and a title in those letters starts on the left like the other lines of an English card.
+- When Ominous lacks Omarchy's language, the menus of the bar panel are in English too, as the rest of the
+  panel: "11 selected", the search field and the empty choice were in Omarchy's language.
 - `preview relaxed` stays relaxed whatever `tenseSeconds` you set; with 600 or more it used to
   open in tense.
 - Join hosts in the bar panel says "1 change", not "1 changes".
@@ -79,6 +82,8 @@ All notable changes to Ominous are listed here. The format follows
   replaces Omarchy's, it shows the first 400 characters of the terminal's reply.
 - The bar panel's "Back from another monitor at start" is now **Back from another monitor**, whole
   beside Reset.
+- The bar panel's Veil offers **Default** in place of "Theme", and its tooltip says that the default
+  comes from Omarchy's theme. What it does, and `set "dim theme"`, are as before.
 - New captions: the shiba barks ("Woof. Wow.", "Woof?", "WOOF! WOOF!"), and late, the marine says
   "YOU'RE AWOL, MARINE!" and the boss "Late again? THE WHOLE TEAM IS WAITING!"
 - For a link Ominous does not recognize, the card says so in a line over the buttons, always in view,

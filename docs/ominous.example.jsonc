@@ -67,7 +67,7 @@
   // true = turn tense earlier, while the card is open, so the tense intro plays whole.
   "fullTenseIntro": false,
 
-  // Opacity of the veil behind the card, 0-1; null = the theme's own.
+  // Opacity of the veil behind the card, 0-1; null = the one of Omarchy's theme.
   "dim": null,
 
   // true = a card set aside on another monitor comes back when the meeting starts.

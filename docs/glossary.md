@@ -8,7 +8,7 @@ thing has one name: when a label and a config key differ, the table says which g
 | Term | Meaning |
 |---|---|
 | **Card** | The alert in the middle of the screen before a meeting. |
-| **Veil** | The darkened screen around the card. Its opacity is `dim`: the theme's own (**Theme**), or one of yours (**Custom**). |
+| **Veil** | The darkened screen around the card. Its opacity is `dim`: the one of Omarchy's theme (**Default**), or one of yours (**Custom**). |
 | **Phase** | How close the meeting is: **relaxed** when the card appears, **tense** shortly before the start, **angry** once the meeting has started. |
 | **Countdown** | The time left to the start, or since it, in large figures. |
 | **Caption** | The one line under the countdown, said by the character: ours, or yours from [`captions`](configuration.md). |
@@ -56,7 +56,7 @@ Each label of the bar panel, its key in `ominous.json`, and the command that set
 | Card appears | `leadSeconds` | `omarchy-shell ominous set "leadSeconds 90"` |
 | Turns tense | `tenseSeconds` | `omarchy-shell ominous set "tenseSeconds 15"` (0 = never) |
 | Full tense intro | `fullTenseIntro` | `omarchy-shell ominous set "fullTenseIntro true"` |
-| Veil | `dim` | `omarchy-shell ominous set "dim 0.6"`, or `"dim theme"` for the theme's own |
+| Veil | `dim` | `omarchy-shell ominous set "dim 0.6"`, or `"dim theme"` for **Default**, the one of Omarchy's theme |
 | Back from another monitor | `returnWhenStarted` | `omarchy-shell ominous set "returnWhenStarted true"` |
 | Mode | `mode` | `omarchy-shell ominous mode "playful"` |
 | Playful character | `themes` | `omarchy-shell ominous theme "shuffle playful"` |
@@ -109,6 +109,7 @@ Older words for the same things, no longer used in the docs or the panel:
 | sample | Test card |
 | notification | Card |
 | scrim | Veil |
+| Theme (the Veil's choice) | Default |
 | skip | Never (Turns tense, 0) |
 | lead time | Card appears (`leadSeconds`) |
 | Come back when it starts | Back from another monitor (`returnWhenStarted`) |

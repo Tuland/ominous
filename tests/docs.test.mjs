@@ -242,6 +242,9 @@ describe("one home per rule", () => {
     ["Before a breaking change starts", ".claude/skills/ominous-release/SKILL.md"],   // after an archive
     ["relaxed 1; tense 3", ".claude/skills/ominous-theme/SKILL.md"],                  // film counts
     ["never makes an exception", "docs/contributing/translations.md"],                // the rules about the rules
+    ["a line dropped once is not dropped everywhere", "docs/contributing/never-evoke.md"], // what no text or drawing evokes
+    ["none of their slogans", "docs/contributing/never-evoke.md"],                    // its list, which the briefs take from there
+    ["What do you know that supports this", ".claude/skills/ominous-i18n/SKILL.md"],  // the check of the labels
     ["a 0/1 Repeater per kind inside each row", ".claude/skills/ominous-refactor/SKILL.md"], // the rejected list
   ]
   const skillFiles = (dir) => readdirSync(new URL("../" + dir, import.meta.url), { withFileTypes: true })

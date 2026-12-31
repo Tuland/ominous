@@ -1,0 +1,14 @@
+{
+  "ui.card.countdown.started": {
+    "läuft seit": {"why": "with a time such as 12:34 it reads as the hour of the start", "by": "checkers"}
+  },
+  "ui.card.notice.quiet": {
+    "ohne Hinweis": {"why": "reads as 'without any indication', and clashes with 'the alert closes' after it", "by": "checkers"}
+  },
+  "ui.panel.choice.characters": {
+    "fest": {"why": "alone, with a capital, it is the noun for a party", "by": "checkers"}
+  },
+  "ui.panel.row.fullTenseIntro": {
+    "Anspannungs-Intro": {"why": "a made-up compound, which does not say what the switch does", "by": "checkers"}
+  }
+}

@@ -31,7 +31,7 @@ export var MAX_OVERRIDE_LIST = 64
 
 /**
  * Checks one override the way checkConfig checks the same key of ominous.json. For `dim`,
- * null is a value of its own: the theme's veil.
+ * null is a value of its own: the veil of Omarchy's theme.
  *
  * @param {string} key One of OVERRIDE_KEYS.
  * @param {*} value The value; untrusted.
@@ -126,7 +126,7 @@ export function overridesText(values) {
 }
 
 /**
- * A saved value as the commands and the printed config show it: `theme` for the theme's veil.
+ * A saved value as the commands and the printed config show it: `theme` for the veil of Omarchy's theme.
  *
  * @param {string} key The key.
  * @param {*} value The value.
@@ -136,7 +136,7 @@ export function overrideLabel(key, value) {
   return key === "dim" && value === null ? VEIL_THEME_WORD : inlineJson(value)
 }
 
-/** The word of `set "dim ..."` for the theme's own veil (`dim` null). */
+/** The word of `set "dim ..."` for the veil of Omarchy's theme (`dim` null), "Default" in the panel. */
 export var VEIL_THEME_WORD = "theme"
 
 /**

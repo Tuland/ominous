@@ -1,0 +1,8 @@
+{
+  "ui.card.notice.quiet": {
+    "sin avisos": {"why": "reads as if OmaCal had no alerts, and clashes with 'the alert closes' after it", "by": "checkers"}
+  },
+  "ui.card.button.back": {
+    "de antes": {"why": "too colloquial for a button, and read as 'previous page'", "by": "checkers"}
+  }
+}

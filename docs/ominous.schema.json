@@ -135,7 +135,7 @@
       "minimum": 0,
       "maximum": 1,
       "default": null,
-      "description": "Opacity of the veil behind the card, 0-1; null = the theme's own."
+      "description": "Opacity of the veil behind the card, 0-1; null = the one of Omarchy's theme."
     },
     "returnWhenStarted": {
       "type": "boolean",

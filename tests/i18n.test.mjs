@@ -45,6 +45,12 @@ describe("which languages show", () => {
     assert.deepEqual([false, true, "true", 1, undefined].map((allowAi) => L.showsLanguage("xx", allowAi)), [false, true, false, false, false])
   })
 
+  test("Omarchy's code for a language: its own, else the one of a country", () => {
+    const listed = ["en", "es-MX", "pt", "pt-BR", "zh-CN", "zh-TW", "es-../x"]
+    assert.deepEqual(["pt", "pt-BR", "es", "zh", "e", "xx"].map((code) => L.listedLanguage(code, listed)), ["pt", "pt-BR", "es-MX", "zh-CN", "", ""])
+    assert.deepEqual([L.listedLanguage("es", ["es-../x"]), L.listedLanguage("../x", ["../x"])], ["", ""], "not a code")
+  })
+
   test("English by itself: the text, or the plural form for a count", () => {
     const days = { one: "%1 day", other: "%1 days" }
     assert.deepEqual([0, 1, 2, -1, "1", 1.5, undefined].map((n) => L.englishForm(days, n)), ["%1 days", "%1 day", "%1 days", "%1 day", "%1 day", "%1 day", "%1 days"])

@@ -241,7 +241,7 @@
   "ui.panel.row.fullTenseIntro": {
     "en": "Full tense intro",
     "where": "Panel, name of a setting",
-    "note": "A switch: the tense phase starts a little earlier, so its first animation is seen whole."
+    "note": "A switch: the tense phase starts a little earlier, so its first animation is seen whole. Say that the animation is whole: 'animation' is the clearer word (Italian 'Animazione completa')."
   },
   "ui.panel.row.dim": {
     "en": "Veil",
@@ -281,7 +281,8 @@
   "ui.panel.value.fileList": {
     "en": "Your list from ominous.json",
     "where": "Panel, after 'Join hosts'",
-    "when": "The user wrote an own list in the settings file"
+    "when": "The user wrote an own list in the settings file",
+    "note": "Shown after a colon too, at the end of ui.panel.note.resetGives ('gives %1'): a name, with no word for 'from' before it."
   },
   "ui.panel.value.percent": {
     "en": "%1%",
@@ -378,9 +379,9 @@
     "max": 20
   },
   "ui.panel.choice.theme": {
-    "en": "Theme",
+    "en": "Default",
     "where": "Panel, one of two buttons side by side",
-    "note": "The darkness the character's own theme gives.",
+    "note": "How dark Omarchy's theme makes the screen, not the character's: the tooltip ui.panel.tip.dim says where it comes from.",
     "max": 20
   },
   "ui.panel.choice.custom": {
@@ -500,8 +501,9 @@
     "where": "Panel, tooltip of 'Full tense intro'"
   },
   "ui.panel.tip.dim": {
-    "en": "How dark the screen around the card gets.",
-    "where": "Panel, tooltip of 'Veil'"
+    "en": "How dark the screen around the card gets. The default comes from Omarchy's theme.",
+    "where": "Panel, tooltip of 'Veil'",
+    "note": "'The default' is the choice ui.panel.choice.theme, beside the user's own percentage."
   },
   "ui.panel.tip.returnWhenStarted": {
     "en": "A card you moved to another monitor comes back to yours when the meeting starts.",

@@ -131,13 +131,24 @@ The bomb in the bar opens a panel with the settings used most; it has its own pa
 ## Languages
 
 The card and the bar panel, tooltips and questions included, are in the language set in Omarchy
-(`omarchy language it`) when it is ready to use. In any other language they are in English.
+(`omarchy language it`) when it is ready to use. In any other language they are in English, unless you unlock it.
 
 | Ready to use | Code |
 |---|---|
 | English | `en` |
 | Italian | `it` |
 | Brazilian Portuguese | `pt-BR` |
+
+| To unlock | Code |
+|---|---|
+| German | `de` |
+| Spanish | `es` |
+| French | `fr` |
+
+These were written by an AI and no person has checked them, so a text may be wrong.
+To use one when it is Omarchy's language, put `"allowAiTranslations": true` in [`ominous.json`](configuration.md). The
+bar panel follows at once; **Test card** shows a card. Take the key out to go back to English. Spanish is one for
+every country: it shows with `omarchy language es-MX`.
 
 A few texts may be in English until they are translated. All in English after an update? Restart the
 shell: `omarchy restart shell`.
@@ -218,19 +229,19 @@ refused, with the ones it has.
 it ends by itself (a shell restart ends it too). A meeting due meanwhile alerts right after,
 if its alert window is still open. `status` shows the seconds left as `holdSeconds`.
 
-`demo` is for development too: `demo "<scene> <seconds> [lang=<code>]"` opens the bar panel on the focused
-monitor with made-up settings (calendars `work@example.com` and `Personal`, the built-in join
-hosts, the shipped characters, a start 30 minutes away) and one of five looks: `basic` (the rows
-always shown), `more` ("More settings" open), `strategy` (a strategy, the next character and
-"Picked from" with one character left out), `changed` (settings changed here, with their
-Reset) or `file` (as `basic`, with a calendar file named `work@example.com`, three days old, as
-the source). `lang=<code>` is as in `preview`; the words of Omarchy's own controls, such as
-"11 selected" in a menu, stay in Omarchy's language. The panel takes the keyboard while it is open. The demo ends by itself after at most
-60 seconds, with `demo 0`, when you close the panel (Close all windows included), or with a shell restart; meanwhile `status`
-shows the made-up settings (with `demoScene`, `demoSeconds` and `demoPanel`, where the panel is
-in a capture of its monitor), and every command that would change a setting or a file, open a
-card or read OmaCal answers "demo running: nothing changed", from the panel or a terminal. It
-opens the panel only on Omarchy's own bar.
+`demo` is for development too: `demo "<scene> <seconds> [lang=<code>]"` opens the bar panel on
+the focused monitor with made-up settings (calendars `work@example.com` and `Personal`, the
+built-in join hosts, the shipped characters, a start 30 minutes away) and one of five looks:
+`basic` (the rows always shown), `more` ("More settings" open), `strategy` (a strategy, the next
+character and "Picked from" with one character left out), `changed` (settings changed here, with
+their Reset) or `file` (as `basic`, with a calendar file named `work@example.com`, three days
+old, as the source). `lang=<code>` is as in `preview`, for the whole panel, its menus too. The
+panel takes the keyboard while it is open. The demo ends by itself after at most 60 seconds,
+with `demo 0`, when you close the panel (Close all windows included), or with a shell restart;
+meanwhile `status` shows the made-up settings (with `demoScene`, `demoSeconds` and `demoPanel`,
+where the panel is in a capture of its monitor), and every command that would change a setting
+or a file, open a card or read OmaCal answers "demo running: nothing changed", from the panel or
+a terminal. It opens the panel only on Omarchy's own bar.
 
 `test` and `preview` show the next playful character without using it up.
 

@@ -89,14 +89,14 @@ describe("bar panel model", () => {
     assert.ok(row(m, "returnWhenStarted").tooltip.length > 0)
   })
 
-  test("tense 0 reads never; the veil reads Theme or a percentage", () => {
+  test("tense 0 reads never; the veil reads Default or a percentage", () => {
     assert.equal(row(V.panelModel(T, status({ config: L.normalizeConfig({ tenseSeconds: 0 }) }), now), "tenseSeconds").display, "Never")
-    assert.equal(row(V.panelModel(T, status(), now), "dim").display, "Theme")
+    assert.equal(row(V.panelModel(T, status(), now), "dim").display, "Default")
     const v = row(V.panelModel(T, status({ config: L.normalizeConfig({ dim: 0.7 }) }), now), "dim")
     assert.equal(v.percent, 70)
     assert.equal(v.display, "70%")
-    assert.deepEqual(plain(v.options.map((o) => o.label)), ["Theme", "Custom"])
-    assert.ok(v.tooltip.length > 0, "the veil says what it does")
+    assert.deepEqual(plain(v.options.map((o) => o.label)), ["Default", "Custom"])
+    assert.equal(v.tooltip, "How dark the screen around the card gets. The default comes from Omarchy's theme.")
   })
 
   test("playful choices: characters with their emoji or 👤, then strategies with their group's 🎲, no professional theme", () => {

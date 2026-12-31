@@ -1,5 +1,5 @@
-// The tests that run a program: tests/live.sh --dry-run, the picture scripts out of English, and
-// tools/logic.mjs reading the logic at a git revision. They create temporary folders, so
+// The tests that run a program: tests/live.sh --dry-run, the picture scripts under another
+// theme, and tools/logic.mjs reading the logic at a git revision. They create temporary folders, so
 // tests/run.sh --no-writes skips this file.
 import assert from "node:assert/strict"
 import { after, describe, test } from "node:test"
@@ -153,47 +153,29 @@ describe("tools/logic.mjs logicAt", () => {
   })
 })
 
-describe("the pictures are made in English only", () => {
-  const dir = mkdtempSync(join(tmpdir(), "ominous-english-"))
+describe("the pictures: in English, under one theme", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ominous-pictures-"))
   after(() => rmSync(dir, { recursive: true, force: true }))
-  const REAL = !spawnSync("omarchy", ["language"]).error
 
-  /** A program of our own named `name`, first in PATH. */
-  const stub = (name, body) => writeFileSync(join(dir, name), "#!/bin/sh\n" + body + "\n", { mode: 0o755 })
-  const run = (command, env) => spawnSync("bash", command, { cwd: ROOT, encoding: "utf8", env: { ...process.env, ...env } })
-
-  /** What need_english answers with a language file that holds this text (null for no file). */
-  const need = (text) => {
-    const file = join(dir, "language")
-    rmSync(file, { force: true })
-    if (text !== null) writeFileSync(file, text)
-    return run(["-c", "source tools/capture.sh; need_english; echo went on"], { OMARCHY_LANGUAGE_FILE: file })
-  }
-
-  test("no file, an unknown code and en go on; it stops and says why", { skip: !REAL && "no omarchy command here" }, () => {
-    for (const text of [null, "xx\n", "", "en\n"]) assert.deepEqual([need(text).status, need(text).stdout], [0, "went on\n"], JSON.stringify(text))
-    const it = need("it\n")
-    assert.deepEqual([it.status, it.stdout], [1, ""])
-    assert.match(it.stderr, /in English \(now: it\)/)
-  })
-
-  test("without Omarchy's command the language is unknown: stop", () => {
-    stub("omarchy", "exit 127")
-    const r = run(["-c", "source tools/capture.sh; need_english; echo went on"], { PATH: dir + ":" + process.env.PATH })
-    assert.deepEqual([r.status, r.stdout], [1, ""])
-    assert.match(r.stderr, /now: unknown/)
+  test("both scripts ask for English, whatever Omarchy's language, before they take a picture", () => {
+    for (const script of ["tools/make-preview.sh", "tools/make-doc-images.sh"]) {
+      const text = read(script), asked = text.search(/^ *export OMINOUS_SHOOT_LANG=en$/m)
+      assert.ok(asked > 0 && asked < text.search(/^[^#\n]*tools\/shoot-/m), script)
+    }
   })
 
   for (const script of [["tools/make-preview.sh"], ["tools/make-doc-images.sh", "cards"], ["tools/make-doc-images.sh", "panels"]])
-    test(script.join(" ") + " in Italian holds no alert and writes nothing", () => {
-      const called = join(dir, "called")
-      stub("omarchy", "echo it")
-      stub("omarchy-shell", "echo \"$@\" >> " + called)
+    test(script.join(" ") + " under another theme holds no alert and writes nothing", () => {
+      const called = join(dir, "called"), theme = join(dir, ".local/state/omarchy/current")
+      mkdirSync(theme, { recursive: true })
+      writeFileSync(join(theme, "theme.name"), "another\n")
+      // A shell of our own, first in PATH, that notes what it is asked for.
+      writeFileSync(join(dir, "omarchy-shell"), "#!/bin/sh\necho \"$@\" >> " + called + "\n", { mode: 0o755 })
       const pictures = () => ["preview.png", "docs/images/card-playful.png", "docs/images/panel-basic.png"].map((f) => statSync(join(ROOT, f)).mtimeMs)
       const before = pictures()
-      const r = run(script, { PATH: dir + ":" + process.env.PATH })
+      const r = spawnSync("bash", script, { cwd: ROOT, encoding: "utf8", env: { ...process.env, HOME: dir, PATH: dir + ":" + process.env.PATH } })
       assert.equal(r.status, 1, r.stdout + r.stderr)
-      assert.match(r.stderr, /in English \(now: it\)/)
+      assert.match(r.stderr, /ethereal \(now: another\)/)
       assert.ok(!existsSync(called), "the shell was not asked for anything")
       assert.deepEqual(pictures(), before)
     })

@@ -11,7 +11,7 @@ yours to do, and where you stop.
 | **Developer**: you change the English, or add a character | [Change the English](#change-the-english) | you opened the pull request |
 | **Speaker**: you speak the language, and write it or only read it | [Write or correct your language](#write-or-correct-your-language) | you have read the texts, and said so |
 | **Writer**: an agent, writing a language with nobody who speaks it | [Write a language nobody here speaks](#write-a-language-nobody-here-speaks) | you opened the pull request |
-| **Checker**: one of the two agents who check the Writer's labels | the brief you were given, and nothing else | you have answered |
+| **Checker**: one of the two agents who check the Writer's labels, or of the two who read what the characters say | the brief you were given, and nothing else | you have answered |
 | **Maintainer**: you own the repository | [For the maintainer](#for-the-maintainer) | no released language is `open` |
 
 Work in a clone of your own, never in the installed plugin: an edit there blocks its updates. Open the
@@ -90,8 +90,10 @@ node --test tests/i18n.test.mjs                # names a text that lost a value 
 
 **A new language.**
 
-1. Take the code Omarchy uses: the folders of `/usr/share/omarchy/default/i18n/`. Read how Omarchy speaks
-   that language, in the `shell.json` of its folder, and `i18n/rejected/<code>.json` if it is there.
+1. Take the code Omarchy uses: the folders of `/usr/share/omarchy/default/i18n/`. Where Omarchy has only the one of a
+   country, such as `es-MX`, take the language alone, `es`: it serves every country, and one that needs other words
+   gets a file with only those. Read how Omarchy speaks that language, in the `shell.json` of its folder, and
+   `i18n/rejected/<code>.json` if it is there.
 2. Write the three `<code>.json`, with the keys of the `en.json` beside them. The lines of the characters are
    written again, not translated: the scene is in the reference. Write the words only: Ominous turns the card
    and the panel round for a language written from right to left, keeps each value in its place, and writes its
@@ -110,21 +112,22 @@ An agent may write for you, but only you can say `read`. You need no checkers. A
 
 ## Write a language nobody here speaks
 
-1. Do steps 1 and 2 above, without the lines of the characters: they wait for a person. After the draft,
-   never before, read the turned-down words of the nearest language, and ask of each one whether the
-   problem exists here too.
+This part is for an agent. Its detailed steps are in the [ominous-i18n skill](../../.claude/skills/ominous-i18n/SKILL.md),
+in the repository like this page; a person needs none of them.
+
+1. Write the labels alone, with steps 1 and 2 of "A new language" above, in the order the skill gives
+   ([A new language](../../.claude/skills/ominous-i18n/SKILL.md#a-new-language)); the characters are step 4.
+   Write also the labels that need a person: what nobody has read shows only to who asked for it. After the draft,
+   never before, read the turned-down words of the nearest language, and ask of each one whether the problem exists
+   here too.
 2. `tools/i18n.mjs measure <code>` asks a public server how other free projects write our short labels, in
    about two minutes; it sends those English labels and the code, nothing else. `status <code>` then says how
    many of the common ones are among the most used words. When many are not, stop and tell the maintainer.
-3. Give the list to two checkers: two agents of different makers, in separate contexts, with the brief of
-   `.claude/skills/ominous-i18n/review-brief.md`. `tools/i18n.mjs texts <code>` prints the list, and
-   `tools/i18n.mjs texts <code> --blind` the one that the first of them reads before it. With a single checker
-   there is no check: record nothing, and go to 6.
-4. Record the answers before you correct anything: `tools/i18n.mjs checked <code>`, with
-   `--contested <key>...` for the labels that at least one contests. Then correct those labels, or leave one as it
-   is when the reason does not hold, and write down the words they turned down.
-5. Give both the whole list again, and record the answers. What is still contested stays `open`.
-6. Run the test and open the pull request. Name what is contested, with both reasons.
+3. Have the labels read by two checkers: [The check](../../.claude/skills/ominous-i18n/SKILL.md#the-check).
+4. Write what the characters say: [Character lines](../../.claude/skills/ominous-i18n/SKILL.md#character-lines).
+5. Look at it on the card and in the panel ([See your language](development.md#see-your-language)), run the test and
+   open the pull request. Name the labels still contested, with both reasons, and give for each line of the characters
+   what step 6 of "Character lines" gives the maintainer, who may not speak the language.
 
 The language stays `open` in any case: its characters and a few labels wait for a person, or for the
 maintainer.
@@ -140,14 +143,15 @@ no `reopen` and no change of `RELEASED_LANGUAGES`: read the records in its diff.
 |---|---|
 | the English changed, its meaning did not | `tools/i18n.mjs same-meaning <key>`; in doubt, do not |
 | somebody who speaks the language read it | `tools/i18n.mjs read <code> <key>` |
-| nobody can read it, and it does not need a person | an agent writes it again, then steps 3 to 5 above |
+| nobody can read it, and it does not need a person | an agent writes it again, then step 3 of "Write a language nobody here speaks" |
 | nobody can read it | `tools/i18n.mjs fallback <key>`: English, in each released language where it is `open`. Record the ones you can read first |
 
 **A text is wrong or out of date, and nobody can write it.** `tools/i18n.mjs fallback <code> <key>`, whatever
 its label.
 
 **A pull request with a language.** Ask who read what, and write it in the commit that records it: how
-many people and which texts, no names. Nothing else can prove it. List the language under "To unlock" in
+many people and which texts, no names. Nothing else can prove it. Whoever wrote the lines of the characters, give
+them to two readers before you merge ([Character lines](../../.claude/skills/ominous-i18n/SKILL.md#character-lines), from step 5). List the language under "To unlock" in
 `README.md` and in `docs/usage.md`; with the first one, `docs/configuration.md` no longer says that none waits.
 
 **Release a language.** It must not be `open`: `fallback` what nobody can read. Then, in one commit, add it to
@@ -158,7 +162,8 @@ take one out, the next release stops and asks you.
 `tools/i18n.mjs reopen <key>` in every language.
 
 **You want to ask a person.** `tools/i18n.mjs texts <code> <key>...` prints a numbered list for them. Send it
-with a picture of the card and one of the panel, and one line on what Ominous is. Then write their
+with a picture of the card and one of the panel, one line on what Ominous is, and the list and the question of
+[What Ominous never evokes](never-evoke.md). Then write their
 version and record it as `read`; `reopen` what they did not understand, since its English may be the cause; and
 send them the other labels that the same word changed.
 
@@ -170,7 +175,8 @@ taste: the current text stays, and no word is turned down.
 `i18n/rejected/<code>.json` keeps the words and phrases a language has turned down, under the key of a text
 or the start of several keys: `why`, in English, and `by`, a `person` or the `checkers`. A test fails when one
 of them comes back in those texts. A person may take back what the checkers said, by deleting its line. Do
-not write one down when the correction only adds words to it.
+not write one down when the correction only adds words to it, nor when the text was dropped for what it
+[evokes](never-evoke.md): the file would print it.
 
 A lesson about what the English means goes into the `note` or the `disambiguation` of `reference.json`
 instead, for every language.
@@ -186,4 +192,5 @@ which holds for every key below it.
 3. It is a `must` when a text that breaks it is wrong in any language; otherwise it is a `note`, which
    is advice.
 4. A `must` gets wider only by the maintainer's decision, and then its texts are read again in every
-   language (`reopen`).
+   language (`reopen`). A new `must`, or a tighter one: the texts are searched for what breaks it, and the
+   maintainer decides on each.

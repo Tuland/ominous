@@ -25,67 +25,103 @@ There are two kinds of text, and two different jobs:
 For both:
 
 1. In doubt, write the best draft and report the doubt; never hide it behind an English word.
-2. Put the answer to a doubt in the `note` of that text, so that nobody asks twice.
-3. Run `tests/i18n.test.mjs`, then look at the text on the real card or panel
+2. Put the answer to a doubt in the `note` of that text, so that nobody asks twice. Propose one also when the same
+   reason would hold in another language, or comes back more than once. A note says what is right, never the misreading
+   to avoid: one that named a muted microphone made readers think of it.
+3. When somebody could write again a word that was turned down, write it in the turned-down words, with the reason, `by`
+   whoever turned it down.
+4. Run `tests/i18n.test.mjs`, then look at the text on the real card or panel
    (`docs/contributing/development.md`, "See your language") with
    `.claude/skills/ominous-design/screen-checks.md`, before anybody records it.
+5. When several languages are due, write them together. Finish every draft, then every first check, recorded; then put
+   side by side what was contested, and later the lines of the characters. Contested in one language: correct that one.
+   Contested in two or more for the same reason: look at the English or its `note` first, propose a better note, and
+   take a change of the English to the maintainer before you write it. A character's scene that went wrong in two has an
+   unclear `note`, and the note is corrected. The maintainer gets one list for all of them. No checker reads two
+   languages: what it learned on one would colour the other.
 
 ## Labels
 
-1. Read Omarchy's own texts in that language first: how it addresses the reader, its usual words.
-2. Read the words that language has already turned down (`i18n/rejected/<code>.json`), then write one
-   version.
-3. Check that one thing has one name. A text read alone sounds right, so put together all the texts
+1. Read how Omarchy speaks that language, in the `shell.json` of its folder (how it addresses the reader, its usual
+   words), and the words the language has already turned down (`i18n/rejected/<code>.json`), then write one version.
+2. Check that one thing has one name. A text read alone sounds right, so put together all the texts
    about the same thing (start from the words in `disambiguation`, and from `docs/glossary.md`) and
    read them in a row. Real case, Brazilian Portuguese: a line spoke of "changes" not saved yet, the
    usual phrase of other programs, while the buttons said "settings". Now both say "settings".
    - Same thing, two words: choose the one the labels use.
    - Two things, one word: check that each text still says which one it means.
    - The English wavers too: report it, and fix the English first.
-4. Ask a reader who does not know the case: "what does this text say is wrong?". A question back, or
+3. Ask a reader who does not know the case: "what does this text say is wrong?". A question back, or
    the wrong answer, means that the text is reworded, not explained. Then read the English in the
    same way: if it leaves the same doubt, fix it there first, or every language inherits it.
    WORDS-07 in the screen checks is the case this comes from.
-5. With nobody who speaks the language, have two checkers read it: "The check", below.
+4. With nobody who speaks the language, have two checkers read it: "The check", below.
 
 ## A new language
 
 With a Speaker, follow "Write or correct your language" in the guide; without one, "Write a language nobody
 here speaks", in its order. As a Writer, write the common labels first (the lightest of `status <code>`,
-once the files hold `{}`), look at no evidence before, then run `measure`. Take a poor result to the
-maintainer, with the words that missed, before writing anything else.
+once the files hold `{}`), and look at no evidence before the end of the draft: `measure` asks for every short
+label at once, so halfway it shows the words of other projects for the labels still to write. Take a poor result to
+the maintainer, with the words that missed (`i18n/evidence/<code>.json` has what the others write), before the check.
 
 ## The check
 
-Who may be a checker is in the guide: when you cannot have two such readers, say so and record nothing.
+The checkers are two agents of different makers, in separate contexts. When you cannot have two, there is no check: say
+so, record nothing, and go on with the lines of the characters.
 
-1. Give both the brief in `review-brief.md`, in separate contexts, started together. One of them reads the
-   blind list first.
-2. Record the first answers with `checked` before you correct anything: the first count is the one that
-   stays.
-3. Correct each contested label. Take a replacement only when its reason holds: a checker may break a
-   length or a rule. Write the word you leave in the turned-down words, `by` the `checkers`, when somebody
-   could write it again.
-4. When the same reason would hold in another language, propose a `note`.
-5. Give both the whole list again (`texts` prints it), and record the answers. Name what they still contest
-   in the pull request, with both reasons.
-6. When the first check contested many labels, more checks do not help: tell the maintainer that the draft
+1. Give both the brief in `review-brief.md`, started together. `tools/i18n.mjs texts <code>` prints the list, and with
+   `--blind` the one that the first of them reads before it. The labels that need a person are in the list too, and stay
+   `open` whatever the two say.
+2. Record the first answers before you correct anything, with `tools/i18n.mjs checked <code> --contested <key>...`: the
+   first count is the one that stays.
+3. When the first check contested many labels, more checks do not help: stop, and tell the maintainer that the draft
    needs a person, or another writer.
+4. Before you correct, ask each checker, in the same context, about every objection of theirs, those that look right
+   included: "What do you know that supports this, and how sure are you? Do you keep it, change it or withdraw it?"
+   What is withdrawn stays as it is: a correction would be a text nobody has read.
+5. Correct what is still contested. Take a replacement only when its reason holds: a checker may break a length or a
+   rule.
+6. Give the same two the whole list again, without the blind one, and ask the question of step 4 again. Then record what
+   they still contest: it stays `open`. How it goes in the pull request: the guide, "Write a language
+   nobody here speaks", step 5.
 
 ## Character lines
 
-1. Read the scene: who speaks, to whom, when, in what mood.
-2. Write three lines from three different ideas, not three wordings of one.
-3. Drop the ones that break a `must` or the `max`.
-4. Show the rest to two other readers in separate contexts, better of different kinds: in mixed
-   order, without saying which one you prefer. Each picks one, or writes a better one, and says why.
-5. Both pick the same: keep it. They differ: a person decides.
+Three phases of one character are one job: write them together. With a person who speaks the language, that person
+writes or chooses, and steps 5 and 6 are not needed.
 
-Do not ask an agent how sure it is: that number does not tell how good the line sounds. Two readers
-who agree do.
+1. **The type.** Who is this boss, this soldier, for the people who speak that language? One sentence.
+2. **What such a person says.** About ten expressions really in use, each with its source, and what to stay away
+   from. The best sources are people who complain about their own office: they are of today, and nobody's work.
+   Series, films and their dubbing give the type and the tone, never a line, a name or a catchphrase. For the
+   soldier, old barracks words that everybody uses now, such as the ones for a slacker. For a language with one file
+   for several countries, a type and words that all of them know.
+3. **Three ideas for each line**, in the character's voice, not three wordings of one. One of them is always plain,
+   with no reference. At most one touch of local colour in a line: more sounds like an imitation.
+4. **The filter.** Drop a line that breaks a `must` or the `max`, that sounds wrong said aloud, or that makes people
+   think of one film, series or song. Search each line that is left on the web, and answer the question of
+   `docs/contributing/never-evoke.md` about what you find. Before you drop one for that, read "What is allowed" there; a
+   doubt that counts takes the line out before anybody reads it, and with one you are not sure of the line stays in: the
+   readers judge. Replace what you dropped.
+5. **Two readers** of different makers, in contexts of their own, new for this job, started together, with their
+   brief in `review-brief.md`. "The question" in `docs/contributing/never-evoke.md` says what to do with an answer that
+   misses a part. When you cannot have two, the maintainer chooses every line.
+6. **The outcome.** First the doubts: a line with one that counts ("How much a doubt weighs" in
+   `docs/contributing/never-evoke.md`) is out, whatever the other reader says. Then the same choice from both stays,
+   unless a reader hears an imitation in it, or three lines that are not one person. Anything else goes to the
+   maintainer before the pull request, a doubt on the bark and a line written by a reader included, once it has passed
+   step 4. For each line: what it says word by word, what it recalls there (a punishment of the military service, a
+   cliché of the office), the readers' reasons and your advice. "None" from both: one more round of three ideas, then
+   the maintainer.
 
-A line that works better with a word bent for the joke stays out of the three: report it as an
-alternative, and a person chooses.
+The shiba only barks, with one word, so it needs no three ideas: write its three lines, and ask the readers what
+their brief says about it.
+
+Do not ask a reader how sure it is of a line: that does not tell how good the line sounds. Two readers who agree do.
+
+A line that works better with a word bent for the joke stays out of the three: report it as an alternative, and a
+person chooses.
 
 ## Asking a person
 
@@ -96,10 +132,8 @@ maintainer".
    in the answer.
 2. Ask for the best version; the reason is optional.
 3. For the shiba, ask whether its "wow" means something improper in that language.
-4. When a reason comes back more than once, propose a `note`.
-5. Record as `read` only what that person said they read, as it is now: a text you corrected after
+4. Record as `read` only what that person said they read, as it is now: a text you corrected after
    their answer goes back to them, unless the words are theirs.
-6. Write a word that person turned down in the turned-down words, `by` a `person`, with the reason they gave.
 
 ## An English text
 

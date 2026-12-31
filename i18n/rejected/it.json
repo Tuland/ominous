@@ -3,6 +3,9 @@
     "divertente": {"why": "promises that it is funny: the reader decides", "by": "person"},
     "scherzoso": {"why": "sounds prim and childish", "by": "person"}
   },
+  "ui.card.key.enter": {
+    "enter": {"why": "Italian keyboards print Invio", "by": "checkers"}
+  },
   "ui.card.button.nextMonitor": {
     "schermo successivo": {"why": "too long for the line of buttons", "by": "person"},
     "prox": {"why": "a cut word", "by": "person"},
@@ -13,6 +16,12 @@
   },
   "ui.card.link.lookalike": {
     "potrebbe essere falso": {"why": "does not say what is fake: it was read as the warning itself", "by": "person"}
+  },
+  "ui.card.countdown.started": {
+    "iniziata da": {"why": "with a time such as 12:34 it reads as the hour of the start", "by": "person"}
+  },
+  "ui.panel.row.fullTenseIntro": {
+    "tensione completa": {"why": "what is whole is the animation, not the tension", "by": "person"}
   },
   "ui.panel.section.character": {
     "aspetto": {"why": "sounds odd for a mode and a character", "by": "person"}

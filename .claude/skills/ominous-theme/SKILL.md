@@ -53,6 +53,9 @@ plugin never ships it). Where codixel and this skill disagree, this skill wins:
   specific character, mascot or person is not. Do not use a trademark in the theme name, the
   file name or the captions (e.g. `marine`, not `doom`). A nod in `docs/themes.md` is fine, and
   the source URL of every reference behind shipped art goes in its References section.
+- **What it never evokes:** politics, real wars, religion, hatred, in its name, its lines and its art:
+  `docs/contributing/never-evoke.md`. Ask yourself its question before a sheet goes to the user, and have it asked to
+  whoever reviews; `marine` is at the strict level.
 - **Size:** up to 40x40 cells and 64 frames per phase (the spec limit;
   `openspec/specs/alert-themes/spec.md`, "Pixel-art sprites"), one face or a bust (`boss` has
   collar and tie). Every frame of every phase has the same size. The card shows each cell as a

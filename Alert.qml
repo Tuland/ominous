@@ -73,7 +73,7 @@ Item {
   readonly property bool canMove: Logic.nextScreen(Quickshell.screens.map(root.screenInfo), root.targetName) >= 0
   // Bring a card set aside back when its meeting starts (from the config, through the payload).
   property bool returnWhenStarted: false
-  // The veil (glossary). null = the theme's own veil, its `menu.scrim` color; a number = that opacity over the theme background.
+  // The veil (glossary). null = the veil of Omarchy's theme, its `menu.scrim` color; a number = that opacity over the theme background.
   property var dim: null
   property int leadSeconds: 60
   property int tenseSeconds: 15

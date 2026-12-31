@@ -31,7 +31,8 @@ or mascot, and effects such as fire are drawn in code, not taken from a picture.
 
 ### References
 
-The source of every reference image behind shipped art.
+The source of every reference image behind shipped art. What the art, the name and the lines of a character must never
+bring to mind is in [What Ominous never evokes](contributing/never-evoke.md).
 
 - `marine`: two images the author generated for this plugin, not published: a sheet of one
   soldier in four moods (calm, tense, yelling and maniacally laughing) and the same

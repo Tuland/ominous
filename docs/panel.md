@@ -40,8 +40,8 @@ them was changed here or the pool leaves a character out.
   character in and no tick leaves it out (two always stay in).
 - **Timing:** **Card appears** and **Turns tense**, in seconds before the start (Turns tense 0 =
   never), and **Full tense intro**.
-- **Card:** the **Veil**, how dark the screen around the card gets: **Theme** for the theme's
-  own, or **Custom** and a slider from 0 (none) to 1 (black); and **Back from another
+- **Card:** the **Veil**, how dark the screen around the card gets: **Default** for the one of
+  Omarchy's theme, or **Custom** and a slider from 0 (none) to 1 (black); and **Back from another
   monitor**, which brings a card you moved to another monitor back when the meeting starts.
 
 A setting changed here shows **Reset**, which brings back `ominous.json`'s value or the

@@ -58,6 +58,18 @@ export function askedLanguage(word, languages) {
 }
 
 /**
+ * The code under which Omarchy lists a language: its own, else the first one of a country (es-MX for es).
+ *
+ * @param {string} code The language's code.
+ * @param {string[]} listed The codes of Omarchy's list.
+ * @returns {string} "" when Omarchy does not have the language.
+ */
+export function listedLanguage(code, listed) {
+  var codes = listed.filter(isLanguageCode)
+  return codes.indexOf(code) >= 0 ? code : codes.filter(function(c) { return c.indexOf(code + "-") === 0 })[0] || ""
+}
+
+/**
  * The text of an English entry for a count: "one" for 1, else "other", the two forms English has.
  *
  * @param {string | {one?: string, other?: string} | undefined} entry A text, or its plural forms.

@@ -1,5 +1,5 @@
 {
-  "asked": "2026-12-30",
+  "asked": "2026-12-31",
   "labels": {
     "meeting": {"sources":34,"used":{"riunione":24,"incontro":8,"adunanza":1}},
     "meeting started": {"sources":2,"used":{"iniziato meeting":2}},
@@ -31,7 +31,7 @@
     "professional": {"sources":17,"used":{"professionale":13,"professionista":2,"professional":1}},
     "characters": {"sources":77,"used":{"caratteri":45,"personaggi":19,"carattere":9}},
     "strategies": {"sources":7,"used":{"strategie":7}},
-    "theme": {"sources":527,"used":{"tema":489,"theme":23,"temi":7}},
+    "default": {"sources":784,"used":{"predefinito":523,"default":95,"predefinita":92}},
     "custom": {"sources":582,"used":{"personalizzato":390,"personalizzata":84,"custom":27}},
     "optional": {"sources":129,"used":{"opzionale":60,"facoltativo":46,"facoltativa":7}},
     "reset": {"sources":664,"used":{"ripristina":214,"reimposta":189,"reset":116}},

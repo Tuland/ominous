@@ -301,6 +301,13 @@ describe("the texts a language gives (textsOf)", () => {
     assert.equal(textsOf("it", false, folder).find(DISMISS), on.find(DISMISS), "a released one needs no key")
   })
 
+  test("Omarchy has only the language of a country: the one of every country, its weekdays too, with the key on", () => {
+    const folder = world()
+    const [off, on] = [false, true].map((allowAi) => textsOf("es-MX", allowAi, folder))
+    assert.deepEqual([off.find(DISMISS), ...days(off)], ["Dismiss", "Sun", "Tue"])
+    assert.deepEqual([on.find(DISMISS), ...days(on)], [readJson("card/es.json", folder)[DISMISS], "dom", "mar"])
+  })
+
   test("a text missing in Brazilian Portuguese: not from a Portuguese nobody released, unless asked", () => {
     const folder = world()
     change(folder, "card/pt-BR.json", (texts) => { delete texts[DISMISS] })

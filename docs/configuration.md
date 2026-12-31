@@ -15,12 +15,12 @@ only when you ask it to: **Save to config file** in the bar panel, or `omarchy-s
 | `leadSeconds` | Card appears | `60` | How long before the start the card appears (0–3600). |
 | `tenseSeconds` | Turns tense | `15` | How long before the start the card turns from relaxed to tense (0–3600). `0` = never. |
 | `fullTenseIntro` | Full tense intro | `false` | `true` = the card may turn tense earlier than `tenseSeconds`, while it is already open, so the tense intro plays whole. See [Tense timing](#tense-timing). |
-| `dim` | Veil | theme | Opacity of the veil over the rest of the monitor, `0`–`1`. Unset = the theme's own veil. |
+| `dim` | Veil | Omarchy's theme | Opacity of the veil over the rest of the monitor, `0`–`1`. Unset = the veil of Omarchy's theme. |
 | `returnWhenStarted` | Back from another monitor | `false` | `true` = a card [set aside](usage.md#set-the-card-aside) on another monitor comes back, with the veil and the keyboard, when its meeting starts. A card counting down to close stays aside. |
 | `mode` | Mode | `"playful"` ([older installs](#defaults-across-versions): `"professional"`) | `"professional"` or `"playful"`: the mode used until you first flip the switch on the card. |
 | `themes` | Playful character | `{ "professional": "classic", "playful": "shuffle" }` (older installs: `"playful": "marine"`) | Which [theme](themes.md) each mode uses. `playful` may also name a [strategy](themes.md#random-characters), `shuffle` or `daily`, that picks the character for you. Either key may be left out. |
 | `captions` | — | `{}` | Your own lines for a character, by theme name (at most 64) and phase: they replace ours in every language, and `""` means no line. See [Change a phrase](themes.md#change-a-phrase). |
-| `allowAiTranslations` | — | `false` | `true` = when Omarchy's language is one [to unlock](glossary.md#languages), such as one written by an AI that no person has checked, use it. No language waits for this key yet. |
+| `allowAiTranslations` | — | `false` | `true` = when Omarchy's language is one [to unlock](glossary.md#languages), such as one written by an AI that no person has checked, use it. |
 
 ```json
 { "calendars": ["work@example.com"], "leadSeconds": 60, "themes": { "playful": "shiba" } }
@@ -243,14 +243,14 @@ These keys can also be set from the bar panel, or from a terminal: `onlyWithLink
 
 So a panel value hides the same key in `ominous.json` until you reset it, and the other keys keep
 the file's values. A value equal to the one `ominous.json` or the default gives is not kept as a
-panel value: choosing it drops the panel's, so **Reset** shows only where the panel differs. For `dim`, the panel's "Theme" choice is a value of its own: it uses the
-theme's veil even when `ominous.json` sets a number. A change applies from the next card. A card
+panel value: choosing it drops the panel's, so **Reset** shows only where the panel differs. For `dim`, the panel's "Default" choice is a value of its own: it uses the
+veil of Omarchy's theme even when `ominous.json` sets a number. A change applies from the next card. A card
 already on screen keeps its timing and veil; it takes the mode and the join hosts in use at the
 next agenda read (once a minute), as it does after `M`.
 
 ```bash
 omarchy-shell ominous set "leadSeconds 90"    # true/false, whole seconds, or for dim 0-1 or theme
-omarchy-shell ominous set "dim theme"         # the theme's own veil
+omarchy-shell ominous set "dim theme"         # the veil of Omarchy's theme
 omarchy-shell ominous reset "leadSeconds"     # back to ominous.json, or the default
 omarchy-shell ominous reset "all"             # every panel setting, the saved mode and characters
 omarchy-shell ominous mode "professional"     # the mode, as the card's switch saves it
