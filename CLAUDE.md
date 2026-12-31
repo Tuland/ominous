@@ -19,10 +19,10 @@ goes: `docs/contributing/design.md`. Notes for agents:
 - Everything in English: code, comments, UI strings, docs, commit messages. The exception is the
   translations: `i18n/<area>/<code>.json`, the words of `i18n/rejected/`, and the short examples in the
   notes of `reference.json`.
-- A language never changes status (`ai`, `partial`, `reviewed`) in silence. Tell the user when one can
-  change, before the edit and in the change's proposal; and as soon as one does, up or down, before
-  `tools/i18n.mjs status --record`, with what would bring it back. The commands:
-  `docs/contributing/translations.md`, "The status of a language".
+- Who vouches for a text of a language, and which languages show by themselves, is decided by people. Run
+  `tools/i18n.mjs read` only for what a person who speaks the language said they read; run `fallback`, `same-meaning`
+  or `reopen`, or edit `RELEASED_LANGUAGES`, only on the maintainer's yes. Tell them the label of a language
+  before and after. The labels: `docs/contributing/translations.md`.
 - UI strings and docs use the terms of `docs/glossary.md`; a change that adds or renames a
   user-facing term updates it (`tests/docs.test.mjs` checks the panel labels and retired terms).
 - No personal or employer data anywhere: no real emails, calendar names, meeting links, home
@@ -52,7 +52,11 @@ goes: `docs/contributing/design.md`. Notes for agents:
   the Requirements list, any package-manager command, the bar icon command and what removing
   the icon does, the Characters section, the pictures, and anything a later `plugin-packaging`
   requirement binds), any command the README tells the user to run, or what it says Ominous
-  reads, stores or opens, or never shows, which always open a change; `.gitignore`. A **project
+  reads, stores or opens, or never shows, which always open a change; the texts of the languages:
+  `i18n/<area>/<code>.json` other than `en.json`, `i18n/read/`, `i18n/checks/`, `i18n/evidence/`, `i18n/rejected/`, the
+  lists of languages in `README.md` and `docs/usage.md`, and, in a commit of the maintainer, the line of
+  `RELEASED_LANGUAGES` in `logic/languages.mjs` with its line in `CHANGELOG.md` (the English, every `reference.json`, the
+  tool, the tests and the guide open a change); `.gitignore`. A **project
   rule** is when a review or an audit runs and what it reads, what stops a release, the security
   map, the APIs not allowed, and this exemption itself.
   Counter-examples that needed a change: 9518b02 (a

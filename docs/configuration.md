@@ -20,6 +20,7 @@ only when you ask it to: **Save to config file** in the bar panel, or `omarchy-s
 | `mode` | Mode | `"playful"` ([older installs](#defaults-across-versions): `"professional"`) | `"professional"` or `"playful"`: the mode used until you first flip the switch on the card. |
 | `themes` | Playful character | `{ "professional": "classic", "playful": "shuffle" }` (older installs: `"playful": "marine"`) | Which [theme](themes.md) each mode uses. `playful` may also name a [strategy](themes.md#random-characters), `shuffle` or `daily`, that picks the character for you. Either key may be left out. |
 | `captions` | — | `{}` | Your own lines for a character, by theme name (at most 64) and phase: they replace ours in every language, and `""` means no line. See [Change a phrase](themes.md#change-a-phrase). |
+| `allowAiTranslations` | — | `false` | `true` = when Omarchy's language is one [to unlock](glossary.md#languages), such as one written by an AI that no person has checked, use it. No language waits for this key yet. |
 
 ```json
 { "calendars": ["work@example.com"], "leadSeconds": 60, "themes": { "playful": "shiba" } }

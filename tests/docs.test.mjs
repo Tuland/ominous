@@ -22,10 +22,22 @@ describe("README", () => {
     for (const f of [...docs, ...contributing]) assert.ok(readme.includes("](" + f + ")"), "README links " + f)
   })
 
-  test("names the languages of i18n/, and usage.md the same", () => {
+  // A language with texts that neither page lists is no failure here, or the pull request of whoever
+  // wrote it would be red: the release looks for it.
+  test("lists the languages by code, and usage.md with their names: the ones ready to use, and the ones to unlock when there are any", () => {
     const name = new Intl.DisplayNames("en", { type: "language" })
-    const said = new Intl.ListFormat("en-GB").format(["English", ...languages().map((code) => name.of(code))])
-    for (const f of ["README.md", "docs/usage.md"]) assert.ok(read(f).replace(/\s+/g, " ").includes(": " + said + "."), f + " says: " + said)
+    const usage = read("docs/usage.md")
+    /** What the README lists after a heading in bold; undefined without the heading. */
+    const inReadme = (heading) => readme.match(new RegExp("^\\*\\*" + heading + "\\b.*$", "m"))?.[0].match(/`(.*)`$/)?.[1].split(", ") ?? (readme.includes("**" + heading) ? [] : undefined)
+    /** The rows of the table of usage.md with that heading; undefined without the table. */
+    const inUsage = (heading) => usage.split("| " + heading + " | Code |\n|---|---|\n")[1]?.split("\n\n")[0].split("\n").map((row) => row.match(/^\| (.+) \| `(.+)` \|$/)?.slice(1))
+    assert.deepEqual(inReadme("Ready to use"), ["en", ...L.RELEASED_LANGUAGES])
+    assert.deepEqual(inUsage("Ready to use"), ["en", ...L.RELEASED_LANGUAGES].map((code) => [name.of(code), code]))
+    const waiting = inReadme("To unlock")
+    assert.deepEqual(inUsage("To unlock"), waiting?.map((code) => [name.of(code), code]))
+    if (waiting === undefined) return
+    assert.ok(waiting.length > 0, "\"To unlock\" is empty")
+    for (const code of waiting) assert.ok(languages().includes(code) && !L.RELEASED_LANGUAGES.includes(code), code + " is released, or has no texts")
   })
 
   test("every local link leads to a file", () => {
@@ -49,6 +61,11 @@ describe("docs", () => {
     const md = read("docs/configuration.md")
     for (const key of Object.keys(L.normalizeConfig(null)))
       assert.ok(md.includes("| `" + key + "` |"), "configuration.md documents " + key)
+  })
+
+  // By the README's list and not by i18n/, for the reason of "lists the languages by code" below.
+  test("configuration.md says that no language waits for allowAiTranslations, as long as the README lists none to unlock", () => {
+    assert.equal(read("docs/configuration.md").includes("No language waits for this key yet."), !read("README.md").includes("**To unlock**"))
   })
 
   test("configuration.md writes the timing keys' range from the constant", () => {

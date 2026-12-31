@@ -20,3 +20,14 @@ jobs:
       - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca # v5.1.1
       - name: Unit tests, theme art check and lint
         run: tests/run.sh --unit
+
+  # Fails while a released language has an open text: whoever changed the English cannot close it, so
+  # it is not in the unit tests (docs/contributing/translations.md, "For the maintainer").
+  languages:
+    name: languages (for the maintainer)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca # v5.1.1
+      - name: No text of a released language is open
+        run: tools/i18n.mjs status --check

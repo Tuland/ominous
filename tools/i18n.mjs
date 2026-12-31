@@ -2,37 +2,44 @@
 // The texts of the card and the panel in i18n/, for the tools and the tests. English is edited only
 // in i18n/<area>/reference.json, beside the rules of each text; this script writes the file that
 // Omarchy reads from it:
-//   tools/i18n.mjs          write i18n/<area>/en.json, and take the texts that are gone out of the records
+//   tools/i18n.mjs          write i18n/<area>/en.json, and make every language follow the texts that
+//                           are gone or have another key
 //   tools/i18n.mjs --check  write nothing; exit 1 if a file differs from its reference
-// It also keeps the records of i18n/, which say how far a language can be trusted; a <key> names one
-// text, or every text whose key goes on after it with a dot. What a person who speaks the language
-// has read, in reviews/<code>.json:
-//   tools/i18n.mjs reviewed <code> <key>...   a person has read them, today
-//   tools/i18n.mjs valid <code> <key>...      still right after a small edit: the date stays
-//   tools/i18n.mjs reread <key>...            a rule changed: to read again in every language
+// It also keeps the records of i18n/, which say who vouches for a text; the plugin reads none of
+// them. A <key> names one text, or every text whose key goes on after it with a dot; a command that
+// is refused writes nothing. What each command is for, and who decides to run it:
+// docs/contributing/translations.md.
+//   tools/i18n.mjs status [<code>]              the labels of every language, or of the texts of one
+//   tools/i18n.mjs status [<code>] --check      exit 1 while a released language, or this one, is open
+//   tools/i18n.mjs texts <code> <key>...        a numbered list for a person
+//   tools/i18n.mjs texts <code> [--blind]       the list for two checkers: every label nobody has read;
+//                                               --blind: the longer ones, without the English
+//   tools/i18n.mjs read <code> <key>...         a person who speaks the language has read them, today
+//   tools/i18n.mjs checked <code> [--contested <key>...]
+//                                               two checkers have read that list, and contest these
+// The maintainer's word; without a code, in every language that needs it:
+//   tools/i18n.mjs fallback [<code>] <key>...      takes the translation out: the English shows
+//   tools/i18n.mjs same-meaning [<code>] <key>...  the English changed, and means the same
+//   tools/i18n.mjs reopen [<code>] <key>...        nobody vouches for them any more
 // How other projects write the short labels, in evidence/<code>.json; the only command that uses the
 // network:
-//   tools/i18n.mjs measure <code>             about two minutes
-// What two reviewers said of the labels no person has read, in checks/<code>.json:
-//   tools/i18n.mjs texts <code> [--blind]     the labels they read; --blind: some, without the English
-//   tools/i18n.mjs checked <code> [<key>...]  they have read them all, and contest these
-// The status of each language, computed from the three; status.json holds the last one the user was
-// told, and a unit test fails while the two differ:
-//   tools/i18n.mjs status                     each language's status and the texts to read
-//   tools/i18n.mjs status <key>...            what the status would be if these texts changed
-//   tools/i18n.mjs status --record            the user has been told: write status.json
+//   tools/i18n.mjs measure <code>               about two minutes
 // Also gives the texts of a language as components/Texts.qml gives them in the shell (textsOf).
 import { createHash } from "node:crypto"
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { pathToFileURL } from "node:url"
 import { localDay } from "../logic/dates.mjs"
+import { RELEASED_LANGUAGES, showsLanguage } from "../logic/languages.mjs"
 import { HIDDEN_CHARACTERS } from "../logic/values.mjs"
 import { writeOrCheck } from "./generated.mjs"
 /** @typedef {string | Object<string, string>} Entry  A text, or its plural forms by category. */
 /**
- * @typedef {Object} Review  A text's entry in a record.
- * @property {string} mark  markOf the texts read; "" when a rule changed since.
- * @property {string} lastReview  The day a person last read it, as 2026-01-31.
+ * @typedef {Object} Reading  A text's entry in the record of what a person has read: the first three
+ *     fields, or the last alone.
+ * @property {string} [en]  markOf the English they read.
+ * @property {string} [text]  markOf the translation they read.
+ * @property {string} [read]  The day, as 2026-01-31.
+ * @property {string} [fallback]  The day the maintainer took the translation out.
  */
 /**
  * @typedef {Object} Evidence  How other projects translate a label.
@@ -40,44 +47,24 @@ import { writeOrCheck } from "./generated.mjs"
  * @property {Object<string, number>} used  The three translations most of them use, as `plain` gives them.
  */
 /**
- * @typedef {Object} Checked  What two reviewers said of a label.
- * @property {string} mark  markOf the texts they read.
- * @property {string} en  The mark of the English alone.
+ * @typedef {Object} Checked  What two checkers said of a label.
+ * @property {string} en  markOf the English they read.
+ * @property {string} text  markOf the translation they read.
  * @property {boolean} contested  At least one of them contests it.
  */
 /** @typedef {{first?: {labels: number, contested: number}, labels?: Object<string, Checked>}} Check  The record of the checks of a language. */
-/** @typedef {{texts: Object<string, Entry>, record: Object<string, Review>, evidence: Object<string, Evidence>, check: Check}} Language */
+/** @typedef {{texts: Object<string, Entry>, record: Object<string, Reading>, evidence: Object<string, Evidence>, check: Check}} Language */
 /**
  * @typedef {Object} Known  What is known of a text in a language.
  * @property {string} key
- * @property {"" | "new" | "changed" | "read again"} why  Why a person has to read it; "" when it is read.
- * @property {"" | "passed" | "contested"} check  What two reviewers said of it as it is now; "" for nothing.
+ * @property {"open" | "checked" | "read" | "fallback"} label
+ * @property {string} why  Why it is open, or the day it was read or taken out; "" for a checked one.
  * @property {number} weight  How much it needs a person, from 0 to 1.
  * @property {boolean} [common]  Only for a common label with evidence here: ours is among the three most used.
  */
-/**
- * @typedef {Object} Standing  A language's status, with what it comes from.
- * @property {"ai" | "partial" | "reviewed"} status
- * @property {Known[]} texts
- * @property {Known[]} toRead  The ones a person has to read, the heaviest first.
- * @property {Known[]} heavy  The ones among them of weight WEIGHTS.heavy or more.
- * @property {Known[]} unchecked  The labels that neither a person has read nor two reviewers have passed.
- * @property {number} share  The part of the labels' weight a person has read.
- * @property {Check["first"]} first
- */
 
-/**
- * The limits of the weights and of the statuses. They were chosen, not measured: what would change
- * them is how many labels a person changes after the reviewers passed them ("a person changed", in
- * `status`), in the first languages where that is known. The spec has the same numbers.
- */
+/** The numbers of the weights. A weight orders what a person reads first, and decides nothing. */
 export const WEIGHTS = {
-  /** From this weight on, a person has to read the text. */
-  heavy: 0.8,
-  /** The part of the labels' weight a person has read in a `reviewed` language. */
-  reviewed: 0.9,
-  /** The part of the labels the first check may contest in a `partial` one. */
-  contested: 0.2,
   /** The weight of a label nobody else translates. */
   unknown: 0.5,
   /** Under this weight, in the two languages below, a label is common. */
@@ -92,11 +79,11 @@ export const AREAS = { card: "ui.card.", panel: "ui.panel.", themes: "theme." }
 /** The texts Ominous ships; the tests pass a folder of their own. */
 export const FOLDER = new URL("../i18n/", import.meta.url)
 
-/** @param {string} path From the folder. @param {URL} [folder] @returns {*} The JSON file there; {} without one, as Omarchy reads it. */
+/** @param {string} path From the folder. @param {URL} [folder] @returns {*} The JSON file there; {} without one, as Omarchy reads it. @throws {Error} For one that is not JSON, by name. */
 export const readJson = (path, folder = FOLDER) => {
   let text
   try { text = readFileSync(new URL(path, folder), "utf8") } catch { return {} }
-  return JSON.parse(text)
+  try { return JSON.parse(text) } catch (e) { throw new Error("i18n/" + path + ": " + /** @type {Error} */ (e).message) }
 }
 
 /**
@@ -127,27 +114,33 @@ export const languages = (folder = FOLDER) => [...new Set(Object.keys(AREAS).fla
 
 /**
  * The texts of a language, with the two functions of components/Texts.qml, read from the same files
- * in the same order: the language, its base language, English.
+ * and with the same choice: the language, its base language, English, and English for a text of a
+ * language that may not show.
  *
  * @param {string} code The language's code, such as "it" or "pt-BR".
+ * @param {boolean} [allowAi] As `allowAiTranslations`: a language that is not released shows too.
+ * @param {URL} [folder]
  * @returns {{find: (key: string, count?: *) => string, weekday: (day: number) => string}}
  */
-export function textsOf(code) {
+export function textsOf(code, allowAi = false, folder = FOLDER) {
   const layers = [...new Set([code, code.split("-")[0], "en"])].map((language) => ({
-    texts: allAreas((area) => readJson(area + "/" + language + ".json")),
-    form: new Intl.PluralRules(language)
+    language, texts: allAreas((area) => readJson(area + "/" + language + ".json", folder)), form: new Intl.PluralRules(language)
   }))
-  // A language with no texts of its own has English days too.
-  const days = new Intl.DateTimeFormat(Object.keys(Object.assign({}, ...layers.slice(0, -1).map((l) => l.texts))).length ? code : "en", { weekday: "short", timeZone: "UTC" })
+  const english = layers[layers.length - 1]
+  /** @param {(layer: typeof english) => *} has @returns {typeof english} The first layer that has what is asked, when it may show; else English. */
+  const layerWith = (has) => {
+    const first = layers.find(has)
+    return first && showsLanguage(first.language, allowAi) ? first : english
+  }
+  /** @param {typeof english} layer @param {string} key @param {*} count @returns {string} */
+  const textIn = ({ texts, form }, key, count) => {
+    const entry = Object.hasOwn(texts, key) ? texts[key] : ""
+    return typeof entry === "string" ? entry : entry[form.select(Math.abs(Math.trunc(Number(count) || 0)))] || entry.other || ""
+  }
+  // A language with no text in the panel has English days too.
+  const days = new Intl.DateTimeFormat(layerWith(({ texts }) => Object.keys(texts).some((key) => key.startsWith(AREAS.panel))) === english ? "en" : code, { weekday: "short", timeZone: "UTC" })
   return {
-    find(key, count) {
-      for (const { texts, form } of layers) {
-        const entry = Object.hasOwn(texts, key) ? texts[key] : ""
-        const text = typeof entry === "string" ? entry : entry[form.select(Math.abs(Math.trunc(Number(count) || 0)))] || entry.other
-        if (text) return text
-      }
-      return ""
-    },
+    find: (key, count) => textIn(layerWith((layer) => textIn(layer, key, count) !== ""), key, count),
     // 4 January 1970 was a Sunday, day 0.
     weekday: (day) => days.format(new Date(Date.UTC(1970, 0, 4 + day)))
   }
@@ -155,6 +148,9 @@ export function textsOf(code) {
 
 /** @param {string} key @returns {boolean} Whether it is a character's line, and not a label. */
 const isLine = (key) => key.startsWith(AREAS.themes)
+
+/** @param {string} key @returns {string | undefined} The area its start says. */
+const areaOf = (key) => Object.keys(AREAS).find((area) => key.startsWith(AREAS[/** @type {keyof typeof AREAS} */ (area)]))
 
 /** @param {string} key @param {string} start @returns {boolean} Whether `start` names the key, or a key above it. */
 const isUnder = (key, start) => key === start || key.startsWith(start + ".")
@@ -186,114 +182,174 @@ function writeRecord(path, folder, text) {
 
 /** @param {string} code @param {URL} folder @returns {Language} */
 const languageIn = (code, folder) => ({ texts: allAreas((area) => readJson(area + "/" + code + ".json", folder)),
-                                        record: readJson("reviews/" + code + ".json", folder),
+                                        record: readJson("read/" + code + ".json", folder),
                                         evidence: readJson("evidence/" + code + ".json", folder).labels ?? {},
                                         check: readJson("checks/" + code + ".json", folder) })
 
+/** @param {Object<string, *>} entries @param {URL} folder @returns {Object<string, *>} Them in the order of the English; a key it does not have, last. */
+const inOrder = (entries, folder) => Object.fromEntries([...new Set([...Object.keys(allAreas((area) => english(area, folder))), ...Object.keys(entries)])]
+  .filter((key) => Object.hasOwn(entries, key)).map((key) => [key, entries[key]]))
+
+/** @param {string} code @param {URL} folder @param {Object<string, Reading>} entries Writes the record of what a person has read. */
+const writeRead = (code, folder, entries) => writeRecord("read/" + code + ".json", folder, linesOf(inOrder(entries, folder)))
+
 /** @param {string} code @param {URL} folder @param {Check["first"]} first @param {Object<string, Checked>} labels Writes the record of the checks; a missing first result is null, and the tests name it. */
 const writeChecks = (code, folder, first, labels) => writeRecord("checks/" + code + ".json", folder,
-  "{\n  \"first\": " + JSON.stringify(first ?? null) + ",\n  \"labels\": " + linesOf(labels, "  ") + "\n}")
+  "{\n  \"first\": " + JSON.stringify(first ?? null) + ",\n  \"labels\": " + linesOf(inOrder(labels, folder), "  ") + "\n}")
 
-// ---------------------------------------------------------------- The texts that are gone
+/** @param {string} area @param {string} code @param {URL} folder @param {Object<string, Entry>} texts Writes the texts of a language. */
+const writeTexts = (area, code, folder, texts) => writeRecord(area + "/" + code + ".json", folder, JSON.stringify(texts, null, 2))
+
+/** @param {string} path @param {URL} folder @param {Object<string, Object<string, Object<string, string>>>} entries Writes rejected words, one on each line. */
+const writeRejected = (path, folder, entries) => writeRecord(path, folder, "{\n" + Object.entries(entries).map(([start, words]) => "  " + JSON.stringify(start) + ": {\n"
+  + Object.entries(words).map(([word, said]) => "    " + JSON.stringify(word) + ": {" + Object.entries(said).map((pair) => pair.map((part) => JSON.stringify(part)).join(": ")).join(", ") + "}").join(",\n")
+  + "\n  }").join(",\n") + "\n}")
+
+/** @param {Object<string, *>} entries @param {string[]} keys @returns {Object<string, *>} The others. */
+const without = (entries, keys) => Object.fromEntries(Object.entries(entries).filter(([key]) => !keys.includes(key)))
+
+// ---------------------------------------------------------------- Texts gone, texts with another key
 
 /**
  * The texts the records of a language still name and the English no longer has.
  *
  * @param {string} code
  * @param {URL} [folder]
- * @returns {{review: string[], check: string[]}} Their keys, by record.
+ * @returns {{read: string[], check: string[]}} Their keys, by record.
  */
 export function goneIn(code, folder = FOLDER) {
   const en = allAreas((area) => english(area, folder))
   const { record, check } = languageIn(code, folder)
   /** @param {Object<string, *>} entries @returns {string[]} */
   const gone = (entries) => Object.keys(entries).filter((key) => !Object.hasOwn(en, key))
-  return { review: gone(record), check: gone(check.labels ?? {}) }
+  return { read: gone(record), check: gone(check.labels ?? {}) }
 }
 
 /**
- * Takes the texts that are gone out of the records of every language, and writes only the records
- * that lose one: after reading them all, so that a broken one stops it before any is written.
+ * What happened to the keys since en.json was written. A text gone and a text new with the same
+ * English are one that changed key, when there is one of each; with more, nobody can tell.
  *
- * @param {URL} [folder]
- * @returns {string[]} One line for each entry taken out.
- * @throws {Error} For an area with no English texts: its reference is missing, not its texts removed.
+ * @param {Object<string, Entry>} now The English of the references.
+ * @param {URL} folder
+ * @returns {{gone: string[], renamed: Map<string, string>, unsure: string[]}} `renamed` from the old
+ *     key to the new; `gone` has the renamed ones too; `unsure` in words.
  */
-export function dropGone(folder = FOLDER) {
-  const empty = Object.keys(AREAS).filter((area) => Object.keys(english(area, folder)).length === 0)
-  if (empty.length > 0) throw new Error("no English texts, nothing written: " + empty.map((area) => "i18n/" + area + "/reference.json").join(", "))
-  const records = languages(folder).map((code) => ({ code, ...languageIn(code, folder), gone: goneIn(code, folder) }))
-  return records.flatMap(({ code, record, check, gone }) => {
-    /** @param {Object<string, *>} entries @param {string[]} keys @returns {Object<string, *>} */
-    const without = (entries, keys) => Object.fromEntries(Object.entries(entries).filter(([key]) => !keys.includes(key)))
-    if (gone.review.length > 0) writeRecord("reviews/" + code + ".json", folder, linesOf(without(record, gone.review)))
-    if (gone.check.length > 0) writeChecks(code, folder, check.first, without(check.labels ?? {}, gone.check))
-    return Object.entries(gone).flatMap(([name, keys]) => keys.map((key) => code + " " + key + ": gone from the English, taken out of the " + name + " record"))
+function keyChanges(now, folder) {
+  const before = allAreas((area) => readJson(area + "/en.json", folder))
+  const gone = Object.keys(before).filter((key) => !Object.hasOwn(now, key))
+  const added = Object.keys(now).filter((key) => !Object.hasOwn(before, key))
+  const renamed = new Map(), unsure = []
+  for (const key of added) {
+    const text = JSON.stringify(now[key])
+    const from = gone.filter((old) => JSON.stringify(before[old]) === text), to = added.filter((other) => JSON.stringify(now[other]) === text)
+    if (from.length === 1 && to.length === 1) renamed.set(from[0], key)
+    else if (from.length > 0) unsure.push(key + ": new, with the English of " + from.join(" and ") + ": which one changed key cannot be told, so it is to write again")
+  }
+  return { gone, renamed, unsure }
+}
+
+/**
+ * The rejected words of a language after some texts went or changed key: the words of a text follow
+ * it, the ones said of every text under a start too; a start goes with the last text under it.
+ *
+ * @param {Object<string, Object<string, *>>} rejected
+ * @param {string[]} keys The keys of the English.
+ * @param {{gone: string[], renamed: Map<string, string>}} changes
+ * @returns {{next: Object<string, Object<string, *>>, said: string[]}} `said`: what changed, in words.
+ */
+function rejectedAfter(rejected, keys, { gone, renamed }) {
+  /** @type {Object<string, Object<string, *>>} */
+  const next = {}
+  const said = []
+  for (const [start, words] of Object.entries(rejected)) {
+    const to = [...renamed].filter(([old, key]) => isUnder(old, start) && !isUnder(key, start)).map(([, key]) => key)
+    const stays = keys.some((key) => isUnder(key, start)) || !gone.some((key) => isUnder(key, start))
+    for (const key of stays ? [start, ...to] : to) next[key] = { ...next[key], ...words }
+    if (to.length > 0) said.push(start + ": its words are " + (stays ? "also " : "") + "under " + to.join(", "))
+    else if (!stays) said.push(start + ": gone from the English, taken out")
+  }
+  return { next, said }
+}
+
+/**
+ * The entries of a file after some texts went or changed key. A new key the file has already keeps
+ * its own entry.
+ *
+ * @template T
+ * @param {Object<string, T>} entries
+ * @param {Map<string, string>} renamed
+ * @param {(key: string) => boolean} goes
+ * @returns {{next: Object<string, T>, said: string[]}} `said`: what changed, in words.
+ */
+function entriesAfter(entries, renamed, goes) {
+  const next = Object.entries(entries).flatMap(([key, entry]) => {
+    const to = renamed.get(key)
+    if (to === undefined) return goes(key) ? [] : [[key, entry]]
+    return Object.hasOwn(entries, to) ? [] : [[to, entry]]
   })
+  const said = Object.keys(entries).flatMap((key) => renamed.has(key) ? [key + ": now " + renamed.get(key)] : goes(key) ? [key + ": gone from the English, taken out"] : [])
+  return { next: Object.fromEntries(next), said }
 }
 
-// ---------------------------------------------------------------- What a person has read
-
 /**
- * What ties a review to the two texts it was about.
+ * The texts of a language after some went or changed key, by area: a key can change area too. A key
+ * that was never in the English is somebody's mistake: it stays, and the tests name it.
  *
- * @param {Entry} en The English text.
- * @param {Entry} translation Its translation.
- * @returns {string} The first 12 hexadecimal digits of their SHA-256.
+ * @param {Object<string, Object<string, Entry>>} files The texts of each area.
+ * @param {{gone: string[], renamed: Map<string, string>}} changes
+ * @returns {{area: string, next: Object<string, Entry>, said: string[]}[]}
  */
-export const markOf = (en, translation) => hash([en, translation])
-
-/** @param {Entry[]} texts @returns {string} */
-const hash = (texts) => createHash("sha256").update(JSON.stringify(texts)).digest("hex").slice(0, 12)
+function textsAfter(files, { gone, renamed }) {
+  const keys = [...renamed.values()]
+  const after = Object.entries(files).map(([area, texts]) => ({ area, ...entriesAfter(texts, renamed, (key) => gone.includes(key)) }))
+  const strays = after.flatMap(({ area, next }) => Object.entries(next).filter(([key]) => keys.includes(key) && areaOf(key) !== area))
+  return after.map(({ area, next, said }) => ({ area, said, next: {
+    ...Object.fromEntries(strays.filter(([key]) => areaOf(key) === area)),
+    ...Object.fromEntries(Object.entries(next).filter(([key]) => !strays.some(([stray]) => stray === key)))
+  } }))
+}
 
 /**
- * The texts of a language a person has to read, and why.
+ * Makes every language follow the English after en.json was last written: a text that is gone leaves
+ * its files, its records and its rejected words; one that changed key takes them all along. It
+ * reads everything first, so that a broken file stops it before any is written, and writes only the
+ * files where something changes.
  *
- * @param {string} code The language's code.
  * @param {URL} [folder]
- * @returns {{key: string, why: "new"|"changed"|"read again"}[]}
+ * @returns {string[]} One line for each file and text.
+ * @throws {Error} For an area whose reference or en.json has no texts: the file is missing, not its
+ *     texts removed, and without the old en.json nobody can tell which ones went.
  */
-export function unread(code, folder = FOLDER) {
-  const { texts, record } = languageIn(code, folder)
-  return Object.entries(allAreas((area) => english(area, folder))).flatMap(([key, en]) => {
-    const entry = record[key]
-    if (!entry) return [{ key, why: "new" }]
-    if (entry.mark === "") return [{ key, why: "read again" }]
-    return entry.mark === markOf(en, texts[key]) ? [] : [{ key, why: "changed" }]
-  })
-}
-
-/** The review commands: a text's next entry, from the one it has and its mark now; undefined for none. */
-const REVIEWS = {
-  /** @param {Review | undefined} _ @param {string} mark @param {string} today @returns {Review | undefined} */
-  reviewed: (_, mark, today) => ({ mark, lastReview: today }),
-  /** @param {Review | undefined} entry @param {string} mark @returns {Review | undefined} */
-  valid: (entry, mark) => entry && { ...entry, mark },
-  /** @param {Review | undefined} entry @returns {Review | undefined} */
-  reread: (entry) => entry && { ...entry, mark: "" }
-}
-
-/**
- * Runs a review command on the records, all of it or, on an error, nothing.
- *
- * @param {keyof typeof REVIEWS} command
- * @param {string[]} codes The languages.
- * @param {string[]} names Keys, or the starts of keys before a dot.
- * @param {string} today As 2026-01-31.
- * @param {URL} [folder]
- * @throws {Error} For a language or a key that does not exist, or a `valid` on a text never read.
- */
-export function review(command, codes, names, today, folder = FOLDER) {
+export function followEnglish(folder = FOLDER) {
+  const areas = Object.keys(AREAS)
+  const empty = areas.flatMap((area) => [
+    ...(Object.keys(english(area, folder)).length === 0 ? [area + "/reference.json"] : []),
+    ...(Object.keys(readJson(area + "/en.json", folder)).length === 0 ? [area + "/en.json"] : [])
+  ])
+  if (empty.length > 0) throw new Error("no English texts, nothing written: " + empty.map((path) => "i18n/" + path).join(", ") + " (take it back from git)")
   const en = allAreas((area) => english(area, folder))
-  const keys = new Set(keysNamed(codes, names, folder))
-  const records = codes.map((code) => {
-    const { texts, record } = languageIn(code, folder)
-    const next = Object.keys(en).map((key) => /** @type {const} */ ([key, keys.has(key) ? REVIEWS[command](record[key], markOf(en[key], texts[key]), today) : record[key]]))
-    const never = next.filter(([key, entry]) => command === "valid" && keys.has(key) && !entry).map(([key]) => key)
-    if (never.length > 0) throw new Error("never read in " + code + ", so not valid: " + never.join(", "))
-    return { code, entries: Object.fromEntries(next.filter(([, entry]) => entry)) }
+  const changes = keyChanges(en, folder)
+  /** @param {Object<string, *>} entries */
+  const recordAfter = (entries) => entriesAfter(entries, changes.renamed, (key) => !Object.hasOwn(en, key))
+
+  const files = languages(folder).flatMap((code) => {
+    const old = Object.fromEntries(areas.map((area) => [area, readJson(area + "/" + code + ".json", folder)]))
+    const { record, check } = languageIn(code, folder)
+    const [read, checks] = [recordAfter(record), recordAfter(check.labels ?? {})]
+    return [
+      ...textsAfter(old, changes).map(({ area, next, said }) => ({ path: area + "/" + code + ".json", old: old[area], next, said, write: () => writeTexts(area, code, folder, next) })),
+      { path: "read/" + code + ".json", old: record, ...read, write: () => writeRead(code, folder, read.next) },
+      { path: "checks/" + code + ".json", old: check.labels ?? {}, ...checks, write: () => writeChecks(code, folder, check.first, checks.next) }
+    ]
   })
-  for (const { code, entries } of records) writeRecord("reviews/" + code + ".json", folder, linesOf(entries))
+  // The words of a language with no texts yet too.
+  const rejected = (existsSync(new URL("rejected/", folder)) ? readdirSync(new URL("rejected/", folder)).sort() : []).map((file) => {
+    const path = "rejected/" + file, old = readJson(path, folder), after = rejectedAfter(old, Object.keys(en), changes)
+    return { path, old, ...after, write: () => writeRejected(path, folder, after.next) }
+  })
+  const changed = [...files, ...rejected].filter(({ old, next }) => JSON.stringify(old) !== JSON.stringify(next))
+  for (const { write } of changed) write()
+  return [...changed.flatMap(({ path, said }) => said.map((line) => "i18n/" + path + " " + line)), ...changes.unsure]
 }
 
 // ---------------------------------------------------------------- How other projects write a label
@@ -413,10 +469,7 @@ export async function measure(code, today, folder = FOLDER, ask = fetch, wait = 
   return { asked: labels.length, found: Object.keys(found).length }
 }
 
-// ---------------------------------------------------------------- The weight and the status
-
-/** The statuses of a language, from the least read. */
-const STATUSES = /** @type {const} */ (["ai", "partial", "reviewed"])
+// ---------------------------------------------------------------- The labels and the weight
 
 /**
  * How much the evidence of a language says that a label needs a person: 1 minus the centre of the
@@ -437,160 +490,101 @@ function measured({ texts, evidence }, key, en) {
   return 1 - (share + spread / 2) / (1 + spread)
 }
 
-/** @param {Language} language @param {string} key @param {Entry} en @returns {Known["check"]} */
-function checkOf({ texts, check }, key, en) {
-  const entry = check.labels?.[key]
-  if (!entry || entry.mark !== markOf(en, texts[key])) return ""
+/** @param {Entry} text @returns {string} What ties the entry of a record to a text: the first 12 hexadecimal digits of its SHA-256. */
+export const markOf = (text) => createHash("sha256").update(JSON.stringify(text)).digest("hex").slice(0, 12)
+
+/**
+ * What the records say of a text that is written: the entry about the text as it is now; without one,
+ * the one about its translation, then any. What a person read comes before what two checkers did.
+ *
+ * @param {Language} language
+ * @param {string} key
+ * @param {Entry} en
+ * @returns {{entry: Reading & Partial<Checked>, english: boolean, translation: boolean} | undefined}
+ *     `english` and `translation`: whether each changed since. undefined when nobody saw the text.
+ */
+function vouched({ texts, record, check }, key, en) {
+  const [enNow, textNow] = [markOf(en), markOf(texts[key])]
+  const all = [valueOf(record, key), valueOf(check.labels ?? {}, key)].filter((entry) => entry?.en !== undefined)
+    .map((entry) => ({ entry, english: entry.en !== enNow, translation: entry.text !== textNow }))
+  return all.find((one) => !one.english && !one.translation) ?? all.find((one) => !one.translation) ?? all[0]
+}
+
+/**
+ * The label of a text, with the reason or the day.
+ *
+ * @param {Language} language
+ * @param {string} key
+ * @param {Entry} en
+ * @param {boolean} needsPerson Whether two checkers are not enough for it.
+ * @returns {Pick<Known, "label" | "why">}
+ */
+function labelOf(language, key, en, needsPerson) {
+  if (!Object.hasOwn(language.texts, key)) {
+    const day = valueOf(language.record, key)?.fallback
+    return day ? { label: "fallback", why: day } : { label: "open", why: "not written" }
+  }
+  const found = vouched(language, key, en)
+  if (!found) return { label: "open", why: "new" }
+  if (found.english || found.translation) return { label: "open", why: !found.translation ? "English changed" : found.english ? "both changed" : "text changed" }
+  if (found.entry.read) return { label: "read", why: found.entry.read }
   // Only a clear "no" passes: the file can be written by hand.
-  return entry.contested === false ? "passed" : "contested"
+  if (found.entry.contested !== false) return { label: "open", why: "contested" }
+  return needsPerson ? { label: "open", why: "needs a person" } : { label: "checked", why: "" }
 }
 
 /**
  * What is known of each text of a language, in the order of the English.
  *
  * @param {string} code The language's code.
- * @param {URL} folder
- * @param {string[]} [changed] The keys to take as changed since anybody read them.
+ * @param {URL} [folder]
  * @returns {Known[]}
  */
-function knownTexts(code, folder, changed = []) {
+export function knownTexts(code, folder = FOLDER) {
   const language = languageIn(code, folder)
   const readIn = WEIGHTS.readIn.map((other) => languageIn(other, folder))
-  const why = Object.fromEntries(unread(code, folder).map((text) => [text.key, text.why]))
-  const uncalculable = Object.entries(allAreas((area) => readJson(area + "/reference.json", folder))).filter(([, rules]) => rules.calculable === false).map(([start]) => start)
+  const marked = Object.entries(allAreas((area) => readJson(area + "/reference.json", folder))).filter(([, rules]) => rules.needsPerson === true).map(([start]) => start)
   return Object.entries(allAreas((area) => english(area, folder))).map(([key, en]) => {
-    const text = changed.includes(key) ? { why: "changed", check: "" } : { why: why[key] ?? "", check: checkOf(language, key, en) }
-    const everywhere = uncalculable.some((start) => isUnder(key, start)) ? 1
-      : readIn.reduce((sum, other) => sum + (measured(other, key, en) ?? WEIGHTS.unknown), 0) / readIn.length
-    const here = measured(language, key, en)
-    const common = everywhere < WEIGHTS.common && here !== undefined && Object.hasOwn(language.texts, key)
+    const needsPerson = marked.some((start) => isUnder(key, start))
+    const everywhere = needsPerson ? 1 : readIn.reduce((sum, other) => sum + (measured(other, key, en) ?? WEIGHTS.unknown), 0) / readIn.length
+    const here = Object.hasOwn(language.texts, key) ? measured(language, key, en) : undefined
+    const common = everywhere < WEIGHTS.common && here !== undefined
       ? { common: Object.hasOwn(language.evidence[plain(/** @type {string} */ (en))].used, plain(String(language.texts[key]))) } : {}
-    return { key, ...text, ...common, weight: text.why !== "" && text.check === "contested" ? 1 : Math.max(everywhere, here ?? 0) }
+    const { label, why } = labelOf(language, key, en, needsPerson)
+    return { key, label, why, ...common, weight: why === "contested" ? 1 : Math.max(everywhere, here ?? 0) }
   })
 }
 
-/** @param {number} part @returns {string} As a percentage, never rounded up to a limit it does not reach. */
-const percent = (part) => Math.floor(part * 100 + 1e-9) + "%"
+/** @param {Known[]} texts @returns {"open" | "settled" | "read"} The label of a language: the one of its weakest text. */
+export const languageLabel = (texts) => texts.some(({ label }) => label === "open") ? "open" : texts.every(({ label }) => label === "read") ? "read" : "settled"
 
-/** @param {Known[]} texts @returns {string} Up to five by name; more, counted. */
-function namesOf(texts) {
-  if (texts.length <= 5) return texts.map(({ key, weight }) => key + " (" + weight.toFixed(2) + ")").join(", ")
-  const lines = texts.filter(({ key }) => isLine(key)).length
-  return [[lines, "lines"], [texts.length - lines, "labels"]].filter(([n]) => n !== 0).map((part) => part.join(" ")).join(" and ")
-}
+// ---------------------------------------------------------------- The report
 
-/**
- * What a language lacks for a status; the rules of the three statuses are here.
- *
- * @param {typeof STATUSES[number]} status
- * @param {Omit<Standing, "status">} standing
- * @returns {string[]} One reason for each condition not met.
- */
-function lacks(status, { heavy, unchecked, share, first }) {
-  if (status === "ai") return []
-  const reasons = heavy.length > 0 ? ["to read " + namesOf(heavy)] : []
-  if (status === "reviewed") return share >= WEIGHTS.reviewed ? reasons : [...reasons, percent(share) + " of the labels' weight read"]
-  if (!first) return [...reasons, "no check by two reviewers"]
-  if (unchecked.length > 0) reasons.push("not passed by two reviewers " + namesOf(unchecked))
-  // Not `>`: a count that is missing or wrong is over the limit too.
-  if (!(first.contested / first.labels <= WEIGHTS.contested)) reasons.push(first.contested + " of " + first.labels + " labels contested at the first check, over " + percent(WEIGHTS.contested))
-  return reasons
-}
+/** The columns of the table, each with its width: fixed, so that two tables differ only where a language does. */
+const COLUMNS = Object.entries({ language: 8, label: 7, released: 8, read: 4, checked: 7, fallback: 8, open: 4 })
+
+/** @param {(string | number)[]} cells @returns {string} A row: words to the left, numbers to the right. */
+const row = (cells) => cells.map((cell, i) => i < 3 ? String(cell).padEnd(COLUMNS[i][1]) : String(cell).padStart(COLUMNS[i][1])).join("  ")
 
 /**
- * The status of a language, computed from its files.
+ * The table of `status`.
  *
- * @param {string} code The language's code.
+ * @param {string[]} codes
  * @param {URL} [folder]
- * @param {string[]} [changed] The keys to take as changed since anybody read them.
- * @returns {Standing}
+ * @returns {string[]} The heading and a row for each language.
  */
-export function standingOf(code, folder = FOLDER, changed = []) {
-  const texts = knownTexts(code, folder, changed)
-  const labels = texts.filter(({ key }) => !isLine(key))
-  /** @param {Known[]} some @returns {number} */
-  const weigh = (some) => some.reduce((sum, { weight }) => sum + weight, 0)
-  const toRead = texts.filter(({ why }) => why !== "").sort((a, b) => b.weight - a.weight)
-  const standing = {
-    texts, toRead,
-    heavy: toRead.filter(({ weight }) => weight >= WEIGHTS.heavy),
-    unchecked: labels.filter(({ why, check }) => why !== "" && check !== "passed"),
-    share: weigh(labels.filter(({ why }) => why === "")) / weigh(labels),
-    first: languageIn(code, folder).check.first
-  }
-  return { ...standing, status: STATUSES.findLast((status) => lacks(status, standing).length === 0) ?? "ai" }
-}
+export const table = (codes, folder = FOLDER) => [row(COLUMNS.map(([name]) => name)), ...codes.map((code) => {
+  const texts = knownTexts(code, folder)
+  return row([code, languageLabel(texts), RELEASED_LANGUAGES.includes(code) ? "yes" : "no", ...COLUMNS.slice(3).map(([label]) => texts.filter((text) => text.label === label).length)])
+})]
 
-/** What to do about the lines of statusChanges, for who reads them. */
-export const TELL = "Tell the user, then record it: tools/i18n.mjs status --record"
+/** @param {string} code @param {URL} folder @returns {Known[]} The texts of a language that no person has read, the heaviest first. */
+const notRead = (code, folder) => knownTexts(code, folder).filter(({ label }) => label !== "read").sort((a, b) => b.weight - a.weight)
 
 /**
- * One line for a language whose status changes: going down, what it lacks for the one it had; going
- * up, what gave it the new one.
- *
- * @param {string} code
- * @param {string | undefined} was undefined for a new language.
- * @param {Standing | undefined} now undefined for a language with no texts any more.
- * @returns {string}
- */
-function changeLine(code, was, now) {
-  if (!now) return code + ": " + was + " -> gone: no texts in i18n/"
-  const start = code + ": " + (was ?? "new") + " -> " + now.status + ": "
-  const before = STATUSES.findIndex((status) => status === was)
-  if (now.status === "ai" || STATUSES.indexOf(now.status) < before) return start + lacks(STATUSES[Math.max(before, 1)], now).join("; ")
-  const read = now.texts.filter(({ why, weight }) => why === "" && weight >= WEIGHTS.heavy).length + " heavy texts read, "
-  if (now.status === "reviewed" || !now.first) return start + read + percent(now.share) + " of the labels' weight read"
-  return start + read + "the other labels passed, " + percent(now.first.contested / now.first.labels) + " contested at the first check"
-}
-
-/**
- * The languages whose status is not the one of status.json, the last the user was told.
- *
- * @param {URL} [folder]
- * @returns {string[]} One line for each, with both statuses and the reason.
- */
-export function statusChanges(folder = FOLDER) {
-  const recorded = readJson("status.json", folder)
-  const codes = languages(folder)
-  return [...new Set([...codes, ...Object.keys(recorded)])].sort().flatMap((code) => {
-    const now = codes.includes(code) ? standingOf(code, folder) : undefined
-    const was = valueOf(recorded, code)
-    return now && now.status === was ? [] : [changeLine(code, was, now)]
-  })
-}
-
-/**
- * Writes status.json, once the user has been told.
- *
- * @param {URL} [folder]
- * @returns {string[]} The changes it records, as statusChanges gives them.
- */
-export function recordStatus(folder = FOLDER) {
-  const changes = statusChanges(folder)
-  writeRecord("status.json", folder, linesOf(Object.fromEntries(languages(folder).map((code) => [code, standingOf(code, folder).status]))))
-  return changes
-}
-
-/**
- * The languages whose status would change if some texts did, asked before an edit.
- *
- * @param {string[]} names Keys, or the starts of keys before a dot.
- * @param {URL} [folder]
- * @returns {string[]} One line for each, as statusChanges gives them.
- * @throws {Error} For a key that does not exist.
- */
-export function wouldChange(names, folder = FOLDER) {
-  const keys = keysNamed([], names, folder)
-  return languages(folder).flatMap((code) => {
-    const [was, then] = [standingOf(code, folder).status, standingOf(code, folder, keys)]
-    return then.status === was ? [] : [changeLine(code, was, then)]
-  })
-}
-
-/**
- * How many labels a person wrote again among the ones two reviewers had passed: the measure WEIGHTS
- * waits for. Only where the person read the text as it is now, and the English is still the one of
- * the check.
+ * How many labels a person wrote again among the ones two checkers had passed: it says how far a
+ * check can be trusted. Only where the person read the text as it is now, and the English is still
+ * the one of the check.
  *
  * @param {string} code
  * @param {URL} folder
@@ -599,82 +593,209 @@ export function wouldChange(names, folder = FOLDER) {
 function overturned(code, folder) {
   const { texts, check } = languageIn(code, folder)
   const en = allAreas((area) => english(area, folder))
-  const toRead = new Set(unread(code, folder).map(({ key }) => key))
-  const both = Object.entries(check.labels ?? {}).filter(([key, entry]) => Object.hasOwn(en, key) && !entry.contested && !toRead.has(key) && entry.en === hash([en[key]]))
-  return { passed: both.length, changed: both.filter(([key, entry]) => entry.mark !== markOf(en[key], texts[key])).length }
+  const read = new Set(knownTexts(code, folder).filter(({ label }) => label === "read").map(({ key }) => key))
+  const both = Object.entries(check.labels ?? {}).filter(([key, entry]) => read.has(key) && entry.contested === false && entry.en === markOf(en[key]))
+  return { passed: both.length, changed: both.filter(([key, entry]) => entry.text !== markOf(texts[key])).length }
 }
 
 /**
- * What `status` prints of a language.
+ * What `status` prints of one language: its row, the numbers of its checks, and every text no person
+ * has read.
  *
  * @param {string} code
  * @param {URL} [folder]
  * @returns {string[]} The lines.
+ * @throws {Error} For a language that does not exist.
  */
 export function report(code, folder = FOLDER) {
-  const { status, texts, toRead, share } = standingOf(code, folder)
-  const lines = texts.filter(({ key }) => isLine(key))
-  const common = texts.filter((text) => text.common !== undefined)
+  keysNamed([code], [], folder)
+  const { first } = languageIn(code, folder).check
+  const common = knownTexts(code, folder).filter((text) => text.common !== undefined)
   const { passed, changed } = overturned(code, folder)
+  const texts = notRead(code, folder)
   return [
-    code + ": " + status,
-    "  read by a person: " + lines.filter(({ why }) => why === "").length + " of " + lines.length + " lines of the characters, " + percent(share) + " of the labels' weight",
-    common.length === 0 ? "  common labels: no evidence yet" : "  common labels: " + common.filter((text) => text.common).length + " of " + common.length + " among the three most used translations",
-    ...passed === 0 ? [] : ["  a person changed " + changed + " of the " + passed + " labels the reviewers had passed"],
-    ...toRead.length === 0 ? ["  nothing to read"] : ["  " + toRead.length + " to read, the heaviest first:"],
-    ...toRead.map(({ key, why, weight }) => "    " + weight.toFixed(2) + "  " + why.padEnd(10) + "  " + key)
+    ...table([code], folder),
+    ...first ? ["contested at the first check: " + first.contested + " of " + first.labels + " labels"] : [],
+    ...passed === 0 ? [] : ["changed by a person after a check: " + changed + " of " + passed + " labels passed"],
+    ...common.length === 0 ? [] : ["common labels among the three most used translations: " + common.filter((text) => text.common).length + " of " + common.length],
+    ...texts.map(({ key, label, why, weight }) => label.padEnd(8) + "  " + why.padEnd(15) + "  " + weight.toFixed(2) + "  " + key)
   ]
 }
 
-// ---------------------------------------------------------------- What two reviewers check
+/**
+ * The open texts of some languages: what `status --check` fails for.
+ *
+ * @param {string[]} codes
+ * @param {URL} [folder]
+ * @returns {string[]} One line for each, with the reason.
+ */
+export const openTexts = (codes, folder = FOLDER) => codes.flatMap((code) => notRead(code, folder).filter(({ label }) => label === "open")
+  .map(({ key, why }) => code + " " + key + ": open, " + why))
+
+// ---------------------------------------------------------------- Who vouches for a text
+
+/** @param {string[]} names @param {string[]} keys The texts a command has something to do for. @param {string} why @throws {Error} When a name has none: a command does all it is asked, or nothing. */
+function refuseIdle(names, keys, why) {
+  const idle = names.filter((name) => !keys.some((key) => isUnder(key, name)))
+  if (idle.length > 0) throw new Error(why + ": " + idle.join(", "))
+}
 
 /**
- * The labels two reviewers have to read: the ones no person has read and no check covers as they are.
+ * Records that a person who speaks the language has read some texts as they are now.
+ *
+ * @param {string} code
+ * @param {string[]} names Keys, or the starts of keys before a dot.
+ * @param {string} today As 2026-01-31.
+ * @param {URL} [folder]
+ * @returns {number} How many.
+ * @throws {Error} For a language or a key that does not exist, or a text the language does not have.
+ */
+export function recordRead(code, names, today, folder = FOLDER) {
+  const keys = keysNamed([code], names, folder)
+  const { texts, record } = languageIn(code, folder)
+  const en = allAreas((area) => english(area, folder))
+  const missing = keys.filter((key) => !Object.hasOwn(texts, key))
+  if (missing.length > 0) throw new Error("not written in " + code + ", so not read: " + missing.join(", "))
+  writeRead(code, folder, { ...record, ...Object.fromEntries(keys.map((key) => [key, { en: markOf(en[key]), text: markOf(texts[key]), read: today }])) })
+  return keys.length
+}
+
+/**
+ * Takes some translations out of a language, or of each released one where they are open, so that
+ * the English shows, and records the day.
+ *
+ * @param {string | undefined} code
+ * @param {string[]} names Keys, or the starts of keys before a dot.
+ * @param {string} today As 2026-01-31.
+ * @param {URL} [folder]
+ * @returns {string[]} One line for each, with the translation taken out.
+ * @throws {Error} For a language or a key that does not exist, or a name with nothing to take out.
+ */
+export function fallBack(code, names, today, folder = FOLDER) {
+  const keys = keysNamed(code === undefined ? [] : [code], names, folder)
+  const work = (code === undefined ? RELEASED_LANGUAGES : [code]).map((one) => ({
+    one, ...languageIn(one, folder), files: Object.keys(AREAS).map((area) => ({ area, texts: readJson(area + "/" + one + ".json", folder) })),
+    out: knownTexts(one, folder).filter(({ key, label }) => keys.includes(key) && (code === undefined ? label === "open" : label !== "fallback")).map(({ key }) => key)
+  }))
+  refuseIdle(names, work.flatMap(({ out }) => out), code === undefined ? "open in no released language" : "already in English in " + code)
+  return work.filter(({ out }) => out.length > 0).flatMap(({ one, texts, record, check, files, out }) => {
+    for (const file of files) if (out.some((key) => Object.hasOwn(file.texts, key))) writeTexts(file.area, one, folder, without(file.texts, out))
+    writeRead(one, folder, { ...record, ...Object.fromEntries(out.map((key) => [key, { fallback: today }])) })
+    if (out.some((key) => Object.hasOwn(check.labels ?? {}, key))) writeChecks(one, folder, check.first, without(check.labels ?? {}, out))
+    return out.map((key) => one + " " + key + ": in English; it was " + (Object.hasOwn(texts, key) ? JSON.stringify(texts[key]) : "not written"))
+  })
+}
+
+/**
+ * Keeps what the records say of some texts whose English changed and still means the same. Where the
+ * translation changed too, the text stays open.
+ *
+ * @param {string | undefined} code Every language without one.
+ * @param {string[]} names Keys, or the starts of keys before a dot.
+ * @param {URL} [folder]
+ * @returns {string[]} One line for each text and language.
+ * @throws {Error} For a language or a key that does not exist, a name with nothing to keep, or
+ *     languages whose texts were read with different English ones: one meaning cannot be said of both.
+ */
+export function keepMeaning(code, names, folder = FOLDER) {
+  const keys = keysNamed(code === undefined ? [] : [code], names, folder)
+  const en = allAreas((area) => english(area, folder))
+  const work = (code === undefined ? languages(folder) : [code]).map((one) => ({ one, language: languageIn(one, folder) }))
+  const stale = work.flatMap(({ one, language }) => keys.flatMap((key) => {
+    const found = Object.hasOwn(language.texts, key) ? vouched(language, key, en[key]) : undefined
+    return found?.english ? [{ one, key, ...found }] : []
+  }))
+  for (const key of keys) {
+    /** @type {Map<string | undefined, string[]>} */
+    const readWith = new Map()
+    for (const { one, entry } of stale.filter((text) => text.key === key)) readWith.set(entry.en, [...readWith.get(entry.en) ?? [], one])
+    if (readWith.size > 1) throw new Error(key + " was read with different English texts: " + [...readWith.values()].map((codes, i) => codes.join(" and ") + " with " + (i === 0 ? "one" : "another")).join(", ") + ". Name one language")
+  }
+  const changed = stale.filter(({ translation }) => translation).map(({ one, key }) => one + " " + key + ": still open, its translation changed too")
+  refuseIdle(names, stale.filter(({ translation }) => !translation).map(({ key }) => key), [...changed, "nothing to keep"].join("\n"))
+  for (const { one, language: { record, check } } of work) {
+    const kept = stale.filter((text) => text.one === one && !text.translation)
+    /** @param {Object<string, *>} entries @returns {Object<string, *>} With the English of today, where it was the one of the entry that counts. */
+    const updated = (entries) => Object.fromEntries(Object.entries(entries).map(([key, entry]) => [key,
+      kept.some((text) => text.key === key && text.entry.en === entry.en && text.entry.text === entry.text) ? { ...entry, en: markOf(en[key]) } : entry]))
+    if (kept.some(({ key }) => Object.hasOwn(record, key))) writeRead(one, folder, updated(record))
+    if (kept.some(({ key }) => Object.hasOwn(check.labels ?? {}, key))) writeChecks(one, folder, check.first, updated(check.labels ?? {}))
+  }
+  return [...stale.filter(({ translation }) => !translation).map(({ one, key, entry }) => one + " " + key + ": same meaning, " + (entry.read ? "read on " + entry.read : entry.contested === false ? "checked" : "contested")), ...changed]
+}
+
+/**
+ * Takes some texts out of both records: nobody vouches for them any more.
+ *
+ * @param {string | undefined} code Every language without one.
+ * @param {string[]} names Keys, or the starts of keys before a dot.
+ * @param {URL} [folder]
+ * @returns {string[]} One line for each text and language.
+ * @throws {Error} For a language or a key that does not exist, or a name that no record has.
+ */
+export function reopen(code, names, folder = FOLDER) {
+  const keys = keysNamed(code === undefined ? [] : [code], names, folder)
+  const work = (code === undefined ? languages(folder) : [code]).map((one) => {
+    const { record, check } = languageIn(one, folder)
+    return { one, record, check, out: keys.filter((key) => Object.hasOwn(record, key) || Object.hasOwn(check.labels ?? {}, key)) }
+  })
+  refuseIdle(names, work.flatMap(({ out }) => out), "in no record")
+  return work.flatMap(({ one, record, check, out }) => {
+    if (out.some((key) => Object.hasOwn(record, key))) writeRead(one, folder, without(record, out))
+    if (out.some((key) => Object.hasOwn(check.labels ?? {}, key))) writeChecks(one, folder, check.first, without(check.labels ?? {}, out))
+    return out.map((key) => one + " " + key + ": open")
+  })
+}
+
+// ---------------------------------------------------------------- What checkers and people read
+
+/**
+ * The labels two checkers have to read: every one that is written and no person has read, at each
+ * check. One that shares its verb with a corrected label is then read again beside it.
  *
  * @param {string} code
  * @param {URL} folder
  * @returns {string[]} Their keys.
- * @throws {Error} For a language that does not exist, or a label not written yet.
+ * @throws {Error} For a language that does not exist.
  */
 function toCheck(code, folder) {
   keysNamed([code], [], folder)
-  const keys = knownTexts(code, folder).filter(({ key, why, check }) => !isLine(key) && why !== "" && check === "").map(({ key }) => key)
   const { texts } = languageIn(code, folder)
-  const missing = keys.filter((key) => !Object.hasOwn(texts, key))
-  if (missing.length > 0) throw new Error("not written yet in " + code + ": " + missing.join(", "))
-  return keys
+  return knownTexts(code, folder).filter(({ key, label }) => !isLine(key) && label !== "read" && Object.hasOwn(texts, key)).map(({ key }) => key)
 }
 
 /**
- * Records that two reviewers have read every label of toCheck. The guide says who they may be: the
+ * Records that two checkers have read every label of toCheck. The guide says who they may be: the
  * script cannot know.
  *
  * @param {string} code
  * @param {string[]} names The labels at least one of them contests: keys, or the starts of keys before a dot.
  * @param {URL} [folder]
- * @returns {{read: number, contested: number}}
+ * @returns {{labels: number, contested: number}}
  * @throws {Error} For a language or a key that does not exist, or a label that was not to check.
  */
-export function check(code, names, folder = FOLDER) {
+export function recordCheck(code, names, folder = FOLDER) {
   const contested = keysNamed([code], names, folder)
-  const read = toCheck(code, folder)
-  const wrong = names.filter((name) => !read.some((key) => isUnder(key, name)))
-  if (wrong.length > 0) throw new Error("not among the labels to check: " + wrong.join(", "))
-  if (read.length === 0) throw new Error("nothing to check in " + code)
-  const { texts, check: old } = languageIn(code, folder)
-  const labels = Object.entries(allAreas((area) => english(area, folder))).filter(([key]) => !isLine(key))
-  const entries = labels.map(([key, en]) => [key, read.includes(key) ? { mark: markOf(en, texts[key]), en: hash([en]), contested: contested.includes(key) } : old.labels?.[key]])
-  const count = read.filter((key) => contested.includes(key)).length
-  writeChecks(code, folder, old.first ?? { labels: labels.length, contested: count }, Object.fromEntries(entries.filter(([, entry]) => entry)))
-  return { read: read.length, contested: count }
+  const keys = toCheck(code, folder)
+  if (keys.length === 0) throw new Error("nothing to check in " + code)
+  refuseIdle(names, keys, "not among the labels to check")
+  const { texts, check } = languageIn(code, folder)
+  const en = allAreas((area) => english(area, folder))
+  const count = { labels: keys.length, contested: keys.filter((key) => contested.includes(key)).length }
+  writeChecks(code, folder, check.first ?? count, { ...check.labels, ...Object.fromEntries(keys.map((key) => [key, { en: markOf(en[key]), text: markOf(texts[key]), contested: contested.includes(key) }])) })
+  return count
 }
+
+/** @param {Entry} entry @param {*} rules Of its key. @param {Object<string, Entry>} texts Of the same language. @returns {string} Its forms, each quoted and with its values in place. */
+const shown = (entry, rules, texts) => formsOf(entry).map((text) => JSON.stringify(Object.entries(rules.args ?? {})
+  .reduce((out, [mark, arg]) => out.replaceAll(mark, () => String(texts[arg.control] ?? arg.example)), text))).join(" / ")
 
 /** @param {Object<string, *>} entry @param {string[]} [but] @returns {string[]} The fields of a reference entry, one on each line. */
 const fieldsOf = (entry, but = []) => Object.entries(entry).filter(([field]) => !but.includes(field))
   .map(([field, value]) => "  " + field + ": " + (typeof value === "string" ? value.replaceAll("\n", "\\n") : JSON.stringify(value)))
 
 /**
- * The list both reviewers read: each label to check with its English, its translation and all its
+ * The list both checkers read: each label of toCheck with its English, its translation and all its
  * rules. An entry shared by several labels comes once, before the first of them.
  *
  * @param {string} code
@@ -701,9 +822,9 @@ export function listToCheck(code, folder = FOLDER) {
 }
 
 /**
- * The list one of the two reads first: the longer labels to check, and the ones written again after
- * being contested, each with its values in place and where it shows. No key, no English, no `when`:
- * they tell the meaning.
+ * The list one of the two reads first: the longer labels to check, and the ones contested before,
+ * each with its values in place and where it shows. No key, no English, no `when`: they tell the
+ * meaning.
  *
  * @param {string} code
  * @param {URL} [folder]
@@ -713,11 +834,30 @@ export function listToCheck(code, folder = FOLDER) {
 export function blindList(code, folder = FOLDER) {
   const { texts, check: { labels = {} } } = languageIn(code, folder)
   const rules = allAreas((area) => readJson(area + "/reference.json", folder))
-  return toCheck(code, folder).filter((key) => !isShort(rules[key].en) || labels[key]?.contested).flatMap((key, i) => {
-    /** @param {string} text @returns {string} */
-    const filled = (text) => Object.entries(rules[key].args ?? {}).reduce((out, [mark, arg]) => out.replaceAll(mark, () => String(texts[arg.control] ?? arg.example)), text)
-    return [(i + 1) + ". " + formsOf(texts[key]).map((text) => JSON.stringify(filled(text))).join(" / "), "   where: " + rules[key].where, ""]
-  })
+  return toCheck(code, folder).filter((key) => !isShort(rules[key].en) || labels[key]?.contested)
+    .flatMap((key, i) => [(i + 1) + ". " + shown(texts[key], rules[key], texts), "   where: " + rules[key].where, ""])
+}
+
+/**
+ * The list for a person who speaks the language: the texts named, numbered, each with its English,
+ * where it shows and when; which key each number is, at the end.
+ *
+ * @param {string} code
+ * @param {string[]} names Keys, or the starts of keys before a dot.
+ * @param {URL} [folder]
+ * @returns {string[]} The lines.
+ * @throws {Error} For a language or a key that does not exist.
+ */
+export function listForPerson(code, names, folder = FOLDER) {
+  const keys = keysNamed([code], names, folder)
+  const { texts } = languageIn(code, folder)
+  const en = allAreas((area) => english(area, folder))
+  const rules = allAreas((area) => readJson(area + "/reference.json", folder))
+  return [
+    ...keys.flatMap((key, i) => [(i + 1) + ". " + (Object.hasOwn(texts, key) ? shown(texts[key], rules[key], texts) : "(not written: the English shows)"), "   English: " + shown(en[key], rules[key], en),
+      ...["where", "when"].filter((field) => rules[key][field]).map((field) => "   " + field + ": " + rules[key][field]), ""]),
+    "Keys, not for the person:", ...keys.map((key, i) => (i + 1) + ". " + key)
+  ]
 }
 
 // ---------------------------------------------------------------- The command line
@@ -725,48 +865,57 @@ export function blindList(code, folder = FOLDER) {
 /** @returns {string} As 2026-01-31. */
 const today = () => localDay(Date.now(), 0)
 
-/** @returns {string[]} The changes of status the user has not been told, and what to do about them. */
-const untold = () => { const changes = statusChanges(); return changes.length === 0 ? [] : [...changes, TELL] }
+/** Where the maintainer finds what to do about an open text. */
+const FOR_THE_MAINTAINER = "For the maintainer: docs/contributing/translations.md, \"For the maintainer\""
+
+/** @param {string[]} args @returns {[string | undefined, string[]]} A language, when the first is one, and the rest. No key can be a code: each starts with an area's. */
+const codeFirst = (args) => args.length === 0 || /^(ui|theme)(\.|$)/.test(args[0]) ? [undefined, args] : [args[0], args.slice(1)]
 
 /** What each command prints, from its arguments; undefined for wrong ones. */
 const COMMANDS = {
-  /** @param {string[]} args @returns {string[] | undefined} */
+  /** @param {string[]} args @returns {string[] | undefined} @throws {Error} With --check, for an open text. */
   status: (args) => {
-    if (args.length === 0) return [...languages().flatMap((code) => report(code)), ...untold()]
-    if (args[0] === "--record") return args.length > 1 ? undefined : [...recordStatus(), "wrote i18n/status.json"]
-    const changes = wouldChange(args)
-    return changes.length === 0 ? ["every language would keep its status"] : changes
+    const [code, ...more] = args.filter((arg) => arg !== "--check")
+    if (more.length > 0 || code?.startsWith("-")) return undefined
+    if (!args.includes("--check")) return code === undefined ? table(languages()) : report(code)
+    if (code !== undefined) keysNamed([code], [], FOLDER)
+    const open = openTexts(code === undefined ? RELEASED_LANGUAGES : [code])
+    if (open.length > 0) throw new Error([...open, FOR_THE_MAINTAINER].join("\n"))
+    return [(code ?? "every released language") + ": no text is open"]
   },
   /** @param {string[]} args @returns {string[] | undefined} */
-  reviewed: ([code, ...names]) => names.length === 0 ? undefined : (review("reviewed", [code], names, today()), untold()),
-  /** @param {string[]} args @returns {string[] | undefined} */
-  valid: ([code, ...names]) => names.length === 0 ? undefined : (review("valid", [code], names, today()), untold()),
-  /** @param {string[]} names @returns {string[] | undefined} */
-  reread: (names) => names.length === 0 ? undefined : (review("reread", languages(), names, today()), untold()),
-  /** @param {string[]} args @returns {Promise<string[]> | undefined} */
-  measure: ([code, ...rest]) => code === undefined || rest.length > 0 ? undefined
-    : measure(code, today()).then(({ asked, found }) => ["labels asked: " + asked + ", with an answer: " + found, ...untold()]),
-  /** @param {string[]} args @returns {string[] | undefined} */
   texts: ([code, ...rest]) => {
-    if (code === undefined || rest.length > 1 || (rest.length === 1 && rest[0] !== "--blind")) return undefined
+    if (code === undefined || (rest.includes("--blind") && rest.length > 1)) return undefined
+    if (rest.length > 0 && rest[0] !== "--blind") return listForPerson(code, rest)
     const lines = rest.length === 1 ? blindList(code) : listToCheck(code)
     return lines.length === 0 ? ["nothing to check"] : lines
   },
   /** @param {string[]} args @returns {string[] | undefined} */
-  checked: ([code, ...names]) => {
-    if (code === undefined) return undefined
-    const { read, contested } = check(code, names)
-    return ["labels checked: " + read + ", contested: " + contested, ...untold()]
-  }
+  read: ([code, ...names]) => names.length === 0 ? undefined : [code + ": " + recordRead(code, names, today()) + " read"],
+  /** @param {string[]} args @returns {string[] | undefined} */
+  checked: ([code, flag, ...names]) => {
+    if (code === undefined || (flag !== undefined && (flag !== "--contested" || names.length === 0))) return undefined
+    const { labels, contested } = recordCheck(code, names)
+    return [code + ": " + labels + " labels checked, " + contested + " contested"]
+  },
+  /** @param {string[]} args @returns {string[] | undefined} */
+  fallback: (args) => { const [code, names] = codeFirst(args); return names.length === 0 ? undefined : fallBack(code, names, today()) },
+  /** @param {string[]} args @returns {string[] | undefined} */
+  "same-meaning": (args) => { const [code, names] = codeFirst(args); return names.length === 0 ? undefined : keepMeaning(code, names) },
+  /** @param {string[]} args @returns {string[] | undefined} */
+  reopen: (args) => { const [code, names] = codeFirst(args); return names.length === 0 ? undefined : reopen(code, names) },
+  /** @param {string[]} args @returns {Promise<string[]> | undefined} */
+  measure: ([code, ...rest]) => code === undefined || rest.length > 0 ? undefined
+    : measure(code, today()).then(({ asked, found }) => ["labels asked: " + asked + ", with an answer: " + found])
 }
 
 const USAGE = `usage: tools/i18n.mjs [--check]
-       tools/i18n.mjs status [<key>... | --record]
-       tools/i18n.mjs reviewed|valid <code> <key>...
-       tools/i18n.mjs reread <key>...
-       tools/i18n.mjs measure <code>
-       tools/i18n.mjs texts <code> [--blind]
-       tools/i18n.mjs checked <code> [<key>...]`
+       tools/i18n.mjs status [<code>] [--check]
+       tools/i18n.mjs texts <code> [<key>... | --blind]
+       tools/i18n.mjs read <code> <key>...
+       tools/i18n.mjs checked <code> [--contested <key>...]
+       tools/i18n.mjs fallback|same-meaning|reopen [<code>] <key>...
+       tools/i18n.mjs measure <code>`
 
 /**
  * The command line, for a command of the records.
@@ -785,9 +934,9 @@ async function main([command, ...args]) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (process.argv.length > 2 && process.argv[2] !== "--check") process.exit(await main(process.argv.slice(2)))
-  // The records and the status follow reference.json, not the files written below.
+  // Before the files below are written: the old ones say which texts are gone.
   if (process.argv.length === 2) {
-    try { for (const line of [...dropGone(), ...untold()]) console.log(line) }
+    try { for (const line of followEnglish()) console.log(line) }
     catch (e) { console.error(/** @type {Error} */ (e).message); process.exit(1) }
   }
 }

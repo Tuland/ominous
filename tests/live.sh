@@ -373,18 +373,21 @@ check "the journal never holds a meeting title, and status names the last line l
 
 # ---- the texts in Omarchy's language: components/Texts.qml, offscreen and in a process of its own
 block "language"
-# The process reads copies of i18n/ and of the component, and the shell's own Commons. The list of
-# lookups is one module, read by the process and by node, whose answers must be the same.
+# The process reads copies of i18n/, of logic/ and of the component, and the shell's own Commons.
+# The list of lookups is one module, read by the process and by node, whose answers must be the same.
 LANGUAGE_DIR=$BK/language
+LANGUAGE_REPO=$(cd "$(dirname "$0")/.." && pwd)
+# The user's allowAiTranslations in the process and in node, and the i18n/ node reads.
+ALLOW_AI=false
+LANGUAGE_TEXTS=$LANGUAGE_DIR/i18n/
 #######################################
 # Writes the folder the process runs from.
 # Globals:
-#   LANGUAGE_DIR
+#   LANGUAGE_DIR, LANGUAGE_REPO
 #######################################
 language_folder() {
-  local repo; repo=$(cd "$(dirname "$0")/.." && pwd)
-  mkdir -p "$LANGUAGE_DIR/components" && cp "$repo/components/Texts.qml" "$LANGUAGE_DIR/components/" \
-    && cp -r "$repo/i18n" "$LANGUAGE_DIR/" && ln -s /usr/share/omarchy/shell/Commons "$LANGUAGE_DIR/Commons" || return 1
+  mkdir -p "$LANGUAGE_DIR/components" && cp "$LANGUAGE_REPO/components/Texts.qml" "$LANGUAGE_DIR/components/" \
+    && cp -r "$LANGUAGE_REPO/i18n" "$LANGUAGE_REPO/logic" "$LANGUAGE_DIR/" && ln -s /usr/share/omarchy/shell/Commons "$LANGUAGE_DIR/Commons" || return 1
   cat > "$LANGUAGE_DIR/lookups.mjs" <<'EOF'
 export function lookups(card, others) {
   return JSON.stringify([
@@ -402,27 +405,27 @@ import "components"
 import "lookups.mjs" as Lookups
 
 ShellRoot {
-  Texts { id: texts }
+  Texts { id: texts; allowAi: Quickshell.env("ALLOW_AI") === "true" }
   Component.onCompleted: console.log("texts: " + Lookups.lookups(texts, texts))
 }
 EOF
 }
 #######################################
-# Whether components/Texts.qml gives, in a language, what tools/i18n.mjs reads from i18n/ for it.
+# Whether components/Texts.qml gives, in a language, what textsOf of tools/i18n.mjs gives for it.
 # Globals:
-#   LANGUAGE_DIR
+#   LANGUAGE_DIR, LANGUAGE_REPO, LANGUAGE_TEXTS, ALLOW_AI
 # Arguments:
 #   Omarchy's language, such as "da".
-#   The language expected ("en" for one Ominous lacks).
 #   The language expected for the card's texts; the same without it.
+#   Texts the answer must hold, each as JSON, so that two equal mistakes do not pass.
 # Outputs:
 #   On a failure, what each of the two gave.
 #######################################
 language_gives() {
-  local pid got want
+  local pid got want text
   echo "$1" > "$LANGUAGE_DIR/language"
   # The process never ends by itself: it is stopped once its line is out, or after 15 s.
-  env -u WAYLAND_DISPLAY QT_QPA_PLATFORM=offscreen OMARCHY_LANGUAGE_FILE="$LANGUAGE_DIR/language" OMARCHY_PATH=/usr/share/omarchy \
+  env -u WAYLAND_DISPLAY QT_QPA_PLATFORM=offscreen OMARCHY_LANGUAGE_FILE="$LANGUAGE_DIR/language" OMARCHY_PATH=/usr/share/omarchy ALLOW_AI="$ALLOW_AI" \
     quickshell --no-color -p "$LANGUAGE_DIR/shell.qml" > "$LANGUAGE_DIR/out" 2>&1 &
   pid=$!
   wait_for 75 grep -q "texts: " "$LANGUAGE_DIR/out"
@@ -430,19 +433,43 @@ language_gives() {
   got=$(sed -n 's/^.*texts: //p' "$LANGUAGE_DIR/out")
   want=$(node --input-type=module -e '
     import { pathToFileURL } from "node:url"
-    const [lookups, tool, code, card] = process.argv.slice(1)
+    const [lookups, tool, folder, allowAi, code, card] = process.argv.slice(1)
     const { textsOf } = await import(pathToFileURL(tool).href)
-    console.log((await import(pathToFileURL(lookups).href)).lookups(textsOf(card), textsOf(code)))
-  ' "$LANGUAGE_DIR/lookups.mjs" "$(dirname "$0")/../tools/i18n.mjs" "$2" "${3:-$2}") || return 1
+    const of = (code) => textsOf(code, allowAi === "true", pathToFileURL(folder))
+    console.log((await import(pathToFileURL(lookups).href)).lookups(of(card), of(code)))
+  ' "$LANGUAGE_DIR/lookups.mjs" "$LANGUAGE_REPO/tools/i18n.mjs" "$LANGUAGE_TEXTS" "$ALLOW_AI" "$1" "${2:-$1}") || return 1
   [[ -n $got && $got == "$want" ]] || { echo "the shell gives ${got:-nothing}, i18n/ has $want" >&2; return 1; }
+  for text in "${@:3}"; do
+    [[ $got == *"$text"* ]] || { echo "no $text in $got" >&2; return 1; }
+  done
 }
 want language && language_folder
-check "Omarchy in English: a text of each area, a count and the weekdays" language_gives en en
-check "Omarchy in Italian" language_gives it it
-check "Omarchy in Brazilian Portuguese" language_gives pt-BR pt-BR
-check "Omarchy in a language Ominous lacks (Danish): all in English" language_gives da en
+check "Omarchy in English: a text of each area, a count and the weekdays" language_gives en "" '"Dismiss"' '"Tue"'
+check "Omarchy in Italian" language_gives it "" '"mar"'
+check "Omarchy in Brazilian Portuguese" language_gives pt-BR "" '"dom."'
+check "Omarchy in a language Ominous lacks (Danish): all in English" language_gives da "" '"Dismiss"' '"Tue"'
+# A made-up Danish, that nobody released.
+language_danish() {
+  echo '{ "ui.card.button.dismiss": "Luk nu" }' > "$LANGUAGE_DIR/i18n/card/da.json"
+  echo '{ "ui.panel.button.reset": "Nulstil nu", "ui.panel.file.days": { "one": "%1 dag", "other": "%1 dage" } }' > "$LANGUAGE_DIR/i18n/panel/da.json"
+}
+want language && language_danish
+check "a language not released: all in English, weekdays too" language_gives da "" '"Dismiss"' '"Reset"' '"Tue"'
+language_asked() { local ALLOW_AI=true; language_gives da "" '"Luk nu"' '"Nulstil nu"' '"%1 dag"' '"tirs'; }
+check "the same with allowAiTranslations: its texts, forms and weekdays" language_asked
+# Brazilian Portuguese without a text that a made-up Portuguese, not released, has.
+language_base() {
+  echo '{ "ui.card.button.dismiss": "Fechar isto" }' > "$LANGUAGE_DIR/i18n/card/pt.json"
+  sed -i '/"ui.card.button.dismiss"/d' "$LANGUAGE_DIR/i18n/card/pt-BR.json"
+  language_gives pt-BR "" '"Dismiss"' '"dom."'
+}
+check "a text missing in Brazilian Portuguese: in English, not in a Portuguese nobody released" language_base
 # An Italian file of the card that is not JSON: those texts in English, the others in Italian.
-language_broken() { echo '{ "ui.card.button.dismiss": ' > "$LANGUAGE_DIR/i18n/card/it.json" && language_gives it it en; }
+# Node cannot read the broken file: it reads the texts of the repository.
+language_broken() {
+  local LANGUAGE_TEXTS=$LANGUAGE_REPO/i18n/
+  echo '{ "ui.card.button.dismiss": ' > "$LANGUAGE_DIR/i18n/card/it.json" && language_gives it en '"Dismiss"' '"mar"'
+}
 check "a broken Italian file: its texts in English, the others in Italian" language_broken
 
 # ---- saved mode

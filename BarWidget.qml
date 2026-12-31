@@ -36,7 +36,8 @@ BarWidget {
   // The md-bomb glyph (U+F0691), the same in every state.
   readonly property string icon: "\uDB81\uDE91"
 
-  readonly property Texts texts: Texts {}
+  // English until a status says that the user asked for more.
+  readonly property Texts texts: Texts { allowAi: root.status?.config?.allowAiTranslations === true }
 
   property bool panelOpen: false
   // Looked up as the widget loads, every 5 s until found, and whenever the panel opens: the

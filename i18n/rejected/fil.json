@@ -1,41 +1,41 @@
 {
   "ui.card.field.end": {
-    "katapusan": {"why": "makes one think of the end of the month, not of the time a meeting ends", "by": "reviewers"}
+    "katapusan": {"why": "makes one think of the end of the month, not of the time a meeting ends", "by": "checkers"}
   },
   "ui.card.notice.quiet": {
-    "naka-mute": {"why": "read as the microphone being muted", "by": "reviewers"}
+    "naka-mute": {"why": "read as the microphone being muted", "by": "checkers"}
   },
   "ui.card.notice.closing": {
-    "sa %2": {"why": "a point in time, not a countdown", "by": "reviewers"}
+    "sa %2": {"why": "a point in time, not a countdown", "by": "checkers"}
   },
   "ui.card.button.back": {
-    "dito": {"why": "the button is on the moved card, so 'here' names the wrong monitor", "by": "reviewers"}
+    "dito": {"why": "the button is on the moved card, so 'here' names the wrong monitor", "by": "checkers"}
   },
   "ui.panel.file.today": {
-    "mula ngayong araw": {"why": "means from today on, not exported today", "by": "reviewers"}
+    "mula ngayong araw": {"why": "means from today on, not exported today", "by": "checkers"}
   },
   "ui.panel.unsaved": {
-    "i-save sa": {"why": "introduces where the settings go, not the button to press", "by": "reviewers"}
+    "i-save sa": {"why": "introduces where the settings go, not the button to press", "by": "checkers"}
   },
   "ui.panel.section.timing": {
-    "tiyempo": {"why": "musical rhythm, or a lucky moment", "by": "reviewers"}
+    "tiyempo": {"why": "musical rhythm, or a lucky moment", "by": "checkers"}
   },
   "ui.panel.choice.characters": {
-    "iisa lang": {"why": "says that only one character exists", "by": "reviewers"}
+    "iisa lang": {"why": "says that only one character exists", "by": "checkers"}
   },
   "ui.panel.tip.mode": {
-    "napapalitan ito ng m": {"why": "says that it is replaced by M, not changed with the M key", "by": "reviewers"}
+    "napapalitan ito ng m": {"why": "says that it is replaced by M, not changed with the M key", "by": "checkers"}
   },
   "ui.panel.tip.playful": {
-    "paraan": {"why": "a method does not choose, and the button has another name", "by": "reviewers"}
+    "paraan": {"why": "a method does not choose, and the button has another name", "by": "checkers"}
   },
   "ui.panel.tip.test": {
-    "isang minuto na lang": {"why": "read as a meeting with one minute left", "by": "reviewers"}
+    "isang minuto na lang": {"why": "read as a meeting with one minute left", "by": "checkers"}
   },
   "ui.panel.result": {
-    "na-clear": {"why": "leaves open whether the file was emptied, deleted or tidied", "by": "reviewers"}
+    "na-clear": {"why": "leaves open whether the file was emptied, deleted or tidied", "by": "checkers"}
   },
   "ui.panel.result.resetUncleared": {
-    "hindi na-reset lahat": {"why": "can mean that nothing was reset", "by": "reviewers"}
+    "hindi na-reset lahat": {"why": "can mean that nothing was reset", "by": "checkers"}
   }
 }

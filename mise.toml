@@ -31,7 +31,7 @@ description = "qmllint, shellcheck, tsc and mypy"
 run = "tools/lint.sh"
 
 [tasks.i18n]
-description = "Write the English texts and clean the records; or `status`, `reviewed`... (tools/i18n.mjs)"
+description = "Write the English texts, and make every language follow; or `status`, `read`... (tools/i18n.mjs)"
 run = "tools/i18n.mjs"
 
 [tasks.fetch-dev-extras]

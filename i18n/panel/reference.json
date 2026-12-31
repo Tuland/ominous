@@ -218,7 +218,7 @@
   },
   "ui.panel.seconds.appears": {
     "en": "Card appears",
-    "calculable": false,
+    "needsPerson": true,
     "where": "Panel, name of a setting",
     "note": "Card appears [60] s before: read it aloud with the number and the words after it. It says what happens, and never sounds like the start of the meeting. A verb alone ('Appears') sounds cut short; a request to the app works well (Italian 'Avvisami', alert me)."
   },
@@ -369,7 +369,7 @@
   },
   "ui.panel.choice.strategies": {
     "en": "Strategies",
-    "calculable": false,
+    "needsPerson": true,
     "where": "Panel, one of two buttons side by side",
     "must": [
       "Does not say 'random': today's strategies are, later ones may not be."
@@ -576,7 +576,7 @@
   },
   "ui.panel.ask.save": {
     "en": "Save the settings made here into ominous.json?\n\nThe old file is kept as ominous.json.bak, the only copy of its comments, until the next save. Close ominous.json in your editor first, without saving. The card's mode moves into the file; the character pool stays in the panel.",
-    "calculable": false,
+    "needsPerson": true,
     "where": "Panel, question after 'Save to config file'",
     "must": [
       "Keeps every warning: the only copy of the comments, and closing the file first without saving."
@@ -584,7 +584,7 @@
   },
   "ui.panel.ask.reset": {
     "en": "Reset every setting made here? Each goes back to ominous.json or the default, and the mode chosen on the card goes back to the file's. The character pool stays.",
-    "calculable": false,
+    "needsPerson": true,
     "where": "Panel, question after 'Reset settings'"
   },
   "ui.panel.result": {

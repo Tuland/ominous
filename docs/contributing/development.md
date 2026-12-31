@@ -50,7 +50,7 @@ goes is in [design.md](design.md).
 
 | Path | What it is |
 |---|---|
-| `logic/` | The pure functions, with no QML types, so node can run them: ES modules by area (`values`, `links`, `dates`, `config`, `overrides`, `agenda`, `card`, `payloads`, `themes`, `characters`, `panel`, `log`; and `sources/`, below), each opening with a comment that says what it holds. `index.mjs` re-exports them all, and it is the only file QML imports (`import "logic/index.mjs" as Logic`). |
+| `logic/` | The pure functions, with no QML types, so node can run them: ES modules by area (`values`, `links`, `dates`, `languages`, `config`, `overrides`, `agenda`, `card`, `payloads`, `themes`, `characters`, `panel`, `log`; and `sources/`, below), each opening with a comment that says what it holds. `index.mjs` re-exports them all, and it is the only file QML imports (`import "logic/index.mjs" as Logic`). |
 | `view/` | What a person reads, as pure functions too: `texts` (`text()`, which gives a text of `i18n/` with its values in place), `card` (the card's lines), `panel` (the bar panel's model: rows, header, buttons) and `terminal` (the replies of the commands, and `help`). `index.mjs` re-exports them, and it is the only file of the folder QML imports (`import "view/index.mjs" as View`). |
 | `logic/sources/` | The meeting sources: `omacal.mjs` (OmaCal's bounded commands and agenda read), `calendar-file.mjs` (the calendar file) and `ics.mjs` (the iCalendar reader it uses). |
 | `Service.qml` | Polls `omacal agenda --json` (or the calendar file without OmaCal) every 60 s, checks the alert window every 5 s, summons the overlay through the injected `shell.summon(id, payloadJson)`, watches the config, state and theme files; IPC target `ominous` (`test`, `preview`, `status`, `config`, `themes`, `theme`, `set`, `reset`, `mode`...), and `command()` / `statusObject()` for the bar panel, sharing the IPC handlers' functions. The mode lives in `~/.local/state/ominous/state.json` (written by the overlay and the service, each replacing it whole), the `theme` choice in `themes.json` and the panel's settings in `overrides.json` beside it (both written only by the service); `ominous.json` is written only by `save` (the panel's "Save to config file"), with a backup beside it (`config` only prints it). |
@@ -58,8 +58,8 @@ goes is in [design.md](design.md).
 | `Alert.qml` | The card: window, layout, keys, the mode's state file. `open(payloadJson)` / `close()`, a `PanelWindow` on `WlrLayer.Overlay`, theme tokens from `qs.Commons` (`Style`, `Util`, `Border`). |
 | `components/` | QML pieces: `ActionButton`, `ModeSwitch`, `ProgressLine`, `PixelSprite`, `PhaseSprite` (frames and the angry jolt) for the card; `ThemeSlot` / `ThemeFile` (one mode's theme, watched) for the service; `SettingsPanel` (the bar panel's content) and `TickMenu` (its menus of ticks) for `BarWidget.qml`; `Texts` (the texts in Omarchy's language, from `i18n/`) for all three. |
 | `themes/` | The shipped themes. `marine`, `shiba` and `boss` are drawn by `tools/draw-themes.py`: change the art there and rerun it, never the JSON by hand (`tests/run.sh` fails if they differ). All three come from text grids in `tools/art/<theme>/`, exported from drafts and read by the script. |
-| `i18n/` | The texts of the card and the panel, a folder for each area: `card`, `panel` and `themes` (the characters' lines). `reference.json` holds the English text of each key with its rules, and it is the only place where English is edited; `en.json` comes from it; `<code>.json` holds a language. The `reference.json` above them holds the rules for every text, and the names that are never translated; the other folders and `status.json` are records the plugin never reads: `reviews/` (what a person has read), `checks/` (what two reviewers contested), `evidence/` (how other projects write the short labels), `rejected/` (the words turned down) and the last status of each language. How to translate: [translations.md](translations.md). |
-| `tools/i18n.mjs` | Writes each `en.json` of `i18n/` from its `reference.json` (`--check` only compares); a unit test fails when one is stale. Keeps the records of `i18n/` (the same run takes removed texts out of them), and computes from them the weight of each text and the status of each language ([translations.md](translations.md)); only its `measure` uses the network. Gives the tests the texts of a language, as the shell reads them (`T` in `tests/helpers.mjs` is English). |
+| `i18n/` | The texts of the card and the panel, a folder for each area: `card`, `panel` and `themes` (the characters' lines). `reference.json` holds the English text of each key with its rules, and it is the only place where English is edited; `en.json` comes from it; `<code>.json` holds a language. The `reference.json` above them holds the rules for every text, and the names that are never translated; the other folders are records the plugin never reads: `read/` (what a person has read, and the texts left in English), `checks/` (what two checkers passed or contested), `evidence/` (how other projects write the short labels) and `rejected/` (the words turned down). Which languages show by themselves is not here: `logic/languages.mjs`. How to translate: [translations.md](translations.md). |
+| `tools/i18n.mjs` | Writes each `en.json` of `i18n/` from its `reference.json` (`--check` only compares); a unit test fails when one is stale. The same run makes every language and its records follow a text that is gone or has another key. Keeps the records of `i18n/`, and computes from them the label and the weight of each text and the label of each language (`status`; [translations.md](translations.md)); only its `measure` uses the network. Gives the tests the texts of a language, as the shell gives them (`T` in `tests/helpers.mjs` is English). |
 | `tools/draw-themes.py` | Draws the shipped characters and writes their JSON. |
 | `tools/art/<theme>/` | The text grids of a redrawn character, one `<phase>.txt` per phase, read by `tools/draw-themes.py` (`marine`, `shiba` and `boss`). |
 | `tools/grid-inspect.mjs` | Inspects the frames of `themes/<theme>.json`, read only: a crop, what changed between frames or since a git revision (one frame, or the whole theme), where a color sits, the palette, each phase's frames and timing (`phases`), a frame's mirror symmetry, the mean lightness of a crop (`show --mean`); and a reference PNG measured under the cell grid. For agents: `.claude/skills/ominous-theme/inspect.md`. |
@@ -134,6 +134,7 @@ tests/run.sh                 # all checks: unit + art check + lint + live agains
 tests/run.sh --unit          # unit + art check + lint; needs no shell
 tests/run.sh --no-writes     # the unit tests that write nothing, then the art check (below)
 tools/lint.sh                # lint only: qmllint, shellcheck, tsc, mypy
+tools/i18n.mjs status --check   # no text of a released language is open; the maintainer's, and apart from the unit tests
 node tools/code-metrics.mjs  # the numbers design.md, "Complexity" grades on; read only, fails nothing
 tests/run.sh --live --restart --keys   # live only, after an edit of the code; --keys also types M on the card
 tests/run.sh --restart --refresh       # all checks; --refresh also checks that a test card stays open
@@ -169,6 +170,11 @@ Every `tests/run.sh` but `--no-writes` adds a line to `tests/results.log` (not c
 and what failed; a run with `--only` writes `(only <list>)` after its live count. A release, and a
 task that asks for a whole run, needs a line without `only`. On GitHub, `.github/workflows/tests.yml` runs `tests/run.sh --unit` on every
 push and pull request; the live checks need a running shell and stay local.
+
+A second job there, "languages (for the maintainer)", runs `tools/i18n.mjs status --check`: it fails while
+a released language has an `open` text, as after any change of the English. It is not one of the unit
+tests, or the hook below would stop whoever changed the English, who cannot close it: the maintainer
+does ([translations.md](translations.md#for-the-maintainer)), at the latest before a release.
 
 `tests/run.sh --no-writes` is for reviewers who must not change anything. It runs every unit test
 file not in `WRITING_TESTS` (a list in `tests/run.sh`) under Node's permission model, which denies
@@ -211,6 +217,22 @@ plugins' panels and bar widgets. No call is retried. The cost is a slow failure 
 hangs: about 11 s a call, so a wait that asks the shell in a loop (the `--refresh` one) takes far
 longer to fail, and the restore at the end waits for its own calls first. When the shell does not
 answer at all, the failure reason ends with `ipc:` and `omarchy-shell`'s own one-line message.
+
+## See your language
+
+The plugin in use must be your clone: the link at the top of this page.
+
+1. `omarchy language` prints your language: write it down. Then `omarchy language <code>` sets the new one
+   for the whole desktop and restarts the shell.
+2. When the language is not in `RELEASED_LANGUAGES` (`logic/languages.mjs`), put `"allowAiTranslations": true` in
+   `~/.config/omarchy/ominous.json`. The panel follows at once, and the next card too.
+3. Open the panel from the bar, **More settings** included, and stop on each control for its tooltip. **Test
+   card** shows the card in its three phases; `omarchy-shell ominous preview "angry playful"` holds one. A
+   change of a text shows as you save its file.
+4. To go back: `omarchy language <yours>`, and take the key out of `ominous.json`.
+
+`tools/shoot-card.sh` takes a picture of the card in Omarchy's language, released or not. A picture of the
+panel (`tools/shoot-panel.sh`) has the default settings, so a language not released is in English there.
 
 ## Code style
 

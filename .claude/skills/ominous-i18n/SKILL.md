@@ -5,10 +5,16 @@ description: Write, correct or review a translation of Ominous, or change an Eng
 
 # Writing the texts of Ominous
 
-The files, the commands and the record of what a person has read are in
-`docs/contributing/translations.md`; the rules of each text are in `i18n/reference.json` and in the
-`reference.json` of its area (`i18n/card/reference.json`, `i18n/panel/reference.json`,
-`i18n/themes/reference.json`). Read those first: this skill states no rule of its own, only the steps.
+Who does what, the labels, the files and the commands are in `docs/contributing/translations.md`; the
+rules of each text are in `i18n/reference.json` and in the `reference.json` of its area
+(`i18n/card/reference.json`, `i18n/panel/reference.json`, `i18n/themes/reference.json`). Read those first: this
+skill states no rule of its own, only the steps.
+
+Find your role in the guide's first table before anything else. An agent is a **Developer** when the
+English changes, a **Writer** when nobody who speaks the language is there, a **Checker** when it was given
+the brief, and the hand of a **Speaker** or of the **Maintainer** when it types what they said. It never says
+`read` for itself, and runs `fallback`, `same-meaning`, `reopen` or a change of `RELEASED_LANGUAGES` only on
+the maintainer's yes.
 
 There are two kinds of text, and two different jobs:
 
@@ -21,8 +27,8 @@ For both:
 1. In doubt, write the best draft and report the doubt; never hide it behind an English word.
 2. Put the answer to a doubt in the `note` of that text, so that nobody asks twice.
 3. Run `tests/i18n.test.mjs`, then look at the text on the real card or panel
-   (`tools/shoot-card.sh`, `tools/shoot-panel.sh`) with
-   `.claude/skills/ominous-design/screen-checks.md`, before asking for the record.
+   (`docs/contributing/development.md`, "See your language") with
+   `.claude/skills/ominous-design/screen-checks.md`, before anybody records it.
 
 ## Labels
 
@@ -40,31 +46,31 @@ For both:
    the wrong answer, means that the text is reworded, not explained. Then read the English in the
    same way: if it leaves the same doubt, fix it there first, or every language inherits it.
    WORDS-07 in the screen checks is the case this comes from.
-5. Have two other readers check it: "The check", below.
+5. With nobody who speaks the language, have two checkers read it: "The check", below.
 
 ## A new language
 
-Follow "Add a language" in the guide, in its order: the common labels alone, `measure`, `status`, and only
-then the rest. Take a poor result of the common labels to the user, with the words that missed, before
-writing anything else. After the draft, never before, read the rejected words of the nearest language.
+With a Speaker, follow "Write or correct your language" in the guide; without one, "Write a language nobody
+here speaks", in its order. As a Writer, write the common labels first (the lightest of `status <code>`,
+once the files hold `{}`), look at no evidence before, then run `measure`. Take a poor result to the
+maintainer, with the words that missed, before writing anything else.
 
 ## The check
 
-The rule on who may be a reviewer is in the guide, "The check by two reviewers": when you cannot have two
-such readers, say so, run no `checked`, and leave the language `ai`.
+Who may be a checker is in the guide: when you cannot have two such readers, say so and record nothing.
 
 1. Give both the brief in `review-brief.md`, in separate contexts, started together. One of them reads the
    blind list first.
 2. Record the first answers with `checked` before you correct anything: the first count is the one that
    stays.
-3. Correct each contested label. Take a replacement only when its reason holds: a reviewer may break a
-   length or a rule. Write the word you leave in the rejected words, `by` the `reviewers`, when somebody
+3. Correct each contested label. Take a replacement only when its reason holds: a checker may break a
+   length or a rule. Write the word you leave in the turned-down words, `by` the `checkers`, when somebody
    could write it again.
 4. When the same reason would hold in another language, propose a `note`.
-5. Have both read again what `texts` prints now, and record it. What they still contest goes to a person,
-   with both reasons.
-6. When the first check contested too much for `partial` (`status` says so), more checks do not help: tell
-   the user that the draft needs a person, or another writer.
+5. Give both the whole list again (`texts` prints it), and record the answers. Name what they still contest
+   in the pull request, with both reasons.
+6. When the first check contested many labels, more checks do not help: tell the maintainer that the draft
+   needs a person, or another writer.
 
 ## Character lines
 
@@ -81,28 +87,27 @@ who agree do.
 A line that works better with a word bent for the joke stays out of the three: report it as an
 alternative, and a person chooses.
 
-## Asking for a review
+## Asking a person
 
-The reviewer may be a person or another agent.
+`tools/i18n.mjs texts <code> <key>...` prints the list; what goes with it is in the guide, "For the
+maintainer".
 
 1. Describe the scene with true facts. Outside the lines you show, suggest no words: they come back
    in the answer.
-2. Ask for the best version and the reason: optional for a person, required from an agent.
+2. Ask for the best version; the reason is optional.
 3. For the shiba, ask whether its "wow" means something improper in that language.
-4. Compare the answers. When a reason comes back more than once, propose a `note`.
-5. Record the texts with `tools/i18n.mjs` only after a person who speaks the language has read them.
-   An agent's review records nothing in `i18n/reviews/`.
-6. Write a word that person turned down in the rejected words, `by` a `person`, with the reason they gave.
+4. When a reason comes back more than once, propose a `note`.
+5. Record as `read` only what that person said they read, as it is now: a text you corrected after
+   their answer goes back to them, unless the words are theirs.
+6. Write a word that person turned down in the turned-down words, `by` a `person`, with the reason they gave.
 
 ## An English text
 
-For a new one, "Add a text" in the guide. For one that changes:
+Follow "Change the English" in the guide: no translation, and in the pull request whether the meaning
+changed. Then:
 
-1. `tools/i18n.mjs status <key>` says which languages would change status: tell the user first, as `CLAUDE.md`
-   asks.
-2. Change `en` in the `reference.json` of its area, then run `tools/i18n.mjs`.
-3. `tools/i18n.mjs status` names the texts to read again. Correct each translation when the meaning
-   changed; ask a person before `valid`.
-4. For a label of at most three words, run `measure` again in every language: the old evidence no longer
-   counts for it.
-5. Search the old words in `docs/`, `README.md` and `openspec/specs/`, which quote the English.
+1. Search the old words in `openspec/specs/` too, which quote the English.
+2. Say to the maintainer which texts are now `open` in the released languages (`tools/i18n.mjs status --check`),
+   and what the guide offers for each case. The choice is theirs.
+3. For a label of at most three words, propose to run `measure` again in every language: the old evidence no
+   longer counts for it.

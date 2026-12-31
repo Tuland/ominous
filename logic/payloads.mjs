@@ -32,6 +32,7 @@ import { CALENDAR_TEXT_MAX, MEETING_TEXT_MAX, cleanText, commandText, hasOwn, nu
  * @property {string} mode
  * @property {{professional: Theme, playful: Theme}} themes
  * @property {string[]} joinHosts  The recognized join hosts.
+ * @property {boolean} allowAiTranslations  Use a language that is not released too.
  * @property {?Notice} notice  What changed in the calendar since the card first opened, or null.
  * @property {?Still} still  A fixed clock and frame for a screenshot (normalizeStill), or null.
  */
@@ -68,8 +69,8 @@ export function eventPayload(ev) {
 }
 
 /**
- * The look part of a payload: timing, dimming, the mode, both themes (already normalized) and
- * the recognized join hosts.
+ * The look part of a payload: timing, dimming, the mode, both themes (already normalized), the
+ * recognized join hosts and whether a language that is not released may show.
  *
  * @param {Config} cfg The config.
  * @param {string} mode The mode in use.
@@ -79,7 +80,7 @@ export function eventPayload(ev) {
 export function look(cfg, mode, themes) {
   return { dim: cfg.dim, leadSeconds: cfg.leadSeconds, tenseSeconds: cfg.tenseSeconds,
            fullTenseIntro: cfg.fullTenseIntro, returnWhenStarted: cfg.returnWhenStarted, mode: mode,
-           themes: themes, joinHosts: resolveJoinHosts(cfg) }
+           themes: themes, joinHosts: resolveJoinHosts(cfg), allowAiTranslations: cfg.allowAiTranslations }
 }
 
 /** The parts of a look a card keeps while it is open: its timing and its veil. */
@@ -100,8 +101,8 @@ export function cardTiming(payload) {
 
 /**
  * The look of an update to the card on screen: the timing and veil it opened with, over the
- * mode, themes and join hosts in use at this agenda read, so a timing or veil changed meanwhile
- * waits for the next card and a mode switched on the card stays.
+ * mode, themes, join hosts and languages in use at this agenda read, so a timing or veil changed
+ * meanwhile waits for the next card and a mode switched on the card stays.
  *
  * @param {Object<string, *>} lookNow The look built now (look()).
  * @param {?Object<string, *>} timing The open card's cardTiming, or null to keep lookNow's.
@@ -189,6 +190,7 @@ export function normalizePayload(p) {
     returnWhenStarted: p.returnWhenStarted === true,
     mode: p.mode === "playful" ? "playful" : "professional",
     joinHosts: Array.isArray(p.joinHosts) ? hostList(p.joinHosts) : DEFAULTS.joinHosts.slice(),
+    allowAiTranslations: p.allowAiTranslations === true,
     notice: normalizeNotice(p.notice),
     still: normalizeStill(p.still),
     // normalizeTheme({}) is never null: an empty object is a valid, empty theme.

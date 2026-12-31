@@ -79,6 +79,15 @@ one, with the saved mode and characters.
 | **OmaCal not found** | The panel's header line when the `omacal` command was not found, there is no calendar file and no meeting is ahead; under it, what to do: install OmaCal from omacal.app, or save a calendar file. |
 | **Calendar file, 3 days old** | The panel's caption while the calendar file is the source: the days since the file last changed, or why it cannot be read and what to do. |
 
+## Languages
+
+See [Languages](usage.md#languages).
+
+| Term | Meaning |
+|---|---|
+| **Ready to use** | A language that Ominous shows by itself when it is Omarchy's. |
+| **To unlock** | A language that Ominous has and that is not ready to use, such as one written by an AI that no person has checked: it shows only with [`allowAiTranslations`](configuration.md). |
+
 ## Commands
 
 Every command is `omarchy-shell ominous <command>`; see [Usage](usage.md#commands).

@@ -22,7 +22,7 @@ describe("payload between Service and Alert", () => {
   })
 
   test("what the service sends is what the overlay reads", () => {
-    const cfgP = L.normalizeConfig({ leadSeconds: 120, tenseSeconds: 20, dim: 0.5, fullTenseIntro: true, returnWhenStarted: true })
+    const cfgP = L.normalizeConfig({ leadSeconds: 120, tenseSeconds: 20, dim: 0.5, fullTenseIntro: true, returnWhenStarted: true, allowAiTranslations: true })
     const sent = { ...L.eventPayload({ title: "Sync", startMs: 5000, endMs: 9000 }), ...L.look(cfgP, "playful", themes) }
     const got = roundTrip(sent)
     assert.equal(got.title, "Sync")
@@ -31,6 +31,7 @@ describe("payload between Service and Alert", () => {
     assert.equal(got.tenseSeconds, 20)
     assert.equal(got.fullTenseIntro, true)
     assert.equal(got.returnWhenStarted, true)
+    assert.equal(got.allowAiTranslations, true)
     assert.equal(got.dim, 0.5)
     assert.equal(got.mode, "playful")
     assert.equal(got.themes.professional.progress, true)
@@ -61,6 +62,7 @@ describe("payload between Service and Alert", () => {
     // Anything but true is false: the key only ever moves tense on request.
     for (const v of [1, "true", "yes", {}]) assert.equal(L.normalizePayload({ fullTenseIntro: v }).fullTenseIntro, false, JSON.stringify(v))
     for (const v of [1, "true", "yes", {}]) assert.equal(L.normalizePayload({ returnWhenStarted: v }).returnWhenStarted, false, JSON.stringify(v))
+    for (const v of [1, "true", "yes", {}]) assert.equal(L.normalizePayload({ allowAiTranslations: v }).allowAiTranslations, false, JSON.stringify(v))
     const edge = L.normalizePayload({ leadSeconds: 3600, tenseSeconds: 0, dim: 1 })
     assert.deepEqual([edge.leadSeconds, edge.tenseSeconds, edge.dim], [3600, 0, 1])
   })
@@ -237,15 +239,16 @@ describe("an open card keeps its timing across updates", () => {
   const cfg = (o) => L.normalizeConfig({ leadSeconds: 60, tenseSeconds: 15, ...o })
   const themes = { professional: L.normalizeTheme({}), playful: L.normalizeTheme({}) }
 
-  test("timing and veil from the card on screen, mode and hosts from now", () => {
+  test("timing and veil from the card on screen, mode, hosts and languages from now", () => {
     const opened = L.look(cfg({ dim: 0.4 }), "playful", themes)
-    const now = L.look(L.withOverrides(cfg({}), { leadSeconds: 90, dim: null, returnWhenStarted: true }), "professional", themes)
+    const now = L.look(L.withOverrides(cfg({ allowAiTranslations: true }), { leadSeconds: 90, dim: null, returnWhenStarted: true }), "professional", themes)
     const out = L.followLook(now, L.cardTiming(opened))
     assert.equal(out.leadSeconds, 60)
     assert.equal(out.tenseSeconds, 15)
     assert.equal(out.dim, 0.4)
     assert.equal(out.returnWhenStarted, false)
     assert.equal(out.mode, "professional", "a mode switched on the card stays")
+    assert.deepEqual([opened.allowAiTranslations, out.allowAiTranslations], [false, true], "its texts and the character's line change together")
     assert.equal(now.leadSeconds, 90, "lookNow is unchanged")
   })
 
@@ -304,7 +307,7 @@ describe("payload checks: pinned outputs", () => {
                  "facetime.apple.com"]
   const base = (o) => ({ title: "", startMs: 0, endMs: 0, location: "", calendar: "", url: "", dim: null,
                          leadSeconds: 60, tenseSeconds: 15, fullTenseIntro: false, returnWhenStarted: false,
-                         mode: "professional", joinHosts: HOSTS, notice: null, still: null, ...o })
+                         mode: "professional", joinHosts: HOSTS, allowAiTranslations: false, notice: null, still: null, ...o })
   const withoutThemes = (p) => { const o = plain(p); delete o.themes; return o }
   const payloads = [
     ["empty", {}, base({})],
@@ -317,14 +320,14 @@ describe("payload checks: pinned outputs", () => {
     ["every field valid",
       { title: "Sync", startMs: 5000, endMs: 9000, location: "R1", calendar: "work", url: "https://meet.google.com/x",
         dim: 0.3, leadSeconds: 3600, tenseSeconds: 0, fullTenseIntro: true, returnWhenStarted: true, mode: "playful",
-        joinHosts: ["Zoom.US", "bad host"], notice: { kind: "quiet", closeInSeconds: 15 }, still: { nowMs: 1000, frame: 2 } },
+        joinHosts: ["Zoom.US", "bad host"], allowAiTranslations: true, notice: { kind: "quiet", closeInSeconds: 15 }, still: { nowMs: 1000, frame: 2 } },
       base({ title: "Sync", startMs: 5000, endMs: 9000, location: "R1", calendar: "work", url: "https://meet.google.com/x",
              dim: 0.3, leadSeconds: 3600, tenseSeconds: 0, fullTenseIntro: true, returnWhenStarted: true, mode: "playful",
-             joinHosts: ["zoom.us"], notice: { kind: "quiet", fields: [], closeInSeconds: 15, movedToMs: 0 },
+             joinHosts: ["zoom.us"], allowAiTranslations: true, notice: { kind: "quiet", fields: [], closeInSeconds: 15, movedToMs: 0 },
              still: { nowMs: 1000, frame: 2 } })],
     ["every field refused",
       { title: 7, startMs: "soon", endMs: -1, url: "http://x", dim: 2, leadSeconds: 3601, tenseSeconds: -1,
-        fullTenseIntro: "true", returnWhenStarted: 1, mode: "PLAYFUL", joinHosts: "zoom.us",
+        fullTenseIntro: "true", returnWhenStarted: 1, mode: "PLAYFUL", joinHosts: "zoom.us", allowAiTranslations: "true",
         notice: { kind: "__proto__" }, still: { nowMs: 1.5, frame: 0 } },
       base({ title: "7", endMs: -1 })],
     ["a still given as a list with a valid nowMs and frame",

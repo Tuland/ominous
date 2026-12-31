@@ -1,9 +1,11 @@
 // The texts of i18n/: each English file against the reference it comes from, and every language
 // against the rules of tests/language-checks.mjs. tests/i18n-folder.test.mjs shows that each rule bites.
+// Nothing here fails for a text that is missing or that nobody has read: that is
+// `tools/i18n.mjs status --check`, a check of its own.
 import assert from "node:assert/strict"
 import { existsSync, readdirSync, statSync } from "node:fs"
 import { describe, test } from "node:test"
-import { FOLDER, TELL, WEIGHTS, allAreas, english, generated, languages, plain, readJson, statusChanges } from "../tools/i18n.mjs"
+import { FOLDER, WEIGHTS, allAreas, english, generated, languages, plain, readJson } from "../tools/i18n.mjs"
 import { L, V, read } from "./helpers.mjs"
 import { FILE_MAX, hasWords, problems, wrappedLines } from "./language-checks.mjs"
 
@@ -33,25 +35,37 @@ describe("the English texts", () => {
   })
 })
 
+describe("which languages show", () => {
+  test("each released language has texts", () => {
+    for (const code of L.RELEASED_LANGUAGES) assert.ok(languages().includes(code), code + " is released and has no texts in i18n/")
+  })
+
+  test("English and the released ones always, another only when the user asks with a true", () => {
+    for (const code of ["en", ...L.RELEASED_LANGUAGES]) for (const allowAi of [false, true]) assert.equal(L.showsLanguage(code, allowAi), true, code)
+    assert.deepEqual([false, true, "true", 1, undefined].map((allowAi) => L.showsLanguage("xx", allowAi)), [false, true, false, false, false])
+  })
+
+  test("English by itself: the text, or the plural form for a count", () => {
+    const days = { one: "%1 day", other: "%1 days" }
+    assert.deepEqual([0, 1, 2, -1, "1", 1.5, undefined].map((n) => L.englishForm(days, n)), ["%1 days", "%1 day", "%1 days", "%1 day", "%1 day", "%1 day", "%1 days"])
+    assert.deepEqual([L.englishForm("Back"), L.englishForm("Back", 1), L.englishForm({ other: "%1 days" }, 1), L.englishForm(undefined, 1)], ["Back", "Back", "%1 days", ""])
+  })
+})
+
 describe("every language", () => {
   for (const code of ["en", ...languages()])
-    test(code + " is complete, and its texts fit", () => { assert.deepEqual(problems(code), []) })
+    test(code + " has the form of its English, and its texts fit", () => { assert.deepEqual(problems(code), []) })
 
   test("each has the code of a language", () => {
     for (const code of languages()) assert.match(code, /^[a-z]{2,3}(-[A-Z][A-Za-z]{1,3})?$/)
   })
 
-  test("no status changed without the user being told", () => {
-    const changes = statusChanges()
-    assert.deepEqual(changes, [], [...changes, TELL].join("\n"))
-  })
-
-  test("the texts whose weight is declared, not measured", () => {
+  test("the texts that need a person: two checkers are not enough for them", () => {
     const rules = allAreas((area) => readJson(area + "/reference.json"))
-    assert.deepEqual(Object.keys(rules).filter((key) => "calculable" in rules[key]), [
+    assert.deepEqual(Object.keys(rules).filter((key) => "needsPerson" in rules[key]), [
       "ui.card.button.join", "ui.card.button.dismiss", "ui.card.link.unknown", "ui.card.link.lookalike",
       "ui.panel.seconds.appears", "ui.panel.choice.strategies", "ui.panel.ask.save", "ui.panel.ask.reset", "theme"])
-    for (const { calculable } of Object.values(rules)) assert.ok(calculable === undefined || calculable === false)
+    for (const { needsPerson } of Object.values(rules)) assert.ok(needsPerson === undefined || needsPerson === true)
   })
 
   test("the languages every weight starts from are shipped, with their evidence", () => {
@@ -82,7 +96,7 @@ describe("the evidence from other projects", () => {
 })
 
 test("no record is larger than a translation may be", () => {
-  for (const name of ["reviews", "checks", "evidence", "rejected"])
+  for (const name of ["read", "checks", "evidence", "rejected"])
     for (const [path] of records(name)) assert.ok(statSync(new URL(path, FOLDER)).size <= FILE_MAX, path)
 })
 
@@ -96,7 +110,7 @@ describe("the rejected words", () => {
         for (const [word, entry] of Object.entries(words)) {
           assert.ok(hasWords(word, word, path.slice("rejected/".length, -".json".length)), start + " '" + word + "' has no word")
           assert.deepEqual(Object.keys(entry), ["why", "by"], start + " " + word)
-          assert.ok(entry.why.trim() !== "" && ["person", "reviewers"].includes(entry.by), start + " " + word)
+          assert.ok(entry.why.trim() !== "" && ["person", "checkers"].includes(entry.by), start + " " + word)
           assert.ok(word.length <= WORD_MAX && entry.why.length <= WHY_MAX, start + ": too long")
           for (const text of [word, entry.why]) assert.ok(text.search(L.HIDDEN_CHARACTERS) < 0, start + ": a control or direction character")
         }

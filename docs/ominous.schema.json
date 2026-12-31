@@ -192,6 +192,11 @@
       },
       "default": {},
       "description": "Your own lines for a character, by theme name and phase (relaxed, tense, angry); \"\" = no line. Example: { \"marine\": { \"angry\": \"You are late!\" } }"
+    },
+    "allowAiTranslations": {
+      "type": "boolean",
+      "default": false,
+      "description": "true = also show a language that is not ready to use, such as one written by an AI that no person has checked, when it is Omarchy's."
     }
   },
   "additionalProperties": true

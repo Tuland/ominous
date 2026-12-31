@@ -191,6 +191,23 @@ describe("config file: comments and trailing commas", () => {
   })
 })
 
+describe("allowAiTranslations", () => {
+  test("default false, only a true or false; anything else is named", () => {
+    assert.equal(L.normalizeConfig(null).allowAiTranslations, false)
+    assert.equal(L.normalizeConfig({ allowAiTranslations: true }).allowAiTranslations, true)
+    const r = L.checkConfig({ allowAiTranslations: "yes" })
+    assert.deepEqual([r.config.allowAiTranslations, r.ignored, r.setKeys], [false, ['allowAiTranslations: "yes"'], []])
+  })
+
+  test("only the file sets it: set and reset refuse it as they refuse captions", () => {
+    assert.equal(L.OVERRIDE_KEYS.includes("allowAiTranslations"), false)
+    const said = (kind, r) => V.replyText(kind, r).replaceAll("allowAiTranslations", "KEY").replaceAll("captions", "KEY")
+    assert.equal(L.setCommand("allowAiTranslations true", {}).kind, L.setCommand("captions {}", {}).kind)
+    assert.equal(said("set", L.setCommand("allowAiTranslations true", {})), said("set", L.setCommand("captions {}", {})))
+    assert.equal(said("reset", L.resetCommand("allowAiTranslations", {})), said("reset", L.resetCommand("captions", {})))
+  })
+})
+
 describe("captions", () => {
   const read = (captions) => { const r = L.parseConfig(JSON.stringify({ captions })); return { captions: plain(r.config.captions), ignored: r.ignored, setKeys: r.setKeys } }
   const late = { marine: { angry: "You are late!" } }
@@ -722,7 +739,7 @@ describe("overrides.json: settings saved from the panel", () => {
       joinHostsRemove: [["zoom.com"], ["webex.com"]], leadSeconds: [90, 120], tenseSeconds: [5, 25],
       fullTenseIntro: [true, false], dim: [0.4, 0.7], returnWhenStarted: [true, false],
       mode: ["professional", "playful"], "themes.professional": ["boss", "shiba"], "themes.playful": ["boss", "marine"],
-      captions: [{ marine: { angry: "x" } }, { boss: { angry: "x" } }],
+      captions: [{ marine: { angry: "x" } }, { boss: { angry: "x" } }], allowAiTranslations: [true, false],
     }
     const keys = Object.keys(L.DEFAULTS).flatMap((k) => k === "themes" ? ["themes.professional", "themes.playful"] : [k])
     assert.deepEqual(Object.keys(pool).sort(), [...keys].sort())
@@ -867,6 +884,10 @@ describe("save to the config file", () => {
     assert.equal(L.parseConfig(r.text, 1).config.mode, "professional")
   })
 
+  test("allowAiTranslations stays as the file has it", () => {
+    assert.deepEqual(save('{ "allowAiTranslations": true }', { tenseSeconds: 20 }).object, { allowAiTranslations: true, tenseSeconds: 20 })
+  })
+
   test("captions stay as the file has them", () => {
     const captions = { marine: { angry: "  You are late!  " }, robot: { relaxed: "" } }
     assert.deepEqual(save(JSON.stringify({ captions }), { tenseSeconds: 20 }).object, { captions, tenseSeconds: 20 })
@@ -963,7 +984,7 @@ describe("checkConfig: pinned outputs", () => {
   const base = (o) => ({ calendars: [], onlyWithLink: false, joinHosts: HOSTS, joinServicesRemove: [], joinHostsAdd: [],
                          joinHostsRemove: [], leadSeconds: 60, tenseSeconds: 15, fullTenseIntro: false, dim: null,
                          returnWhenStarted: false, mode: "playful",
-                         themes: { professional: "classic", playful: "shuffle" }, captions: {}, ...o })
+                         themes: { professional: "classic", playful: "shuffle" }, captions: {}, allowAiTranslations: false, ...o })
   const cases = [
     ["empty", {}, undefined, base({}), [], []],
     ["every key valid",
@@ -971,24 +992,25 @@ describe("checkConfig: pinned outputs", () => {
         joinHosts: [" Zoom.US. ", "meet.google.com"], joinServicesRemove: ["Teams", "Teams"], joinHostsAdd: ["doxy.me"],
         joinHostsRemove: ["zoom.com"], leadSeconds: 120, tenseSeconds: 30, fullTenseIntro: true, dim: 0.4,
         returnWhenStarted: true, mode: "professional", themes: { professional: "boss", playful: "daily" },
-        captions: { boss: { tense: " Hi. " } } }, undefined,
+        captions: { boss: { tense: " Hi. " } }, allowAiTranslations: true }, undefined,
       base({ calendars: ["work@example.com", "42"], onlyWithLink: true, joinHosts: ["zoom.us", "meet.google.com"],
              joinServicesRemove: ["Teams"], joinHostsAdd: ["doxy.me"], joinHostsRemove: ["zoom.com"], leadSeconds: 120,
              tenseSeconds: 30, fullTenseIntro: true, dim: 0.4, returnWhenStarted: true, mode: "professional",
-             themes: { professional: "boss", playful: "daily" }, captions: { boss: { tense: "Hi." } } }),
+             themes: { professional: "boss", playful: "daily" }, captions: { boss: { tense: "Hi." } }, allowAiTranslations: true }),
       [],
       ["calendars", "onlyWithLink", "joinHosts", "joinServicesRemove", "joinHostsAdd", "joinHostsRemove", "leadSeconds",
-       "tenseSeconds", "fullTenseIntro", "dim", "returnWhenStarted", "mode", "themes.professional", "themes.playful", "captions"]],
+       "tenseSeconds", "fullTenseIntro", "dim", "returnWhenStarted", "mode", "themes.professional", "themes.playful", "captions",
+       "allowAiTranslations"]],
     ["every key refused, epoch 1",
       { calendars: "Work", onlyWithLink: "yes", joinHosts: "zoom.us", joinServicesRemove: ["Skype"],
         joinHostsAdd: ["bad host"], joinHostsRemove: 3, leadSeconds: 4000, tenseSeconds: -1, fullTenseIntro: 1,
         dim: 2, returnWhenStarted: "true", mode: "PLAYFUL", themes: { professional: "shuffle", playful: "../x", work: "x" },
-        captions: ["x"] }, 1,
+        captions: ["x"], allowAiTranslations: "yes" }, 1,
       base({ mode: "professional", themes: { professional: "classic", playful: "marine" } }),
       ['calendars: "Work"', "leadSeconds: 4000", "dim: 2", "tenseSeconds: -1", "fullTenseIntro: 1",
        'returnWhenStarted: "true"', 'mode: "PLAYFUL"', 'themes.professional: "shuffle"', 'themes.playful: "../x"',
        'themes.work: "x"', 'captions: ["x"]', 'onlyWithLink: "yes"', 'joinHosts: "zoom.us"', 'joinHostsAdd: "bad host"', "joinHostsRemove: 3",
-       'joinServicesRemove: "Skype"'],
+       'joinServicesRemove: "Skype"', 'allowAiTranslations: "yes"'],
       ["joinServicesRemove", "joinHostsAdd"]],
     ["mixed", { leadSeconds: "soon", tenseSeconds: 20, dim: "0.5", mode: "playful", themes: ["shiba"], joinHosts: ["zoom.us", "a b", 7] },
       undefined, base({ joinHosts: ["zoom.us"], tenseSeconds: 20, dim: 0.5 }),
@@ -1020,6 +1042,7 @@ describe("every declared key is read by the config check", () => {
     calendars: ["work"], onlyWithLink: true, joinHosts: ["zoom.us"], joinServicesRemove: ["Zoom"], joinHostsAdd: ["doxy.me"],
     joinHostsRemove: ["zoom.com"], leadSeconds: 90, tenseSeconds: 25, fullTenseIntro: true, dim: 0.4,
     returnWhenStarted: true, mode: "professional", themes: { professional: "boss", playful: "marine" }, captions: { marine: { angry: "You are late!" } },
+    allowAiTranslations: true,
   }
 
   test("the sample covers exactly the declared keys", () => {

@@ -133,7 +133,7 @@
   },
   "ui.card.button.join": {
     "en": "Join on %1",
-    "calculable": false,
+    "needsPerson": true,
     "where": "Card, first button",
     "when": "Only when the meeting has a link",
     "args": { "%1": { "is": "the service (Meet, Zoom...), or the site when it is not a known one", "example": "RingCentral" } },
@@ -142,7 +142,7 @@
   },
   "ui.card.button.dismiss": {
     "en": "Dismiss",
-    "calculable": false,
+    "needsPerson": true,
     "where": "Card, second button",
     "must": ["Never sounds like declining the meeting or answering anyone."],
     "note": "Closes the card and nothing else: the meeting stays, no answer is sent to anyone.",
@@ -169,7 +169,7 @@
   },
   "ui.card.link.unknown": {
     "en": "Site not recognized: check the URL below.",
-    "calculable": false,
+    "needsPerson": true,
     "where": "Card, line over the buttons",
     "max": 110,
     "when": "The meeting's link goes to a site Ominous does not know",
@@ -177,7 +177,7 @@
   },
   "ui.card.link.lookalike": {
     "en": "Possible fake URL: unusual letters.",
-    "calculable": false,
+    "needsPerson": true,
     "where": "Same line, in place of ui.card.link.unknown",
     "max": 110,
     "when": "The site's name has letters outside plain ASCII, such as a Cyrillic a that passes for a Latin a",

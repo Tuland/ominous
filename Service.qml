@@ -30,7 +30,7 @@ Item {
   property var pluginRegistry: null
 
   // The characters' lines, and the words of the made-up meetings of `test` and `preview`.
-  readonly property Texts texts: Texts {}
+  readonly property Texts texts: Texts { allowAi: root.effectiveConfig.allowAiTranslations }
 
   readonly property string pluginId: (root.manifest && root.manifest.id) || "io.github.tuland.ominous"
   readonly property string configPath: Quickshell.env("HOME") + "/" + Logic.CONFIG_PATH

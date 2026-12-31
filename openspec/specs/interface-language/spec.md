@@ -8,10 +8,10 @@ in English, what is never translated and what every shipped translation must res
 ## Requirements
 
 ### Requirement: The card and the panel follow Omarchy's language
-The card and the bar panel, tooltips and confirmations included, SHALL show their texts in the
-language set in Omarchy, when Ominous has it: English, Italian (`it`) and Brazilian Portuguese
-(`pt-BR`). There SHALL be no language setting in Ominous. A text of the card or the panel quoted in
-another capability is the English one.
+The card and the bar panel, tooltips and confirmations included, SHALL be in the language set in Omarchy
+when it is English or released, or when Ominous has it and `allowAiTranslations` is `true`; else in English.
+No setting SHALL choose a language, and the panel SHALL say nothing of one that is not released. Other
+capabilities quote the English texts, and by Omarchy's language they mean the one shown.
 
 #### Scenario: Omarchy in Italian
 - **WHEN** Omarchy's language is Italian and a card opens
@@ -25,13 +25,25 @@ another capability is the English one.
 - **WHEN** Omarchy's language is Italian and a meeting's title and calendar name are in English
 - **THEN** the card shows them as they are
 
+#### Scenario: A language not released
+- **WHEN** Omarchy's language is Danish, Ominous has a Danish that is not released, and `allowAiTranslations` is not set
+- **THEN** the card and the panel are in English, weekdays included, and nothing on them speaks of Danish
+
+#### Scenario: Asked for
+- **WHEN** in the same case the user sets `allowAiTranslations` to `true`
+- **THEN** the panel and the next card are in Danish
+
+#### Scenario: Released later
+- **WHEN** Danish is released in a new version, and the shell runs that version
+- **THEN** the card and the panel are in Danish, with nothing to set
+
 ### Requirement: English when a translation is missing
 A text that Omarchy's language does not have SHALL be shown in its base language when Ominous has
-that one, else in English. A language Ominous does not have SHALL show everything in English. A
-missing or broken translation file SHALL NOT stop an alert.
+that one and may show it, else in English. A language Ominous does not have SHALL show everything in
+English. A missing or broken translation file SHALL NOT stop an alert.
 
 #### Scenario: A language Ominous does not have
-- **WHEN** Omarchy's language is Danish
+- **WHEN** Omarchy's language is Danish and Ominous has no Danish
 - **THEN** the card and the panel are in English
 
 #### Scenario: One text missing
@@ -75,9 +87,9 @@ language.
 
 ### Requirement: Days, counts and percentages as the language writes them
 A short weekday SHALL be the one of Omarchy's language and region, or the English one when Ominous
-does not have that language. A text with a count SHALL use the
+does not show that language. A text with a count SHALL use the
 form the language's plural rules give for it. A percentage SHALL be written as the language writes
-it. Times SHALL stay in the 24-hour form.
+it. Each of these SHALL follow the language the text is shown in. Times SHALL stay in the 24-hour form.
 
 #### Scenario: A meeting on another day
 - **WHEN** Omarchy's language is Italian and the next meeting is on Tuesday at 09:00
@@ -91,27 +103,32 @@ it. Times SHALL stay in the 24-hour form.
 - **WHEN** Omarchy's language is Italian and the calendar file was exported one day ago
 - **THEN** the panel's text uses the singular form
 
-### Requirement: Every shipped language is complete
-Every shipped language SHALL have every text of the English, with the same places for values, the
-plural forms its rules ask for, and the fixed names unchanged. No text SHALL hold a line break the
-English does not have, a control character or a text-direction mark.
+#### Scenario: A language not shown
+- **WHEN** Omarchy's language is one Ominous has not released, `allowAiTranslations` is not set, and the next meeting is on Tuesday at 09:00
+- **THEN** the panel shows "Tue 09:00", and counts and percentages are written as in English
+
+### Requirement: Every translation has the form of its English
+Each translation, in a released language or not, SHALL have the same places for values as its English, the plural
+forms its language asks for and the fixed names unchanged, and SHALL belong to a text the English has. No text SHALL
+hold a line break the English does not have, a control character or a text-direction mark. The unit tests SHALL
+name each one that does not. A missing translation is not a fault of form.
 
 #### Scenario: An English text is added
 - **WHEN** a text is added in English and not in Italian
-- **THEN** the unit tests fail and name the text and the language
+- **THEN** the unit tests pass, and the text is `open` in Italian
 
 #### Scenario: A value lost in translation
 - **WHEN** an Italian text drops the place of a value that the English has
 - **THEN** the unit tests fail and name it
 
 #### Scenario: A hidden character
-- **WHEN** a translation holds a right-to-left override
+- **WHEN** a translation holds a right-to-left override, in a language that is not released too
 - **THEN** the unit tests fail and name the text
 
 ### Requirement: Translated texts fit
 Each text SHALL respect, in every shipped language, the longest length declared beside its English,
-alone or for the line it shares with others. A panel text about something still to do SHALL take two
-lines at most.
+alone or for the line it shares with others. A text a language lacks SHALL count in those lines as it
+shows, in English. A panel text about something still to do SHALL take two lines at most.
 
 #### Scenario: A button too long
 - **WHEN** the labels of the card's three buttons together are longer in one language than their line allows
@@ -121,18 +138,30 @@ lines at most.
 - **WHEN** Omarchy's language is Brazilian Portuguese and all five details of a meeting change
 - **THEN** the notice fits its line on the card
 
+#### Scenario: An English button among translated ones
+- **WHEN** one of the three buttons is a `fallback`, and with its English the line is too long
+- **THEN** the unit tests fail and name the line and the language
+
 ### Requirement: A record of what a person has read
-For each shipped language other than English, the repository SHALL record which texts a person who
-speaks it has read, and when. A text whose English or translation changed after that SHALL be
-reported as to read again; that alone SHALL NOT fail the tests. The plugin SHALL NOT read the record.
+For each language other than English, the repository SHALL be able to record which texts a person who speaks it
+has read, and the day. Only what a person has read as it is now SHALL count as read. A text the language does not
+have SHALL NOT be recorded as read. The plugin SHALL NOT read the record.
 
 #### Scenario: English changed after the reading
 - **WHEN** an English text changes and its Italian was read before
-- **THEN** the report names it as to read again in Italian
+- **THEN** the report lists it as `open` in Italian, because the English changed
 
 #### Scenario: Only a comma changed
-- **WHEN** a person says that a changed text is still valid
-- **THEN** it is no longer reported, and the date of its last reading stays
+- **WHEN** the maintainer says that a `read` text whose English changed has the same meaning
+- **THEN** it still counts as read, and the day of its reading stays
+
+#### Scenario: Nobody has read a language
+- **WHEN** a language that is not released has no record
+- **THEN** the unit tests pass, and the report counts no text of it as `read`
+
+#### Scenario: Reading a text that is not there
+- **WHEN** a contributor records as read a text that the language does not have
+- **THEN** the command is refused and names it, and nothing is written
 
 ### Requirement: Evidence from other projects
 The repository SHALL be able to record, for a language, how other free software projects translate the
@@ -162,10 +191,10 @@ plugin SHALL NOT read it.
 - **THEN** that answer is left out
 
 ### Requirement: The weight of a text
-Every text SHALL have a weight from 0 to 1 that says how much it needs a person: low when many projects
-write it as Ominous does, high when they write it otherwise, one half when there is no evidence. A text
-declared not calculable, or contested by a reviewer and not read by a person, SHALL weigh 1. The weight
-SHALL be computed from the files each time, the same for everybody, and stored nowhere.
+Every text SHALL have a weight from 0 to 1 that says how much it needs a person: low when many projects write it
+as Ominous does, high when they write it otherwise, one half when there is no evidence. A text marked as one that
+needs a person, or contested and not read by a person, SHALL weigh 1. The weight SHALL be computed from the files
+each time, the same for everybody, and SHALL only order what to read first.
 
 #### Scenario: A common label
 - **WHEN** nearly all of several hundred projects write a label as Ominous does, in the languages people have read and in this one
@@ -191,122 +220,48 @@ SHALL be computed from the files each time, the same for everybody, and stored n
 - **WHEN** the English of a label changes after the evidence was gathered
 - **THEN** the old evidence no longer counts for it
 
-### Requirement: A check by two reviewers
-For the labels no person has read, the repository SHALL record which ones two reviewers of different
-makers have read, and which ones at least one of them contests. A label whose English or translation
-changes after that SHALL count as not checked. The first check SHALL keep how many labels the language
-had and how many were contested. This record SHALL be apart from the record of what a person has read.
+### Requirement: A check by two checkers
+For the labels no person has read, the repository SHALL record which ones two checkers of different makers have
+read, and which ones at least one of them contests. A label whose English or translation changes after that SHALL
+count as not checked. The first check SHALL keep how many labels were read and how many contested; that number
+decides nothing. This record SHALL be apart from the record of what a person has read.
 
 #### Scenario: A contested label
-- **WHEN** one of the two reviewers contests a label
+- **WHEN** one of the two checkers contests a label
 - **THEN** the label weighs 1 in that language until its text changes or a person reads it
 
 #### Scenario: A label corrected after the check
 - **WHEN** a contested label is written again
-- **THEN** it counts as not checked, and a second check reads only the labels that changed
+- **THEN** it counts as not checked until the next check
 
 #### Scenario: A person reads a contested label
 - **WHEN** a person reads a contested label and leaves it as it is
-- **THEN** it counts as read, and its weight is again the one of the evidence
+- **THEN** it is `read`, and its weight is again the one of the evidence
 
 #### Scenario: The list to check
-- **WHEN** a contributor asks for the labels of a language to check
-- **THEN** each label that no person has read and no check covers is listed with its key, its English, its translation, where and when it shows, its longest length and its rules, the ones it shares with others included
+- **WHEN** a contributor asks for the labels of a language to check, the first time or again after the corrections
+- **THEN** every label that is written and no person has read is listed, with its key, its English, its translation, where and when it shows, its longest length and its rules, the ones it shares with others included
 
 #### Scenario: Reading without the English
 - **WHEN** a contributor asks for that list without the English
-- **THEN** it has only the labels whose English has more than three words, a value or a line break, and the ones written again after being contested; each has the translation in all its forms, with the values filled in, and where it shows, without the key, the English or when it shows
+- **THEN** it has only the labels whose English has more than three words, a value or a line break, and the ones contested before; each has the translation in all its forms, with the values filled in, and where it shows, without the key, the English or when it shows
+
+#### Scenario: The list for a person
+- **WHEN** a contributor asks for some texts by key, whatever their label
+- **THEN** they are numbered, each with its translation, its English, and where and when it shows, with no rule for writers; the key of each number comes after the list
+
+#### Scenario: A contested key given by mistake
+- **WHEN** a contributor records a check and names a key without saying that it is contested
+- **THEN** the command is refused, and nothing is written
 
 #### Scenario: The first result stays
 - **WHEN** a second check passes every label
 - **THEN** the count of the labels contested the first time is still the one recorded then
 
-### Requirement: The status of a language
-Every language other than English SHALL have one status, computed from the records. In `reviewed` a
-person has read every text of weight 0.8 or more and at least 90% of the labels' weight. In `partial` a
-person has read every text of weight 0.8 or more, two reviewers have passed every label no person has
-read, and the first check contested at most 20% of the labels the language had then. Any other language
-is `ai`. The plugin SHALL NOT read the status.
-
-#### Scenario: Read whole
-- **WHEN** a person has read every text of a language
-- **THEN** it is `reviewed`, with no check by reviewers
-
-#### Scenario: The heavy texts and a check
-- **WHEN** a person has read every heavy text, and two reviewers have passed the other labels, at the first check or at a later one
-- **THEN** it is `partial`
-
-#### Scenario: A character not read
-- **WHEN** a person has read every label of a language but one line of a character, a new character's included
-- **THEN** it is `ai`
-
-#### Scenario: A heavy text changes
-- **WHEN** the English of a heavy text changes in a `reviewed` or `partial` language
-- **THEN** it is `ai` until a person reads that text again
-
-#### Scenario: A new label in a language read whole
-- **WHEN** a label of weight below 0.8 is added to a language that was read whole
-- **THEN** it stays `reviewed`, and the report names the label
-
-#### Scenario: Labels nobody checked
-- **WHEN** a person has read the heavy texts, and the other labels were not checked by two reviewers
-- **THEN** it is `ai`
-
-#### Scenario: Too many contested labels
-- **WHEN** the language had 132 labels at the first check, and 27 were contested
-- **THEN** the language is not `partial`, whatever later checks say; with 26 it can be
-
-#### Scenario: The report
-- **WHEN** a contributor asks for the status of the languages
-- **THEN** each one shows its status, the characters' lines read out of all, the share of the labels' weight read by a person, how many common labels are among the three most used translations of that language, how many labels a person changed after the reviewers when there are any to count, and the texts to read, the heaviest first
-
-#### Scenario: A person changes what the reviewers passed
-- **WHEN** two reviewers have passed 20 labels, and a person then reads them and writes 3 again
-- **THEN** the report says that a person changed 3 of 20
-
-#### Scenario: The English changed after the reviewers
-- **WHEN** the English of a label changed after two reviewers passed it, before or after a person read it
-- **THEN** the label is not in that count
-
-### Requirement: A change of status is never silent
-The repository SHALL keep the recorded status of every language with texts, and of no other. While the
-computed one is another, the tests SHALL fail, naming the language, the two statuses, or that it is new
-or gone, and the reason. Only one command SHALL record the new status, for use after the user has been
-told; every other command that can cause a change SHALL print it and leave the record as it is. The
-plugin SHALL NOT read this record.
-
-#### Scenario: A language goes down
-- **WHEN** the English of a heavy text changes, and Italian and Brazilian Portuguese were recorded as `reviewed`
-- **THEN** the tests fail, and say that each goes from `reviewed` to `ai`, with the text to read
-
-#### Scenario: A language goes up
-- **WHEN** a person reads the last heavy text of a language recorded as `ai`, two reviewers have passed its other labels, the first check contested at most 20% of the labels the language had then, and less than 90% of the labels' weight has been read
-- **THEN** the command that records the reading says that the language goes from `ai` to `partial`, and why
-
-#### Scenario: The change is recorded
-- **WHEN** a contributor records the new statuses
-- **THEN** the changes are printed once more, the tests pass, and nobody had to read a text first
-
-#### Scenario: Writing the English files is not enough
-- **WHEN** a contributor edits an English text and writes the generated files again, without recording the status
-- **THEN** the change of status is printed, and the tests still fail for it
-
-#### Scenario: Asked before an edit
-- **WHEN** a contributor names the texts about to change
-- **THEN** each language whose status would change is named with the two statuses, and nothing is written
-
-#### Scenario: A language comes or goes
-- **WHEN** a language is added, or its texts are removed
-- **THEN** the tests fail, and say that it is new, with its status, or gone, with the one it had, until that is recorded
-
-#### Scenario: A light text changes
-- **WHEN** a text changes and every language keeps its status
-- **THEN** the tests do not fail for it
-
 ### Requirement: Rejected words
 For each language the repository SHALL be able to record the words or phrases that were turned down for
 a text, or for every text whose key starts with a given one, each with the reason and whether a person
-or the reviewers said it. A shipped language whose text has one of those words or phrases SHALL fail the
+or the checkers said it. A language whose text has one of those words or phrases SHALL fail the unit
 tests. The plugin SHALL NOT read this record.
 
 #### Scenario: A rejected word comes back
@@ -329,28 +284,208 @@ tests. The plugin SHALL NOT read this record.
 - **WHEN** words are recorded for a language that has no texts in the repository
 - **THEN** the tests check only how the record is written
 
-### Requirement: Removed texts leave the records
-When a contributor writes the English files again, a text the English no longer has SHALL leave, in every
-language, the record of what a person has read and the record of the checks, and the command SHALL name
-it with its language and record. Every other entry, and the count of the first check, SHALL stay as they
-were. Comparing the files without writing them SHALL change no record.
+### Requirement: Removed and renamed texts
+When a contributor writes the English files again, a text the English no longer has SHALL leave every language,
+its records and its rejected words, and the command SHALL name it with each file. A text whose key changed and
+whose English did not SHALL keep, under the new key, its translations, labels and rejected words. Every other
+entry SHALL stay as it was. Comparing the files without writing them SHALL change nothing.
 
 #### Scenario: A text is removed
-- **WHEN** a text a person had read in Italian is taken out of the English and of every language, and the English files are written again
-- **THEN** its entry is gone from the Italian record and every other entry is as it was, the command names the text, the language and the record, and the tests pass with no other command
+- **WHEN** a text a person had read in Italian is taken out of `reference.json`, and the English files are written again
+- **THEN** its Italian and its entries are gone and every other entry is as it was, the command names each, and the tests pass with no other edit
+
+#### Scenario: A key is renamed
+- **WHEN** a key is renamed in `reference.json` with the same English, and the English files are written again
+- **THEN** each language has its translation under the new key with the label it had, and its rejected words follow it
+
+#### Scenario: Two keys with the same English
+- **WHEN** two removed keys and one new key have the same English
+- **THEN** the new text is `open`, and the command says that it could not tell which one was renamed
+
+#### Scenario: A key a translator misspelled
+- **WHEN** a translation has a key that the English never had, and the English files are written again
+- **THEN** the translation stays in its file, and the unit tests name the key
 
 #### Scenario: A checked text is removed
-- **WHEN** the removed text had been checked by two reviewers in a language
-- **THEN** its entry is gone from that language's record of the checks, and the count of the first check is the one recorded then
+- **WHEN** the removed text had been checked in a language
+- **THEN** its entry is gone from that record, and the count of the first check is the one recorded then
 
 #### Scenario: Nothing was removed
 - **WHEN** the English files are written again and every recorded text is still in the English
-- **THEN** no record is written, and none is named
+- **THEN** no language and no record is written, and none is named
 
 #### Scenario: The English of an area cannot be found
 - **WHEN** the English files are written again and the file with the English of an area is missing, or a record cannot be read
-- **THEN** the command fails, says which file or what is wrong, and no record and no English file is written
+- **THEN** the command fails, says which file or what is wrong, and nothing is written
 
 #### Scenario: Only comparing
 - **WHEN** a contributor compares the English files without writing them, after a text was removed
-- **THEN** the records stay as they were
+- **THEN** every file stays as it was
+
+### Requirement: Released languages
+The repository SHALL name the released languages in one list, `it` and `pt-BR` from the start. A language
+SHALL enter it only by the maintainer's choice, and nothing else SHALL take one out: neither a changed text nor
+a label. A language released in a published version SHALL stay in the next ones, unless the maintainer takes
+it out on purpose. A code in the list SHALL be the one of a language with texts
+in the repository.
+
+#### Scenario: A text changes
+- **WHEN** an English text changes and its Italian is still the old one
+- **THEN** Italian still shows by itself, with the Italian it had, and a user who updates still has it
+
+#### Scenario: Not released yet
+- **WHEN** a language is added to the repository and not to the list
+- **THEN** the unit tests and `status --check` pass with no text of it read by a person, and Ominous shows English for it
+
+#### Scenario: A language with no texts
+- **WHEN** the list names a language that has no texts in the repository
+- **THEN** the unit tests fail and name it
+
+#### Scenario: A language missing at a release
+- **WHEN** a release is prepared, and a language released in the last version is no longer in the list
+- **THEN** the release procedure stops and asks the maintainer before going on
+
+### Requirement: The label of a text
+In a language other than English each text SHALL have one label. `read`: a person who speaks the language has
+read it as it is now. `checked`: two checkers have passed it as it is now. `fallback`: the maintainer took the
+translation out. `open`: none of these. "As it is now" covers the English and the translation. A text that needs
+a person, as every line of a character does, SHALL NOT be `checked`. The plugin SHALL NOT read the labels.
+
+#### Scenario: The English changes
+- **WHEN** the English of a text changes, and its translation was `read` or `checked`
+- **THEN** it is `open` in every language
+
+#### Scenario: The translation changes
+- **WHEN** somebody corrects one word of a `read` text in Italian
+- **THEN** it is `open` in Italian until a person reads it again, and keeps its label in the other languages
+
+#### Scenario: Contested
+- **WHEN** at least one of the two checkers contests a label
+- **THEN** it is `open` until a check passes it or a person reads it, as it is or corrected
+
+#### Scenario: Two checkers pass a text that needs a person
+- **WHEN** two checkers pass the text of the Join button, which is marked as one that needs a person
+- **THEN** it is still `open`
+
+#### Scenario: Not written
+- **WHEN** a language has no translation of a text, and the maintainer did not choose the English for it
+- **THEN** it is `open`, and the unit tests pass
+
+#### Scenario: Written after a fallback
+- **WHEN** somebody writes the translation of a `fallback`
+- **THEN** it is `open` until it is read or checked
+
+#### Scenario: The English of a fallback changes
+- **WHEN** the English of a `fallback` changes
+- **THEN** it is still a `fallback`
+
+### Requirement: The label of a language
+A language other than English SHALL have one label, the one of its weakest text: `open` when a text is `open`,
+`read` when every text is `read`, `settled` otherwise. It SHALL be computed from the files each time and stored
+nowhere. It SHALL only describe: it never shows or hides a language.
+
+#### Scenario: One text in English
+- **WHEN** every text of a language is `read` but one, which is a `fallback`
+- **THEN** the language is `settled`
+
+#### Scenario: One text changes
+- **WHEN** one text of a `read` language changes
+- **THEN** the language is `open` until that text has another label
+
+#### Scenario: Written by an agent and checked twice
+- **WHEN** two checkers have passed every label of a language, and no person has read its characters' lines
+- **THEN** it is `open`
+
+### Requirement: A released language is not left open
+`tools/i18n.mjs status --check` SHALL fail while a released language is `open`. It SHALL name each language, each open
+text with the reason, and say that the maintainer closes them. It SHALL run on GitHub apart from the unit tests,
+and before a release. The unit tests SHALL NOT fail for an `open` text.
+
+#### Scenario: Somebody changes the English
+- **WHEN** a contributor changes an English text, writes no translation, and pushes with the pre-push hook on
+- **THEN** the push goes through, and on GitHub the unit tests pass and the check of the languages fails
+
+#### Scenario: A new character
+- **WHEN** a character is added with its English lines alone
+- **THEN** the check names its three lines in each released language, until they are read or a `fallback`
+
+#### Scenario: The same change in a language not released
+- **WHEN** a text is `open` only in languages that are not released
+- **THEN** the check passes
+
+#### Scenario: At a release
+- **WHEN** a release is prepared while a released language is `open`
+- **THEN** it stops until the maintainer has closed each text
+
+### Requirement: English in place of a translation
+`tools/i18n.mjs fallback` SHALL take the named texts out of a language and record the day, so that the card and
+the panel show the English. With no language it SHALL do so in each released one where the text is `open`. It is
+for use on the maintainer's choice, and nothing else SHALL put a text in English. It SHALL print each translation
+it takes out, and write nothing when it is refused.
+
+#### Scenario: One text in every released language
+- **WHEN** the three lines of a new character are read by nobody in two released languages, and the maintainer chooses the English
+- **THEN** one command does it in both, the check of the languages passes, and the card shows those lines in English and everything else in the language
+
+#### Scenario: A wrong text
+- **WHEN** a `read` text of Italian turns out to be wrong, nobody can write it again, and the command names Italian and the text
+- **THEN** its translation is taken out and printed, and the card shows it in English
+
+#### Scenario: Before a language is released
+- **WHEN** a language that is not released is `open` only for the lines of the characters, and the command names it and them
+- **THEN** it is `settled`
+
+#### Scenario: Nothing to do
+- **WHEN** the command names no language, and the text is `open` in no released one
+- **THEN** it is refused, and nothing is written
+
+#### Scenario: The base language is not released
+- **WHEN** a text of Brazilian Portuguese is a `fallback`, and the repository has a Portuguese that is not released
+- **THEN** the card shows that text in English
+
+### Requirement: The maintainer's word on a label
+`tools/i18n.mjs same-meaning` SHALL keep the label of each named text whose English changed and whose translation did
+not, in every language, for use when the meaning is the same. `tools/i18n.mjs reopen` SHALL make each named text
+`open`, in one language or in all. Both are for use on the maintainer's choice.
+
+#### Scenario: The meaning is the same
+- **WHEN** the English of a text changes in its wording alone, and the maintainer runs `same-meaning` on it
+- **THEN** it is `read`, `checked` or contested as before in every language
+
+#### Scenario: The translation changed too
+- **WHEN** the English of a text changed, and in one language its translation changed as well
+- **THEN** `same-meaning` leaves it `open` in that language, and says so
+
+#### Scenario: Languages at two different points
+- **WHEN** Italian was read with one English, Danish with an older one, and `same-meaning` names no language
+- **THEN** it is refused, nothing is written, and it says which languages were read with which
+
+#### Scenario: A reading that was not true
+- **WHEN** the maintainer reopens a `read` text in one language
+- **THEN** it is `open` there, and keeps its label in the others
+
+### Requirement: The report on the languages
+`tools/i18n.mjs status` SHALL print one row for each language other than English, always in the same form and with no
+date: its label, whether it is released, and how many texts are `read`, `checked`, `fallback` and `open`. With a language it SHALL
+also list every text that is not `read`, with its label, the reason and its weight, the heaviest first, and the
+numbers of the checks. No number in it SHALL decide a label.
+
+#### Scenario: A language nobody has read
+- **WHEN** a contributor asks for the report and one language was read by nobody
+- **THEN** it takes one row
+
+#### Scenario: One language, some texts in English
+- **WHEN** a contributor asks for a released language with two texts in `fallback`
+- **THEN** both are listed, with the day
+
+#### Scenario: Two versions compared
+- **WHEN** the report is printed from the files of the last version and from the ones of today
+- **THEN** the lines that differ are the languages whose numbers changed
+
+#### Scenario: A person changes what the checkers passed
+- **WHEN** two checkers passed 20 labels, and a person then reads them and writes 3 again
+- **THEN** the report of that language says that a person changed 3 of 20
+
+#### Scenario: The English changed after the check
+- **WHEN** the English of a label changed after two checkers passed it, before or after a person read it
+- **THEN** the label is not in that count

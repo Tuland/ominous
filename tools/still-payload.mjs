@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Prints the payload of a still card for tools/shoot-card.sh, built from logic/.
 //   tools/still-payload.mjs <mode> <phase> <theme-file> <title> <link> <notice> <frame> [language]
-// The character says its lines in <language> (default "en"); a theme file whose name is no shipped
-// character's keeps its own captions.
+// The character says its lines in <language> (default "en"), released or not: whoever takes a
+// picture of a language asks for it. A theme file whose name is no shipped character's keeps its
+// own captions.
 // <notice> is empty (none) or any kind of NOTICE_KINDS in logic/card.mjs; STILL_NOTICES has one sample
 // for each (tests/tools.test.mjs checks that the two lists match). Every time comes from a fixed
 // clock face of today, never from now, so the same arguments give the same picture: the meeting
@@ -59,7 +60,7 @@ export function stillPayload({ mode, phase, themeFile, title, link, notice, fram
   const config = L.normalizeConfig({})
   const timing = { leadSeconds: config.leadSeconds, tenseSeconds: config.tenseSeconds, ...L.previewPayload(phase).overrides }
   const read = (file) => JSON.parse(readFileSync(file, "utf8"))
-  const lines = V.characterLines(textsOf(language), basename(themeFile, ".json"))
+  const lines = V.characterLines(textsOf(language, true), basename(themeFile, ".json"))
   return {
     payload: {
       notice: sample, title, location: "Room 4", calendar: "work",
@@ -67,7 +68,7 @@ export function stillPayload({ mode, phase, themeFile, title, link, notice, fram
       startMs: at(10, 0), endMs: at(10, 30),
       still: { nowMs: phase === "angry" ? at(10, 1, 35) : at(9, 50, 30), frame },
       leadSeconds: timing.leadSeconds, tenseSeconds: timing.tenseSeconds,
-      dim: 1, mode,
+      dim: 1, mode, allowAiTranslations: true,
       themes: { professional: read("themes/classic.json"), playful: L.withCaptions({ phases: {}, ...read(themeFile) }, undefined, lines) },
     },
   }

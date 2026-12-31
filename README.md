@@ -66,9 +66,13 @@ character, and **More settings** for the rest, **Save to config file**, **Reset 
 
 ## Languages
 
-The card and the bar panel follow the language of Omarchy: English, Italian and Brazilian Portuguese.
-In any other language they are in English. There is nothing to set in Ominous. Commands, `status` and the
-log are always in English; see [Languages](docs/usage.md#languages).
+The card and the bar panel follow the language of Omarchy.
+
+**Ready to use:** `en, it, pt-BR`
+
+Names: [Languages](docs/usage.md#languages). A wrong word, a language you miss, or one you can check?
+[Open an issue](https://github.com/Tuland/ominous/issues). To write one:
+[Translations](docs/contributing/translations.md).
 
 ## Requirements
 
@@ -123,6 +127,15 @@ A new install puts the icon on the bar. If you had Ominous before, add it with:
 ```bash
 omarchy bar put io.github.tuland.ominous
 ```
+
+## Update
+
+```bash
+omarchy plugin update io.github.tuland.ominous
+omarchy restart shell
+```
+
+Until the restart the old version keeps running.
 
 ## Try it
 

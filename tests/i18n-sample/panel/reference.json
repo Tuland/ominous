@@ -37,6 +37,6 @@
     "where": "Panel, tooltip of 'Reset'",
     "args": { "%1": { "is": "the label of the button", "control": "ui.panel.button.reset", "example": "Reset" } }
   },
-  "ui.panel.ask.save": { "en": "Save these settings?\n\nThe old file is kept.", "calculable": false, "where": "Panel, question after 'Save'" },
-  "ui.panel.ask.reset": { "en": "Reset every setting made here?", "calculable": false, "where": "Panel, question after 'Reset'" }
+  "ui.panel.ask.save": { "en": "Save these settings?\n\nThe old file is kept.", "needsPerson": true, "where": "Panel, question after 'Save'" },
+  "ui.panel.ask.reset": { "en": "Reset every setting made here?", "needsPerson": true, "where": "Panel, question after 'Reset'" }
 }

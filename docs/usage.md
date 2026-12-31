@@ -131,8 +131,16 @@ The bomb in the bar opens a panel with the settings used most; it has its own pa
 ## Languages
 
 The card and the bar panel, tooltips and questions included, are in the language set in Omarchy
-(`omarchy language it`), when Ominous has it: English, Italian and Brazilian Portuguese. In any other
-language they are in English. Ominous has no language setting.
+(`omarchy language it`) when it is ready to use. In any other language they are in English.
+
+| Ready to use | Code |
+|---|---|
+| English | `en` |
+| Italian | `it` |
+| Brazilian Portuguese | `pt-BR` |
+
+A few texts may be in English until they are translated. All in English after an update? Restart the
+shell: `omarchy restart shell`.
 
 These stay the same in every language:
 
@@ -142,7 +150,7 @@ These stay the same in every language:
 - the replies of the `omarchy-shell ominous` commands, `status`, the shell's log, and the comments of
   the `ominous.json` that Ominous prints or saves: English. A bar that replaces Omarchy's shows those
   replies in the panel as they are;
-- times, in the 24-hour form. Weekdays, counts and percentages follow the language.
+- times, in the 24-hour form. Weekdays, counts and percentages follow the language on the screen.
 
 To correct a text or add a language, see [Translations](contributing/translations.md).
 

@@ -1,5 +1,5 @@
 {
-  "theme": { "calculable": false, "note": "What a character says on the card, one line under the countdown." },
+  "theme": { "needsPerson": true, "note": "What a character says on the card, one line under the countdown." },
 
   "theme.marine.relaxed": { "en": "Quiet so far.", "where": "Card, line under the countdown", "max": 59 },
   "theme.marine.tense": { "en": "Something moves.", "where": "Card, line under the countdown", "max": 59 },

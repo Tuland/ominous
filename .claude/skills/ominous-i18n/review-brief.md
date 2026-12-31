@@ -1,4 +1,4 @@
-# Brief for the two reviewers
+# Brief for the two checkers
 
 Give it to both as it is, with the list in place of `<list>` and the language in place of `<language>`:
 the same words every time, or the results of two languages cannot be compared. Add nothing of your own:
@@ -43,6 +43,6 @@ before reading its English."
 
 ## After the answers
 
-- A label is contested when at least one of the two contests it: those are the keys of
-  `tools/i18n.mjs checked`.
-- The number each reviewer says it has read is the number of labels in the list; if not, ask again.
+- A label is contested when at least one of the two contests it: those are the keys after `--contested`
+  in `tools/i18n.mjs checked <code> --contested <key>...`.
+- The number each checker says it has read is the number of labels in the list; if not, ask again.

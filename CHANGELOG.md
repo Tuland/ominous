@@ -10,8 +10,11 @@ All notable changes to Ominous are listed here. The format follows
 - The card and the bar panel follow Omarchy's language: Italian and Brazilian Portuguese beside
   English, characters' lines included, with nothing to set. Any other language shows English.
   Commands, `status` and the log stay in English. See [Languages](docs/usage.md#languages).
-- Whoever wants to add a language, or correct one, has the whole path written down: which texts a
-  person has to read first, and when a language is ready. See
+- `allowAiTranslations` in `ominous.json` is for the languages that will come before they are ready
+  to use, such as those written by an AI that no person has checked: they show only to who sets it to
+  `true`. None is waiting for it yet.
+- Whoever wants to add a language, or correct one, has the whole path written down, from a single
+  wrong word to a new language, with or without an agent. See
   [Translations](docs/contributing/translations.md).
 - `captions` in `ominous.json` changes what a character says, phase by phase, without copying its
   theme. See [Change a phrase](docs/themes.md#change-a-phrase).

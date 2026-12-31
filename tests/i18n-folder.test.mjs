@@ -3,12 +3,13 @@
 // Never on i18n/: a language or a label added there changes nothing here.
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, describe, test } from "node:test"
 import { pathToFileURL } from "node:url"
-import { AREAS, TELL, WEIGHTS, allAreas, blindList, check, english, languages, listToCheck, measure, plain, readJson, recordStatus, report, review, standingOf, statusChanges, tally, unread, wouldChange } from "../tools/i18n.mjs"
+import { AREAS, WEIGHTS, allAreas, blindList, english, fallBack, keepMeaning, knownTexts, languageLabel, languages, listForPerson, listToCheck, measure, openTexts, plain, readJson, recordCheck, recordRead, reopen, report, table, tally, textsOf } from "../tools/i18n.mjs"
+import { L } from "../tools/logic.mjs"
 import { FILE_MAX, hasWords, problems } from "./language-checks.mjs"
 
 const temporary = mkdtempSync(join(tmpdir(), "ominous-i18n-"))
@@ -20,8 +21,7 @@ const SAMPLE = pathToFileURL(join(temporary, "sample") + "/")
 cpSync(new URL("i18n-sample/", import.meta.url), SAMPLE, { recursive: true })
 for (const area of Object.keys(AREAS)) writeFileSync(new URL(area + "/en.json", SAMPLE), JSON.stringify(english(area, SAMPLE), null, 2) + "\n")
 for (const name of ["evidence", "rejected"]) mkdirSync(new URL(name, SAMPLE))
-review("reviewed", languages(SAMPLE), ["ui", "theme"], DAY, SAMPLE)
-recordStatus(SAMPLE)
+for (const code of languages(SAMPLE)) recordRead(code, ["ui", "theme"], DAY, SAMPLE)
 
 let copies = 0
 /** A fresh copy of the sample, with some files changed: a function gets the file's object and edits it. */
@@ -37,10 +37,25 @@ const copyWith = (edits) => {
   return folder
 }
 
+/** Writes a file of a copy, from what it holds now. */
+const change = (folder, file, edit) => {
+  const content = readJson(file, folder)
+  edit(content)
+  writeFileSync(new URL(file, folder), JSON.stringify(content))
+}
+const bytes = (folder, path) => readFileSync(new URL(path, folder), "utf8")
+/** Every file of a copy, as it is on disk. */
+const allFiles = (folder) => Object.fromEntries(readdirSync(folder, { recursive: true }).filter((path) => path.endsWith(".json")).sort().map((path) => [path, bytes(folder, path)]))
+/** That a call is refused with these words, and changes no file. */
+const refused = (folder, call, said) => {
+  const before = allFiles(folder)
+  assert.throws(call, { message: said })
+  assert.deepEqual(allFiles(folder), before, "a refused command writes nothing")
+}
+
 describe("a wrong language is named", () => {
   /** The check, the Italian file it is tried on, the edit, and what the problems must say. */
   const cases = [
-    ["a text missing", "card/it.json", (t) => { delete t["ui.card.untitled"] }, "it ui.card.untitled: missing"],
     ["a text the English lacks", "card/it.json", (t) => { t["ui.card.extra"] = "x" }, "it ui.card.extra: not in the English of card"],
     ["a text in the wrong area", "themes/it.json", (t) => { t["ui.card.untitled"] = "Riunione" }, "it ui.card.untitled: not in the English of themes"],
     ["an empty text", "card/it.json", (t) => { t["ui.card.untitled"] = "" }, "it ui.card.untitled: empty"],
@@ -56,8 +71,11 @@ describe("a wrong language is named", () => {
     ["a direction override", "card/it.json", (t) => { t["ui.card.untitled"] = "Riu\u202enione" }, "it ui.card.untitled: a control or direction character"],
     ["a line break", "card/it.json", (t) => { t["ui.card.untitled"] = "Riu\nnione" }, "it ui.card.untitled: not the line breaks of the English"],
     ["a file too large", "themes/it.json", (t) => { t["theme.boss.angry"] = "x".repeat(FILE_MAX) }, "it themes/it.json: over 65536 bytes"],
-    ["a review of a text that is gone", "reviews/it.json", (t) => { t["ui.card.gone"] = { mark: "", lastReview: "2026-01-31" } }, "it ui.card.gone: in the review record, not in the English"],
-    ["no review record", "reviews/it.json", (t) => { for (const key of Object.keys(t)) delete t[key] }, "it reviews/it.json: no review record"]
+    ["an English button among translated ones, and the line too long", "card/it.json", (t) => { delete t["ui.card.button.nextMonitor"]; t["ui.card.button.join"] = "Entra adesso in %1" }, "it ui.card.button: a line of "],
+    ["a reading of a text that is gone", "read/it.json", (t) => { t["ui.card.gone"] = { fallback: DAY } }, "it ui.card.gone: in the read record, not in the English"],
+    ...[["with a field left out", { en: "0123456789ab", read: DAY }], ["with one field more", { en: "0123456789ab", text: "0123456789ab", read: DAY, by: "me" }], ["with a mark that is none", { en: "0123456789ab", text: "yes", read: DAY }],
+      ["with a day that does not exist", { fallback: "2026-02-30" }], ["with both", { read: DAY, fallback: DAY }], ["empty", {}], ["that is no object", true]].map(([how, entry]) =>
+      ["an entry of the read record " + how, "read/it.json", (t) => { t["ui.card.untitled"] = entry }, "it ui.card.untitled: not a valid entry of the read record"])
   ]
   for (const [name, file, edit, said] of cases)
     test(name, () => {
@@ -65,69 +83,20 @@ describe("a wrong language is named", () => {
       assert.ok(found.some((line) => line.startsWith(said)), said + " is not in: " + found.join("\n"))
     })
 
-  test("a file missing", () => {
-    const folder = copyWith({})
-    rmSync(new URL("themes/it.json", folder))
-    assert.ok(problems("it", folder).includes("it themes/it.json: no such file"))
+  test("a text missing, a file missing or no record is no fault of form", () => {
+    const folder = copyWith({ "card/it.json": (t) => { delete t["ui.card.untitled"] }, "card/reference.json": (r) => { r["ui.card.extra"] = { en: "Extra", max: 40 } } })
+    assert.deepEqual(problems("it", folder), [])
+    for (const path of ["themes/it.json", "read/it.json"]) rmSync(new URL(path, folder))
+    assert.deepEqual(problems("it", folder), [])
+  })
+
+  test("a hidden character in a language that is not released", () => {
+    const folder = world()
+    change(folder, "card/es.json", (t) => { t["ui.card.untitled"] = "Reu\u202enión" })
+    assert.deepEqual(problems("es", folder), ["es ui.card.untitled: a control or direction character"])
   })
 
   test("the copy itself has no problem", () => { for (const code of ["en", "it", "pt-BR"]) assert.deepEqual(problems(code, copyWith({})), []) })
-})
-
-describe("the record of what a person has read", () => {
-  const why = (folder, code = "it") => Object.fromEntries(unread(code, folder).map((u) => [u.key, u.why]))
-  const KEY = "ui.card.untitled"
-  const edit = (folder, file, key, text) => {
-    const content = readJson(file, folder)
-    writeFileSync(new URL(file, folder), JSON.stringify({ ...content, [key]: text }))
-  }
-
-  test("new, then read; the record keeps the order of the English and the day", () => {
-    const folder = copyWith({ "reviews/it.json": (record) => { delete record[KEY] } })
-    assert.deepEqual(why(folder), { [KEY]: "new" })
-    review("reviewed", ["it"], [KEY], "2026-01-31", folder)
-    assert.deepEqual(why(folder), {})
-    const record = readJson("reviews/it.json", folder)
-    assert.equal(record[KEY].lastReview, "2026-01-31")
-    assert.match(record[KEY].mark, /^[0-9a-f]{12}$/)
-    assert.deepEqual(Object.keys(record), Object.keys(allAreas((area) => english(area, folder))))
-  })
-
-  test("a change of the translation or of the English makes it unread; valid keeps the date", () => {
-    const folder = copyWith({})
-    edit(folder, "card/it.json", KEY, "Incontro")
-    assert.deepEqual(why(folder), { [KEY]: "changed" })
-    assert.deepEqual(why(folder, "pt-BR"), {})
-    review("valid", ["it"], [KEY], "2026-02-28", folder)
-    assert.deepEqual(why(folder), {})
-    assert.equal(readJson("reviews/it.json", folder)[KEY].lastReview, "2026-01-31")
-    edit(folder, "card/reference.json", KEY, { en: "Meet" })
-    assert.deepEqual([why(folder), why(folder, "pt-BR")], [{ [KEY]: "changed" }, { [KEY]: "changed" }])
-  })
-
-  test("reread empties the mark in every language, for a key and all that goes on after its dot", () => {
-    const folder = copyWith({})
-    review("reread", languages(folder), ["ui.card.field"], "2026-02-28", folder)
-    for (const code of languages(folder)) {
-      assert.deepEqual(Object.values(why(folder, code)), Array(5).fill("read again"), code)
-      assert.equal(readJson("reviews/" + code + ".json", folder)["ui.card.field.end"].lastReview, "2026-01-31")
-    }
-  })
-
-  test("the start of a name is not the start of a key", () => {
-    const folder = copyWith({})
-    review("reread", ["it"], ["ui.panel.button.more"], "2026-02-28", folder)
-    assert.deepEqual(why(folder), { "ui.panel.button.more": "read again" }, "and not moreChanged")
-  })
-
-  test("an unknown language or key, or a text never read called valid: refused, and nothing written", () => {
-    const folder = copyWith({ "reviews/it.json": (record) => { delete record[KEY] } })
-    const before = JSON.stringify(readJson("reviews/it.json", folder))
-    assert.throws(() => review("reviewed", ["xx"], [KEY], "2026-01-31", folder), /no such language or text: xx/)
-    assert.throws(() => review("reviewed", ["it"], [KEY, "ui.card.untitle"], "2026-01-31", folder), /no such language or text: ui\.card\.untitle/)
-    assert.throws(() => review("valid", ["it"], ["ui.card"], "2026-01-31", folder), /never read in it, so not valid: ui\.card\.untitled/)
-    assert.equal(JSON.stringify(readJson("reviews/it.json", folder)), before)
-  })
 })
 
 describe("the evidence from other projects", () => {
@@ -234,12 +203,6 @@ describe("the evidence from other projects", () => {
   })
 })
 
-/** Writes a file of a copy, from what it holds now. */
-const change = (folder, file, edit) => {
-  const content = readJson(file, folder)
-  edit(content)
-  writeFileSync(new URL(file, folder), JSON.stringify(content))
-}
 /** Evidence that `ours` projects of `all` write a label as `text`, and the others another way. */
 const says = (text, ours, all) => ({ sources: all, used: { [plain(text)]: ours, "another way": all - ours } })
 /**
@@ -250,13 +213,16 @@ const world = (evidence = {}) => {
   const folder = copyWith({})
   for (const area of Object.keys(AREAS)) cpSync(new URL(area + "/it.json", folder), new URL(area + "/es.json", folder))
   for (const code of [...WEIGHTS.readIn, "es"]) writeFileSync(new URL("evidence/" + code + ".json", folder), JSON.stringify({ asked: "2026-01-31", labels: evidence[code] ?? {} }))
-  recordStatus(folder)
   return folder
 }
-const read = (folder, code, ...names) => review("reviewed", [code], names, DAY, folder)
-const weightOf = (folder, code, key) => standingOf(code, folder).texts.find((text) => text.key === key).weight
-const statusIn = (folder, code) => standingOf(code, folder).status
-const keysOf = (folder, code, test) => standingOf(code, folder).texts.filter(test).map(({ key }) => key)
+const read = (folder, code, ...names) => recordRead(code, names, DAY, folder)
+const textIn = (folder, code, key) => knownTexts(code, folder).find((text) => text.key === key)
+const weightOf = (folder, code, key) => textIn(folder, code, key).weight
+/** A text's label, with the reason when it is open: "open, new". */
+const labelIn = (folder, code, key) => { const { label, why } = textIn(folder, code, key); return label === "open" ? label + ", " + why : label }
+/** The label of a language. */
+const language = (folder, code) => languageLabel(knownTexts(code, folder))
+const keysOf = (folder, code, test) => knownTexts(code, folder).filter(test).map(({ key }) => key)
 const isLabelKey = (key) => key.startsWith("ui.")
 const near = (value, wanted, what) => assert.ok(Math.abs(value - wanted) < 0.005, what + ": " + value + ", not " + wanted)
 /** "Title": "Titolo" in Italian and in this Spanish, "Título" in Portuguese. */
@@ -268,7 +234,7 @@ describe("the weight of a text", () => {
   test("a common label is close to 0", () => {
     const folder = world({ ...EASY, es: { title: says("Titolo", 390, 400) } })
     assert.ok(weightOf(folder, "es", TITLE) < 0.05)
-    assert.equal(standingOf("es", folder).texts.find(({ key }) => key === TITLE).common, true)
+    assert.equal(textIn(folder, "es", TITLE).common, true)
   })
 
   test("easy elsewhere, not here: the higher of the two", () => {
@@ -296,10 +262,16 @@ describe("the weight of a text", () => {
   test("what a character says is 1, a new character's line too, and so is every key under a mark", () => {
     const folder = world()
     change(folder, "themes/reference.json", (r) => { r["theme.newcomer.relaxed"] = { en: "Hello", max: 40 } })
-    change(folder, "card/reference.json", (r) => { r["ui.card.field"] = { calculable: false } })
-    const { texts } = standingOf("es", folder)
+    change(folder, "card/reference.json", (r) => { r["ui.card.field"] = { needsPerson: true } })
+    const texts = knownTexts("es", folder)
     for (const { key, weight } of texts.filter(({ key }) => key.startsWith("theme.") || key.startsWith("ui.card.field."))) assert.equal(weight, 1, key)
     assert.ok(texts.some(({ key }) => key === "theme.newcomer.relaxed"))
+  })
+
+  test("a text that is not written has no evidence of its own", () => {
+    const folder = world({ ...EASY, es: { title: says("Titolo", 20, 400) } })
+    change(folder, "card/es.json", (texts) => { delete texts[TITLE] })
+    assert.ok(weightOf(folder, "es", TITLE) < 0.05)
   })
 
   test("the English changes: the old evidence no longer counts", () => {
@@ -317,83 +289,293 @@ describe("the weight of a text", () => {
   })
 })
 
-describe("the status of a language", () => {
-  test("read whole: reviewed, with no check by reviewers", () => {
+describe("the texts a language gives (textsOf)", () => {
+  const DISMISS = "ui.card.button.dismiss"
+  const days = (texts) => [0, 2].map(texts.weekday)
+
+  test("a language not released: English, weekdays too; its own with the key on", () => {
     const folder = world()
-    assert.equal(statusIn(folder, "es"), "ai")
-    read(folder, "es", "ui", "theme")
-    assert.equal(statusIn(folder, "es"), "reviewed")
+    const [off, on] = [false, true].map((allowAi) => textsOf("es", allowAi, folder))
+    assert.deepEqual([off.find(DISMISS), off.find("ui.panel.value.changes", 1), ...days(off)], ["Dismiss", "%1 change", "Sun", "Tue"])
+    assert.deepEqual([on.find(DISMISS), on.find("ui.panel.value.changes", 1), ...days(on)], [readJson("card/it.json", folder)[DISMISS], readJson("panel/it.json", folder)["ui.panel.value.changes"].one, "dom", "mar"])
+    assert.equal(textsOf("it", false, folder).find(DISMISS), on.find(DISMISS), "a released one needs no key")
   })
 
-  test("a character's line not read, a new character's included: ai", () => {
+  test("a text missing in Brazilian Portuguese: not from a Portuguese nobody released, unless asked", () => {
     const folder = world()
-    read(folder, "es", "ui", ...keysOf(folder, "es", ({ key }) => key.startsWith("theme.") && key !== "theme.boss.angry"))
-    assert.equal(statusIn(folder, "es"), "ai")
-    read(folder, "es", "theme")
-    assert.equal(statusIn(folder, "es"), "reviewed")
-    change(folder, "themes/reference.json", (r) => { r["theme.newcomer.relaxed"] = { en: "Hello", max: 40 } })
-    assert.deepEqual(["es", "it"].map((code) => statusIn(folder, code)), ["ai", "ai"])
+    change(folder, "card/pt-BR.json", (texts) => { delete texts[DISMISS] })
+    writeFileSync(new URL("card/pt.json", folder), JSON.stringify({ [DISMISS]: "Fechar isto" }))
+    assert.deepEqual([false, true].map((allowAi) => textsOf("pt-BR", allowAi, folder).find(DISMISS)), ["Dismiss", "Fechar isto"])
+    assert.deepEqual(days(textsOf("pt-BR", false, folder)), ["dom.", "ter."])
+  })
+})
+
+describe("the label of a text", () => {
+  const [KEY, JOIN] = ["ui.card.untitled", "ui.card.button.join"]
+  const write = (folder, code, text) => change(folder, "card/" + code + ".json", (texts) => { texts[KEY] = text })
+  const english = (folder, text) => change(folder, "card/reference.json", (r) => { r[KEY].en = text })
+  const label = (folder, code = "es", key = KEY) => labelIn(folder, code, key)
+
+  test("not written, and a fallback, whatever the English becomes", () => {
+    const folder = world()
+    change(folder, "card/es.json", (texts) => { delete texts[KEY] })
+    assert.equal(label(folder), "open, not written")
+    fallBack("es", [KEY], "2026-02-28", folder)
+    assert.deepEqual([label(folder), textIn(folder, "es", KEY).why], ["fallback", "2026-02-28"])
+    english(folder, "Meet")
+    assert.equal(label(folder), "fallback")
+    write(folder, "es", "Reunión")
+    assert.equal(label(folder), "open, new", "written after a fallback")
   })
 
-  test("a heavy text changes: ai until a person reads it", () => {
+  test("new, then read, with the day", () => {
     const folder = world()
-    change(folder, "card/reference.json", (r) => { r["ui.card.button.join"].en = "Enter %1" })
-    assert.equal(statusIn(folder, "it"), "ai")
-    read(folder, "it", "ui.card.button.join")
-    assert.equal(statusIn(folder, "it"), "reviewed")
+    assert.equal(label(folder), "open, new")
+    recordRead("es", [KEY], "2026-02-28", folder)
+    assert.deepEqual([label(folder), textIn(folder, "es", KEY).why], ["read", "2026-02-28"])
   })
 
-  test("a light label added to a language read whole: still reviewed, and named", () => {
+  test("checked by two, unless it needs a person", () => {
     const folder = world()
-    change(folder, "card/reference.json", (r) => { r["ui.card.extra"] = { en: "Extra words here", max: 40 } })
-    assert.equal(statusIn(folder, "it"), "reviewed")
-    assert.ok(report("it", folder).includes("    0.50  new         ui.card.extra"), report("it", folder).join("\n"))
+    recordCheck("es", [], folder)
+    assert.deepEqual([label(folder), label(folder, "es", JOIN)], ["checked", "open, needs a person"])
+    read(folder, "es", JOIN)
+    assert.equal(label(folder, "es", JOIN), "read")
   })
 
-  test("the heavy texts read and the others checked by nobody: ai", () => {
+  test("contested, until a check passes it or a person reads it as it is", () => {
     const folder = world()
-    read(folder, "es", ...keysOf(folder, "es", ({ weight }) => weight >= WEIGHTS.heavy))
-    assert.equal(statusIn(folder, "es"), "ai")
+    recordCheck("es", [KEY, TITLE], folder)
+    assert.deepEqual([label(folder), label(folder, "es", TITLE)], ["open, contested", "open, contested"])
+    read(folder, "es", TITLE)
+    recordCheck("es", [], folder)
+    assert.deepEqual([label(folder), label(folder, "es", TITLE)], ["checked", "read"])
   })
 
-  test("just at 90% of the labels' weight, and just under", () => {
+  test("the English changes: open in every language that was read or checked", () => {
     const folder = world()
-    const light = keysOf(folder, "it", ({ key, weight }) => isLabelKey(key) && weight === 0.5)
-    const all = standingOf("it", folder).texts.filter(({ key }) => isLabelKey(key)).reduce((sum, { weight }) => sum + weight, 0)
-    const most = Math.floor(all * (1 - WEIGHTS.reviewed) / 0.5 + 1e-9)
-    const without = (n) => { change(folder, "reviews/it.json", (record) => { for (const key of light.slice(0, n)) delete record[key] }); return statusIn(folder, "it") }
-    assert.deepEqual([without(most), without(most + 1)], ["reviewed", "ai"])
+    recordCheck("es", [], folder)
+    english(folder, "Meet")
+    for (const code of ["es", "it", "pt-BR"]) assert.equal(label(folder, code), "open, English changed", code)
   })
 
-  test("a label just under 0.8 and just over, not read", () => {
-    const nobody = (n) => ({ title: says("another word", 0, n) })
-    for (const [projects, status] of [[5, "reviewed"], [6, "ai"]]) {
-      const folder = world({ it: nobody(projects), "pt-BR": nobody(projects) })
-      change(folder, "reviews/it.json", (record) => { delete record[TITLE] })
-      near(weightOf(folder, "it", TITLE), projects === 5 ? 0.783 : 0.805, "the weight")
-      assert.equal(statusIn(folder, "it"), status, projects + " projects")
+  test("the translation changes: open there alone, until it is read again", () => {
+    const folder = world()
+    write(folder, "it", "Incontro")
+    assert.deepEqual([label(folder, "it"), label(folder, "pt-BR")], ["open, text changed", "read"])
+    english(folder, "Meet")
+    assert.equal(label(folder, "it"), "open, both changed")
+    read(folder, "it", KEY)
+    assert.equal(label(folder, "it"), "read")
+  })
+
+  test("two checkers pass a text a person had read before it changed: checked", () => {
+    const folder = world()
+    write(folder, "it", "Incontro")
+    recordCheck("it", [], folder)
+    assert.equal(label(folder, "it"), "checked")
+    english(folder, "Meet"); recordCheck("it", [], folder)
+    assert.equal(label(folder, "it"), "checked", "with the English of today, beside an older reading")
+  })
+
+  test("a record written by hand passes nothing by leaving something out", () => {
+    const folder = world()
+    recordCheck("es", [], folder)
+    for (const [edit, said] of [[(entry) => { delete entry.contested }, "open, contested"], [(entry) => { entry.contested = 0 }, "open, contested"], [(entry) => { entry.contested = false }, "checked"], [(entry) => { delete entry.en }, "open, new"]]) {
+      change(folder, "checks/es.json", (c) => { edit(c.labels[KEY]) })
+      assert.equal(label(folder), said)
     }
   })
+})
 
-  test("the report, with evidence and without", () => {
-    const folder = world({ ...EASY, es: { title: says("Titolo", 390, 400) } })
-    assert.deepEqual(report("it", folder), ["it: reviewed", "  read by a person: 9 of 9 lines of the characters, 100% of the labels' weight", "  common labels: 1 of 1 among the three most used translations", "  nothing to read"])
-    read(folder, "es", "theme.boss", "ui.card.field.end")
-    const lines = report("es", folder)
-    assert.equal(lines[0], "es: ai")
-    assert.match(lines[1], /^ {2}read by a person: 3 of 9 lines of the characters, 2% of the labels' weight$/)
-    assert.equal(lines[2], "  common labels: 1 of 1 among the three most used translations")
-    assert.equal(lines[3], "  " + (lines.length - 4) + " to read, the heaviest first:")
-    const weights = lines.slice(4).map((line) => Number(line.trim().split(" ")[0]))
-    assert.deepEqual(weights, [...weights].sort((a, b) => b - a))
-    writeFileSync(new URL("evidence/es.json", folder), "{}")
-    assert.equal(report("es", folder)[2], "  common labels: no evidence yet")
+describe("the label of a language", () => {
+  test("read whole; one text in English makes it settled, one that changes open", () => {
+    const folder = world()
+    assert.deepEqual(["it", "es"].map((code) => language(folder, code)), ["read", "open"])
+    fallBack("it", [TITLE], DAY, folder)
+    assert.equal(language(folder, "it"), "settled")
+    change(folder, "card/it.json", (texts) => { texts["ui.card.untitled"] = "Incontro" })
+    assert.equal(language(folder, "it"), "open")
+    read(folder, "it", "ui.card.untitled")
+    assert.equal(language(folder, "it"), "settled")
+  })
+
+  test("written by an agent and checked twice: open for what needs a person, settled when that is in English", () => {
+    const folder = world()
+    recordCheck("es", [], folder)
+    assert.equal(language(folder, "es"), "open")
+    read(folder, "es", "ui")
+    assert.equal(language(folder, "es"), "open", "the lines of the characters")
+    fallBack("es", ["theme"], DAY, folder)
+    assert.equal(language(folder, "es"), "settled")
+  })
+})
+
+describe("read", () => {
+  const KEY = "ui.card.untitled"
+  test("the record keeps the order of the English, and what others had read", () => {
+    const folder = copyWith({ "read/it.json": (record) => { delete record[KEY] } })
+    recordRead("it", [KEY], "2026-02-28", folder)
+    const record = readJson("read/it.json", folder)
+    assert.deepEqual([record[KEY].read, record[TITLE].read], ["2026-02-28", DAY])
+    for (const mark of [record[KEY].en, record[KEY].text]) assert.match(mark, /^[0-9a-f]{12}$/)
+    assert.deepEqual(Object.keys(record), Object.keys(allAreas((area) => english(area, folder))))
+    assert.deepEqual(problems("it", folder), [])
+  })
+
+  test("a key and all that goes on after its dot; the start of a name is not the start of a key", () => {
+    const folder = world()
+    read(folder, "es", "ui.panel.button.more", "ui.card.field")
+    assert.deepEqual(keysOf(folder, "es", ({ label }) => label === "read"), ["ui.card.field.title", "ui.card.field.end", "ui.card.field.place", "ui.card.field.calendar", "ui.card.field.link", "ui.panel.button.more"], "and not moreChanged")
+  })
+
+  test("refused: an unknown language or key, a text that is not there", () => {
+    const folder = world()
+    refused(folder, () => recordRead("xx", [KEY], DAY, folder), "no such language or text: xx")
+    refused(folder, () => recordRead("es", [KEY, "ui.card.untitle"], DAY, folder), "no such language or text: ui.card.untitle")
+    change(folder, "card/es.json", (texts) => { delete texts[KEY] })
+    refused(folder, () => recordRead("es", [TITLE, KEY], DAY, folder), "not written in es, so not read: " + KEY)
+  })
+})
+
+describe("fallback", () => {
+  const KEY = "ui.card.untitled"
+  const NEW = ["relaxed", "tense", "angry"].map((phase) => "theme.newcomer." + phase)
+  const newcomer = (folder) => {
+    change(folder, "themes/reference.json", (r) => { for (const key of NEW) r[key] = { en: "Hello", max: 40 } })
+    change(folder, "themes/en.json", (texts) => { for (const key of NEW) texts[key] = "Hello" })
+  }
+
+  test("a new character's lines, in each released language where they are open", () => {
+    const folder = world()
+    newcomer(folder)
+    assert.deepEqual(openTexts(L.RELEASED_LANGUAGES, folder), ["it", "pt-BR"].flatMap((code) => NEW.map((key) => code + " " + key + ": open, not written")))
+    assert.deepEqual(fallBack(undefined, ["theme.newcomer"], DAY, folder), ["it", "pt-BR"].flatMap((code) => NEW.map((key) => code + " " + key + ": in English; it was not written")))
+    assert.deepEqual([openTexts(L.RELEASED_LANGUAGES, folder), labelIn(folder, "es", NEW[0])], [[], "open, not written"])
+    const card = textsOf("it", false, folder)
+    assert.deepEqual([card.find(NEW[0]), card.find("theme.boss.angry")], ["Hello", readJson("themes/it.json", folder)["theme.boss.angry"]])
+    for (const code of ["it", "pt-BR"]) assert.deepEqual(problems(code, folder), [])
+  })
+
+  test("a wrong text that was read: taken out and printed, the rest of the file byte for byte", () => {
+    const folder = world()
+    // As a person or the tool writes it; the sample may not be.
+    writeFileSync(new URL("card/it.json", folder), JSON.stringify(readJson("card/it.json", folder), null, 2) + "\n")
+    const before = allFiles(folder)
+    const text = readJson("card/it.json", folder)[KEY]
+    assert.deepEqual(fallBack("it", [KEY], "2026-02-28", folder), ["it " + KEY + ": in English; it was " + JSON.stringify(text)])
+    const after = allFiles(folder)
+    assert.deepEqual(Object.keys(after).filter((path) => after[path] !== before[path]), ["card/it.json", "read/it.json"])
+    assert.equal(after["card/it.json"], before["card/it.json"].replace("  " + JSON.stringify(KEY) + ": " + JSON.stringify(text) + ",\n", ""))
+    assert.deepEqual(readJson("read/it.json", folder)[KEY], { fallback: "2026-02-28" })
+  })
+
+  test("a text two checkers had passed, written again as it was: open", () => {
+    const folder = world()
+    recordCheck("es", [], folder)
+    const text = readJson("card/es.json", folder)[KEY]
+    fallBack("es", [KEY], DAY, folder)
+    change(folder, "card/es.json", (texts) => { texts[KEY] = text })
+    assert.equal(labelIn(folder, "es", KEY), "open, new")
+  })
+
+  test("refused: open in no released language, already in English, one name of two", () => {
+    const folder = world()
+    refused(folder, () => fallBack(undefined, [KEY], DAY, folder), "open in no released language: " + KEY)
+    newcomer(folder)
+    refused(folder, () => fallBack(undefined, ["theme.newcomer", KEY], DAY, folder), "open in no released language: " + KEY)
+    fallBack("it", [KEY], DAY, folder)
+    refused(folder, () => fallBack("it", [KEY], DAY, folder), "already in English in it: " + KEY)
+    refused(folder, () => fallBack("xx", [KEY], DAY, folder), "no such language or text: xx")
+  })
+})
+
+describe("same-meaning", () => {
+  const KEY = "ui.card.untitled"
+  const english = (folder, text) => change(folder, "card/reference.json", (r) => { r[KEY].en = text })
+  const write = (folder, code, text) => change(folder, "card/" + code + ".json", (texts) => { texts[KEY] = text })
+
+  test("read, checked and contested stay as they were, with the day", () => {
+    const folder = world()
+    recordCheck("es", [KEY], folder)
+    english(folder, "Meeting:")
+    assert.deepEqual(keepMeaning(undefined, [KEY], folder), ["es " + KEY + ": same meaning, contested", "it " + KEY + ": same meaning, read on " + DAY, "pt-BR " + KEY + ": same meaning, read on " + DAY])
+    assert.deepEqual(["es", "it", "pt-BR"].map((code) => labelIn(folder, code, KEY)), ["open, contested", "read", "read"])
+    assert.equal(textIn(folder, "it", KEY).why, DAY)
+    recordCheck("es", [], folder)
+    english(folder, "Meeting")
+    assert.deepEqual(keepMeaning("es", [KEY], folder), ["es " + KEY + ": same meaning, checked"])
+    assert.deepEqual(["es", "it"].map((code) => labelIn(folder, code, KEY)), ["checked", "open, English changed"])
+  })
+
+  test("where the translation changed too it stays open, and the command says so", () => {
+    const folder = world()
+    english(folder, "Meeting:")
+    write(folder, "it", "Incontro")
+    assert.deepEqual(keepMeaning(undefined, [KEY], folder), ["pt-BR " + KEY + ": same meaning, read on " + DAY, "it " + KEY + ": still open, its translation changed too"])
+    assert.deepEqual(["it", "pt-BR"].map((code) => labelIn(folder, code, KEY)), ["open, both changed", "read"])
+    refused(folder, () => keepMeaning("it", [KEY], folder), "it " + KEY + ": still open, its translation changed too\nnothing to keep: " + KEY)
+  })
+
+  test("languages read with two different English texts: refused without a language, one at a time with it", () => {
+    const folder = world()
+    recordCheck("es", [], folder)
+    english(folder, "Appointment")
+    read(folder, "it", KEY)
+    english(folder, "Appointment,")
+    refused(folder, () => keepMeaning(undefined, [KEY], folder), KEY + " was read with different English texts: es and pt-BR with one, it with another. Name one language")
+    keepMeaning("it", [KEY], folder)
+    assert.deepEqual(["es", "it", "pt-BR"].map((code) => labelIn(folder, code, KEY)), ["open, English changed", "read", "open, English changed"])
+  })
+
+  test("in one language, a check older than the reading is not brought along", () => {
+    const folder = world()
+    recordCheck("es", [], folder)
+    english(folder, "Appointment")
+    read(folder, "es", KEY)
+    english(folder, "Appointment,")
+    const { en } = readJson("checks/es.json", folder).labels[KEY]
+    keepMeaning("es", [KEY], folder)
+    assert.deepEqual([labelIn(folder, "es", KEY), readJson("checks/es.json", folder).labels[KEY].en], ["read", en])
+  })
+
+  test("refused: nothing changed, an unknown key", () => {
+    const folder = world()
+    refused(folder, () => keepMeaning(undefined, [KEY], folder), "nothing to keep: " + KEY)
+    refused(folder, () => keepMeaning(undefined, ["ui.card.nothing"], folder), "no such language or text: ui.card.nothing")
+  })
+})
+
+describe("reopen", () => {
+  const KEY = "ui.card.untitled"
+  test("one language, or all of them; the check goes too, and its first count stays", () => {
+    const folder = world()
+    recordCheck("es", [KEY], folder)
+    assert.deepEqual(reopen("it", [KEY], folder), ["it " + KEY + ": open"])
+    assert.deepEqual(["it", "pt-BR"].map((code) => labelIn(folder, code, KEY)), ["open, new", "read"])
+    const { first } = readJson("checks/es.json", folder)
+    assert.deepEqual(reopen(undefined, [KEY], folder), ["es " + KEY + ": open", "pt-BR " + KEY + ": open"])
+    assert.deepEqual(["es", "it", "pt-BR"].map((code) => labelIn(folder, code, KEY)), ["open, new", "open, new", "open, new"])
+    assert.deepEqual(readJson("checks/es.json", folder).first, first)
+    for (const code of ["es", "it", "pt-BR"]) assert.deepEqual(problems(code, folder), [])
+  })
+
+  test("a fallback: to write again", () => {
+    const folder = world()
+    fallBack("it", [KEY], DAY, folder)
+    reopen("it", [KEY], folder)
+    assert.equal(labelIn(folder, "it", KEY), "open, not written")
+  })
+
+  test("refused: in no record", () => {
+    const folder = world()
+    refused(folder, () => reopen("es", [KEY], folder), "in no record: " + KEY)
   })
 })
 
 /**
  * A copy of what the script needs, so that the command line itself runs on a copy of the sample (world()):
- * its folder, a function that runs it, and one that reads the recorded status.
+ * its folder, and a function that runs it.
  */
 const program = () => {
   const root = join(temporary, "program" + copies++)
@@ -405,199 +587,206 @@ const program = () => {
     const { status, stdout, stderr } = spawnSync(process.execPath, ["--import", stub, join(root, "tools/i18n.mjs"), ...args], { encoding: "utf8" })
     return { status, lines: stdout.split("\n").slice(0, -1), stderr }
   }
-  const folder = pathToFileURL(join(root, "i18n") + "/")
-  return { folder, run, recorded: () => readFileSync(new URL("status.json", folder), "utf8") }
+  return { folder: pathToFileURL(join(root, "i18n") + "/"), run }
 }
 
-describe("a text that is gone leaves the records", () => {
-  const GONE = "ui.card.untitled"
-  const bytes = (folder, path) => readFileSync(new URL(path, folder), "utf8")
-  /** Every record of a copy where Spanish has been checked, as it is on disk. */
-  const records = (folder) => ["reviews/it.json", "reviews/pt-BR.json", "checks/es.json"].map((path) => bytes(folder, path))
-  /** Takes a text out as the guide says: out of the reference and of every language. */
-  const remove = (folder, key) => { for (const file of ["reference", "it", "pt-BR", "es"]) change(folder, "card/" + file + ".json", (texts) => { delete texts[key] }) }
+describe("removed and renamed texts", () => {
+  const [GONE, NEW] = ["ui.card.untitled", "ui.card.noTitle"]
+  const CODES = ["es", "it", "pt-BR"]
+  const reference = (folder, edit, area = "card") => change(folder, area + "/reference.json", edit)
+  const remove = (folder, key) => reference(folder, (r) => { delete r[key] })
+  /** Gives a text another key, in the same area or in another. */
+  const rename = (folder, from, to, area = "card") => { const rules = readJson("card/reference.json", folder)[from]; remove(folder, from); reference(folder, (r) => { r[to] = rules }, area) }
+  const reject = (folder, code, words) => writeFileSync(new URL("rejected/" + code + ".json", folder), JSON.stringify(words))
+  const [VAGUE, LONG] = [{ vago: { why: "too vague", by: "person" } }, { lungo: { why: "too long", by: "checkers" } }]
+  /** Without the lines on the English files, which the script always writes. */
+  const said = ({ lines }) => lines.filter((line) => !line.startsWith("wrote "))
+  /** Every file but the ones of the English. */
+  const others = (folder) => Object.fromEntries(Object.entries(allFiles(folder)).filter(([path]) => !/\/(en|reference)\.json$/.test(path)))
 
-  test("one that a person had read: named for each language, and nothing else changes", () => {
+  test("removed: out of every language, its records and its rejected words, and nothing else changes", () => {
     const { folder, run } = program()
-    const before = Object.fromEntries(["it", "pt-BR"].map((code) => [code, readJson("reviews/" + code + ".json", folder)]))
+    recordCheck("es", [TITLE], folder)
+    reject(folder, "it", { [GONE]: VAGUE, "ui.card": LONG })
+    reject(folder, "fil", { [GONE]: VAGUE })
+    const before = Object.fromEntries(Object.entries(others(folder)).map(([path, text]) => [path, JSON.parse(text)]))
     remove(folder, GONE)
-    assert.ok(problems("it", folder).includes("it " + GONE + ": in the review record, not in the English"))
-    const { status, lines } = run()
-    assert.equal(status, 0)
-    assert.deepEqual(lines.filter((line) => line.includes(GONE)), ["it", "pt-BR"].map((code) => code + " " + GONE + ": gone from the English, taken out of the review record"))
-    for (const code of ["it", "pt-BR"]) {
-      const { [GONE]: gone, ...others } = before[code]
-      assert.ok(gone)
-      assert.equal(JSON.stringify(readJson("reviews/" + code + ".json", folder)), JSON.stringify(others))
+    const done = run()
+    assert.equal(done.status, 0)
+    assert.deepEqual(said(done).sort(), [...CODES.map((code) => "card/" + code), "read/it", "read/pt-BR", "checks/es", "rejected/it", "rejected/fil"].map((path) => "i18n/" + path + ".json " + GONE + ": gone from the English, taken out").sort())
+    for (const [path, content] of Object.entries(before)) {
+      delete content[GONE]
+      if (path.startsWith("checks/")) delete content.labels[GONE]
+      assert.equal(JSON.stringify(readJson(path, folder)), JSON.stringify(content), path)
+    }
+    assert.equal(readJson("checks/es.json", folder).first.contested, 1, "the count of the first check stays")
+    for (const code of CODES) assert.deepEqual(problems(code, folder), [])
+    assert.deepEqual(said(run()), [], "named once")
+  })
+
+  test("another key, the same English: the translations, the labels and the rejected words follow", () => {
+    const { folder, run } = program()
+    recordCheck("es", [GONE], folder)
+    reject(folder, "it", { [GONE]: VAGUE, "ui.card": LONG })
+    const texts = Object.fromEntries(CODES.map((code) => [code, readJson("card/" + code + ".json", folder)[GONE]]))
+    rename(folder, GONE, NEW)
+    assert.ok(said(run()).includes("i18n/read/it.json " + GONE + ": now " + NEW))
+    for (const code of CODES) {
+      assert.equal(readJson("card/" + code + ".json", folder)[NEW], texts[code])
       assert.deepEqual(problems(code, folder), [])
     }
-    assert.deepEqual(run().lines.filter((line) => line.includes(GONE)), [], "named once")
+    assert.deepEqual(CODES.map((code) => labelIn(folder, code, NEW)), ["open, contested", "read", "read"])
+    assert.deepEqual(readJson("rejected/it.json", folder), { [NEW]: VAGUE, "ui.card": LONG })
   })
 
-  test("one that two reviewers had checked: the count of the first check stays", () => {
+  test("a key that leaves the start its rejected words were said of takes them along", () => {
     const { folder, run } = program()
-    check("es", [TITLE], folder)
-    const { first, labels: { [GONE]: gone, ...others } } = readJson("checks/es.json", folder)
-    assert.ok(gone)
-    remove(folder, GONE)
-    assert.ok(run().lines.includes("es " + GONE + ": gone from the English, taken out of the check record"))
-    assert.equal(JSON.stringify(readJson("checks/es.json", folder)), JSON.stringify({ first, labels: others }))
-    assert.ok(!problems("es", folder).some((line) => line.includes("record") && line.includes(GONE)))
+    reject(folder, "it", { "ui.card.untitled": VAGUE, "ui.card": LONG })
+    rename(folder, GONE, "ui.panel.noTitle", "panel")
+    assert.ok(said(run()).includes("i18n/rejected/it.json ui.card: its words are also under ui.panel.noTitle"))
+    assert.deepEqual(readJson("rejected/it.json", folder), { "ui.panel.noTitle": { ...VAGUE, ...LONG }, "ui.card": LONG })
   })
 
-  test("nothing gone: no record is written", () => {
+  test("a key that changes area: the translation changes file", () => {
     const { folder, run } = program()
-    check("es", [], folder)
+    const text = readJson("card/it.json", folder)[GONE]
+    rename(folder, GONE, "ui.panel.noTitle", "panel")
+    run()
+    assert.deepEqual([readJson("card/it.json", folder)[GONE], readJson("card/it.json", folder)["ui.panel.noTitle"], readJson("panel/it.json", folder)["ui.panel.noTitle"]], [undefined, undefined, text])
+    assert.deepEqual([problems("it", folder), labelIn(folder, "it", "ui.panel.noTitle")], [[], "read"])
+  })
+
+  test("already written under the new key: that one stays, and is not read", () => {
+    const { folder, run } = program()
+    rename(folder, GONE, NEW)
+    change(folder, "card/it.json", (texts) => { texts[NEW] = "Un altro testo" })
+    run()
+    assert.deepEqual([readJson("card/it.json", folder)[NEW], labelIn(folder, "it", NEW), problems("it", folder)], ["Un altro testo", "open, text changed", []])
+  })
+
+  test("two keys gone and one new with the same English: open, and the command says why", () => {
+    const { folder, run } = program()
+    reference(folder, (r) => { r["ui.card.twin"] = { ...r[GONE] } })
+    run()
+    remove(folder, GONE); rename(folder, "ui.card.twin", NEW)
+    assert.ok(said(run()).includes(NEW + ": new, with the English of " + GONE + " and ui.card.twin: which one changed key cannot be told, so it is to write again"))
+    assert.equal(labelIn(folder, "it", NEW), "open, not written")
+    reference(folder, (r) => { r["ui.card.a"] = { ...r[NEW] }; r["ui.card.b"] = { ...r[NEW] }; delete r[NEW] })
+    assert.equal(said(run()).filter((line) => line.includes("cannot be told")).length, 2, "one gone and two new")
+  })
+
+  test("a start with no text left goes from the rejected words; one that never had any stays, for the tests to name", () => {
+    const { folder, run } = program()
+    reject(folder, "it", { "ui.card.field": VAGUE, "ui.card.feild": LONG })
+    reference(folder, (r) => { for (const key of Object.keys(r)) if (key.startsWith("ui.card.field.")) delete r[key] })
+    assert.ok(said(run()).includes("i18n/rejected/it.json ui.card.field: gone from the English, taken out"))
+    assert.deepEqual(readJson("rejected/it.json", folder), { "ui.card.feild": LONG })
+  })
+
+  test("a key a translator misspelled stays in its file, and is named", () => {
+    const { folder, run } = program()
+    change(folder, "card/es.json", (texts) => { texts["ui.card.untitlde"] = "x" })
+    run()
+    assert.deepEqual(problems("es", folder), ["es ui.card.untitlde: not in the English of card"])
+  })
+
+  test("nothing removed: no language and no record is written, whatever its form", () => {
+    const { folder, run } = program()
+    recordCheck("es", [], folder)
+    reject(folder, "it", { [GONE]: VAGUE })
     // One line, not as the script writes it: written again, it would differ.
-    for (const path of ["reviews/it.json", "checks/es.json"]) change(folder, path, () => {})
-    const before = records(folder)
-    assert.ok(!run().lines.some((line) => line.includes("record")))
-    assert.deepEqual(records(folder), before)
+    for (const path of ["read/it.json", "checks/es.json", "card/it.json"]) change(folder, path, () => {})
+    const before = others(folder)
+    assert.deepEqual(said(run()), [])
+    assert.deepEqual(others(folder), before)
   })
 
-  test("only comparing: the records stay", () => {
+  test("only comparing: every file stays", () => {
     const { folder, run } = program()
-    check("es", [], folder)
     remove(folder, GONE)
-    const before = records(folder)
+    const before = allFiles(folder)
     assert.equal(run("--check").status, 1, "en.json is out of date")
-    assert.deepEqual(records(folder), before)
+    assert.deepEqual(allFiles(folder), before)
   })
 
-  test("a reference that is missing, or a broken record: an error, and nothing is written", () => {
-    for (const spoil of [(folder) => rmSync(new URL("card/reference.json", folder)), (folder) => { remove(folder, GONE); writeFileSync(new URL("reviews/pt-BR.json", folder), "{") }]) {
+  test("a reference or an English file that is missing, a broken record or a broken English file: an error with its name, and nothing is written", () => {
+    for (const [spoil, name] of [[(folder) => rmSync(new URL("card/reference.json", folder)), "i18n/card/reference.json"], [(folder) => rmSync(new URL("card/en.json", folder)), "i18n/card/en.json"], [(folder) => writeFileSync(new URL("read/pt-BR.json", folder), "{"), "i18n/read/pt-BR.json"], [(folder) => writeFileSync(new URL("card/en.json", folder), "<<<<<<<"), "i18n/card/en.json"]]) {
       const { folder, run } = program()
-      check("es", [], folder)
+      remove(folder, GONE)
       spoil(folder)
-      const files = () => [...records(folder), bytes(folder, "card/en.json")]
-      const before = files()
+      const before = allFiles(folder)
       const { status, lines, stderr } = run()
       assert.deepEqual([status, lines], [1, []])
+      assert.ok(stderr.includes(name), stderr)
       assert.doesNotMatch(stderr, /\n\s+at /, "a message, not a stack")
-      assert.deepEqual(files(), before)
+      assert.deepEqual(allFiles(folder), before)
     }
   })
 })
 
-describe("a change of status is never silent", () => {
-  const JOIN = "ui.card.button.join"
-  const JOIN_LINES = ["it: reviewed -> ai: to read " + JOIN + " (1.00)", "pt-BR: reviewed -> ai: to read " + JOIN + " (1.00)"]
-  const editJoin = (folder) => change(folder, "card/reference.json", (r) => { r[JOIN].en = "Enter %1" })
-  test("a language goes down: both statuses and the text to read", () => {
+describe("the report", () => {
+  test("a row for each language, always in the same form", () => {
     const folder = world()
-    assert.deepEqual(statusChanges(folder), [])
-    editJoin(folder)
-    assert.deepEqual(statusChanges(folder), JOIN_LINES)
+    const before = table(languages(folder), folder)
+    assert.deepEqual(before, [
+      "language  label    released  read  checked  fallback  open",
+      "es        open     no           0        0         0    44",
+      "it        read     yes         44        0         0     0",
+      "pt-BR     read     yes         44        0         0     0"])
+    recordCheck("es", [], folder); read(folder, "es", "ui.card"); fallBack("es", ["theme"], DAY, folder)
+    const after = table(languages(folder), folder)
+    assert.deepEqual(after.filter((line, i) => line !== before[i]).map((line) => line.slice(0, 2)), ["es"], "only the language that changed")
+    assert.equal(after[1].length, before[1].length)
   })
 
-  test("recorded: the changes once more, then none, with no text read", () => {
+  test("of one language: its row, then every text no person has read, the heaviest first", () => {
+    const folder = world({ ...EASY, es: { title: says("Titolo", 390, 400) } })
+    assert.deepEqual(report("it", folder), [...table(["it"], folder), "common labels among the three most used translations: 1 of 1"])
+    fallBack("it", ["ui.card.untitled", "theme.boss.angry"], "2026-02-28", folder)
+    assert.deepEqual(report("it", folder).slice(3), ["fallback  2026-02-28       1.00  theme.boss.angry", "fallback  2026-02-28       0.50  ui.card.untitled"])
+    recordCheck("es", ["ui.card.untitled"], folder)
+    const lines = report("es", folder)
+    assert.equal(lines[2], "contested at the first check: 1 of 35 labels")
+    for (const line of ["open      contested        1.00  ui.card.untitled", "open      needs a person   1.00  ui.card.button.join", "open      new              1.00  theme.boss.angry", "checked                    0.50  ui.card.field.end"]) assert.ok(lines.includes(line), line + "\n" + lines.join("\n"))
+    const weights = lines.slice(4).map((line) => Number(line.slice(27, 31)))
+    assert.deepEqual([weights.length, weights], [44, [...weights].sort((a, b) => b - a)])
+    assert.throws(() => report("xx", folder), /no such language or text: xx/)
+  })
+
+  test("a person changes what the checkers passed: 3 of 20", () => {
     const folder = world()
-    editJoin(folder)
-    assert.deepEqual(recordStatus(folder), JOIN_LINES)
-    assert.deepEqual(statusChanges(folder), [])
-    assert.deepEqual(readJson("status.json", folder), { es: "ai", it: "ai", "pt-BR": "ai" })
-  })
+    const light = keysOf(folder, "es", ({ key, weight }) => isLabelKey(key) && weight < 1).slice(0, 21)
+    const write = (key, text) => change(folder, (key.startsWith("ui.card.") ? "card" : "panel") + "/es.json", (texts) => { texts[key] = text })
+    const said = () => report("es", folder).filter((line) => line.startsWith("changed by a person"))
+    recordCheck("es", [light[20]], folder)
+    assert.deepEqual(said(), [], "nothing to count yet")
+    for (const key of light.slice(0, 3)) write(key, "otra cosa")
+    read(folder, "es", ...light)
+    assert.deepEqual(said(), ["changed by a person after a check: 3 of 20 labels passed"], "the contested one is not counted")
 
-  test("a language comes, or goes", () => {
-    const folder = copyWith({})
-    recordStatus(folder)
-    for (const area of Object.keys(AREAS)) cpSync(new URL(area + "/it.json", folder), new URL(area + "/es.json", folder))
-    assert.match(statusChanges(folder).join("\n"), /^es: new -> ai: to read 9 lines and \d+ labels; no check by two reviewers$/)
-    recordStatus(folder)
-    for (const area of Object.keys(AREAS)) rmSync(new URL(area + "/es.json", folder))
-    assert.deepEqual(statusChanges(folder), ["es: ai -> gone: no texts in i18n/"])
-  })
+    // Contested, written again, passed by a second check, then changed by a person: it counts.
+    const [again] = keysOf(folder, "es", ({ key, label, weight }) => isLabelKey(key) && label === "checked" && weight < 1)
+    recordCheck("es", [again], folder)
+    write(again, "primera"); recordCheck("es", [], folder)
+    write(again, "segunda"); read(folder, "es", again)
+    assert.deepEqual(said(), ["changed by a person after a check: 4 of 21 labels passed"])
 
-  test("a light text changes: nothing to tell", () => {
-    const folder = world()
-    change(folder, "card/reference.json", (r) => { r[TITLE].en = "Heading" })
-    assert.deepEqual(statusChanges(folder), [])
-  })
-
-  test("a mark, and too little read, are reasons too", () => {
-    const folder = world()
-    change(folder, "reviews/it.json", (record) => { delete record[TITLE] })
-    change(folder, "card/reference.json", (r) => { r[TITLE].calculable = false })
-    assert.deepEqual(statusChanges(folder), ["it: reviewed -> ai: to read " + TITLE + " (1.00)"])
-    const other = world()
-    change(other, "reviews/it.json", (record) => { for (const key of keysOf(other, "it", ({ weight }) => weight < WEIGHTS.heavy)) delete record[key] })
-    assert.match(statusChanges(other).join("\n"), /^it: reviewed -> ai: \d+% of the labels' weight read$/)
-  })
-
-  test("asked before an edit: the languages that would change, a key at a time or all under a name", () => {
-    const folder = world()
-    assert.deepEqual(wouldChange([JOIN], folder), JOIN_LINES)
-    assert.deepEqual(wouldChange([TITLE], folder), [])
-    assert.match(wouldChange(["theme"], folder)[0], /^it: reviewed -> ai: to read 9 lines$/)
-    assert.throws(() => wouldChange(["ui.card.buttons"], folder), /no such language or text: ui\.card\.buttons/)
-    assert.deepEqual(statusChanges(folder), [])
-  })
-
-  test("the commands: each prints the change, up and down, and only --record writes it", () => {
-    const { folder, run, recorded } = program()
-    const before = recorded()
-    editJoin(folder)
-    const written = run()
-    assert.deepEqual([written.status, written.lines.slice(0, 3)], [0, [...JOIN_LINES, TELL]])
-    assert.ok(written.lines.includes("wrote i18n/card/en.json"))
-    assert.deepEqual(statusChanges(folder), JOIN_LINES, "writing the English files is not enough")
-    assert.deepEqual(run("status").lines.slice(-3), [...JOIN_LINES, TELL])
-    assert.equal(recorded(), before)
-    assert.deepEqual(run("status", "--record").lines, [...JOIN_LINES, "wrote i18n/status.json"])
-
-    const up = (code) => new RegExp("^" + code + ": ai -> reviewed: \\d+ heavy texts read, 100% of the labels' weight read$")
-    assert.match(run("reviewed", "it", JOIN).lines[0], up("it"))
-    assert.match(run("valid", "pt-BR", JOIN).lines[1], up("pt-BR"))
-    run("status", "--record")
-    assert.equal(recorded(), before)
-    assert.deepEqual(run("reviewed", "it", JOIN).lines, [], "nothing to tell")
-    assert.deepEqual(run("reread", JOIN).lines, [...JOIN_LINES, TELL])
-    run("reviewed", "it", JOIN); run("reviewed", "pt-BR", JOIN)
-
-    read(folder, "es", ...keysOf(folder, "es", ({ weight }) => weight >= WEIGHTS.heavy))
-    const checked = run("checked", "es").lines
-    assert.match(checked[0], /^labels checked: \d+, contested: 0$/)
-    assert.match(checked[1], /^es: ai -> partial: \d+ heavy texts read, the other labels passed, 0% contested at the first check$/)
-    assert.equal(checked[2], TELL)
-    assert.equal(recorded(), before)
-    assert.deepEqual(run("texts", "es").lines, ["nothing to check"])
-    change(folder, "checks/es.json", (c) => { c.labels = {}; delete c.first })
-
-    change(folder, "reviews/it.json", (record) => { delete record[TITLE] })
-    assert.deepEqual(statusChanges(folder), [])
-    const [counts, line, tell] = run("measure", "it").lines
-    assert.match(counts, /^labels asked: \d+, with an answer: 1$/)
-    assert.match(line, /^it: reviewed -> ai: to read ui\.card\.field\.title \(1\.00\)$/)
-    assert.equal(tell, TELL)
-    assert.equal(recorded(), before)
-  })
-
-  test("the command line: what would change, an unknown key, wrong arguments", () => {
-    const { run, recorded } = program()
-    const before = recorded()
-    assert.deepEqual(run("status", JOIN).lines, JOIN_LINES)
-    assert.deepEqual(run("status", TITLE).lines, ["every language would keep its status"])
-    assert.deepEqual([run("status", "ui.card.nothing").status, run("status", "ui.card.nothing").stderr], [1, "no such language or text: ui.card.nothing\n"])
-    for (const args of [["nothing"], ["constructor"], ["status", "--record", "it"], ["measure"], ["measure", "it", "es"], ["reviewed", "it"], ["reread"], ["texts"], ["texts", "es", "--blnd"], ["checked"]])
-      assert.deepEqual([run(...args).status, run(...args).stderr.split("\n")[0]], [2, "usage: tools/i18n.mjs [--check]"], args.join(" "))
-    assert.equal(recorded(), before)
+    // The English changes, before the person reads or after: out of both numbers.
+    change(folder, (again.startsWith("ui.card.") ? "card" : "panel") + "/reference.json", (r) => { r[again].en = "Another English" })
+    assert.deepEqual(said(), ["changed by a person after a check: 3 of 20 labels passed"], "to read again")
+    read(folder, "es", again)
+    assert.deepEqual(said(), ["changed by a person after a check: 3 of 20 labels passed"], "read after the change")
   })
 })
 
-describe("a check by two reviewers", () => {
+describe("a check by two checkers", () => {
   const [UNTITLED, BEFORE] = ["ui.card.untitled", "ui.card.countdown.before"]
-  const heavyOf = (folder, code) => keysOf(folder, code, ({ weight }) => weight >= WEIGHTS.heavy)
-  /** Spanish with its heavy texts read by a person, and nothing else. */
-  const heavyRead = () => { const folder = world(); read(folder, "es", ...heavyOf(folder, "es")); return folder }
-  /** The first `n` labels no person has read, none of them heavy. */
-  const light = (folder, n) => keysOf(folder, "es", ({ key, why, weight }) => isLabelKey(key) && why !== "" && weight < WEIGHTS.heavy).slice(0, n)
-  const write = (folder, key, text) => change(folder, (key.startsWith("ui.card.") ? "card" : "panel") + "/es.json", (texts) => { texts[key] = text })
+  const write = (folder, key, text) => change(folder, "card/es.json", (texts) => { texts[key] = text })
   const record = (folder) => readJson("checks/es.json", folder)
-  const labelsOf = (folder) => standingOf("es", folder).texts.filter(({ key }) => isLabelKey(key)).length
 
   test("a contested label weighs 1, until its text changes or a person reads it as it is", () => {
-    const folder = heavyRead()
-    assert.deepEqual(check("es", [UNTITLED, BEFORE], folder), { read: labelsOf(folder) - 5, contested: 2 })
+    const folder = world()
+    assert.deepEqual(recordCheck("es", [UNTITLED, BEFORE], folder), { labels: 35, contested: 2 })
     assert.deepEqual([UNTITLED, BEFORE, TITLE].map((key) => weightOf(folder, "es", key)), [1, 1, 0.5])
     assert.equal(weightOf(folder, "it", UNTITLED), 0.5, "in that language alone")
     write(folder, UNTITLED, "Reunión")
@@ -605,114 +794,58 @@ describe("a check by two reviewers", () => {
     assert.deepEqual([UNTITLED, BEFORE].map((key) => weightOf(folder, "es", key)), [0.5, 0.5])
   })
 
-  test("from ai to partial and back: a check, a correction, a second check of what changed, a person", () => {
-    const folder = heavyRead()
-    assert.equal(statusIn(folder, "es"), "ai")
-    check("es", [UNTITLED], folder)
-    assert.equal(statusIn(folder, "es"), "ai", "one is contested")
+  test("the first result stays: how many labels were read then, and how many contested", () => {
+    const folder = world()
+    read(folder, "es", TITLE)
+    recordCheck("es", [UNTITLED], folder)
     write(folder, UNTITLED, "Reunión")
-    assert.equal(statusIn(folder, "es"), "ai", "written again, checked by nobody")
-    const kept = record(folder).labels[BEFORE]
-    assert.deepEqual(check("es", [], folder), { read: 1, contested: 0 })
-    assert.deepEqual(record(folder).labels[BEFORE], kept, "the others keep their check")
-    assert.deepEqual(record(folder).first, { labels: labelsOf(folder), contested: 1 }, "the first result stays")
-    assert.equal(statusIn(folder, "es"), "partial")
-    assert.match(statusChanges(folder).join("\n"), /^es: ai -> partial: 14 heavy texts read, the other labels passed, 2% contested at the first check$/)
-    recordStatus(folder)
-    change(folder, "card/reference.json", (r) => { r["ui.card.button.join"].en = "Enter %1" })
-    assert.ok(statusChanges(folder).includes("es: partial -> ai: to read ui.card.button.join (1.00); not passed by two reviewers ui.card.button.join (1.00)"), statusChanges(folder).join("\n"))
-    read(folder, "es", "ui.card.button.join")
-    assert.equal(statusIn(folder, "es"), "partial")
-    change(folder, "card/reference.json", (r) => { r[TITLE].en = "Heading" })
-    assert.equal(statusIn(folder, "es"), "ai", "a light label nobody checked")
+    assert.deepEqual(recordCheck("es", [], folder), { labels: 34, contested: 0 })
+    assert.deepEqual(record(folder).first, { labels: 34, contested: 1 })
+    assert.deepEqual(problems("es", folder), [])
   })
 
-  test("a person's reading takes a contested label out, and can make the language reviewed", () => {
-    const folder = heavyRead()
-    check("es", [UNTITLED], folder)
+  test("the labels a person has read are left alone, and a line of a character is no label", () => {
+    const folder = world()
+    recordCheck("es", [], folder)
+    const kept = record(folder).labels[UNTITLED]
+    write(folder, UNTITLED, "Reunión"); read(folder, "es", UNTITLED)
+    recordCheck("es", [], folder)
+    assert.deepEqual(record(folder).labels[UNTITLED], kept, "what a person changed can still be counted")
+    assert.ok(!Object.keys(record(folder).labels).some((key) => key.startsWith("theme.")))
+  })
+
+  test("refused: an unknown language or key, a label that was not to check, nothing to check", () => {
+    const folder = world()
     read(folder, "es", UNTITLED)
-    assert.equal(statusIn(folder, "es"), "partial")
-    read(folder, "es", "ui")
-    assert.equal(statusIn(folder, "es"), "reviewed")
+    for (const [code, names, said] of [["xx", [], "no such language or text: xx"], ["../card/it", [], "no such language or text: ../card/it"], ["es", ["ui.card.nothing"], "no such language or text: ui.card.nothing"],
+      ["es", ["theme.boss.angry"], "not among the labels to check: theme.boss.angry"], ["es", [UNTITLED], "not among the labels to check: " + UNTITLED], ["it", [], "nothing to check in it"]])
+      refused(folder, () => recordCheck(code, names, folder), said)
   })
 
-  test("20% of the labels contested at the first check, and one more, whatever comes later", () => {
-    for (const [over, status] of [[0, "partial"], [1, "ai"]]) {
-      const folder = heavyRead()
-      const n = Math.floor(labelsOf(folder) * WEIGHTS.contested) + over
-      const contested = light(folder, n)
-      assert.equal(contested.length, n)
-      check("es", contested, folder)
-      for (const key of contested) write(folder, key, "otra cosa")
-      assert.deepEqual(check("es", [], folder), { read: n, contested: 0 })
-      assert.equal(statusIn(folder, "es"), status, n + " contested")
-      if (over) assert.ok(statusChanges(folder).length === 0 && labelsOf(folder) === record(folder).first.labels)
-      // A label added later does not move the limit.
-      change(folder, "card/reference.json", (r) => { for (const i of [1, 2, 3, 4, 5]) r["ui.card.extra" + i] = { en: "Extra", max: 40 } })
-      for (const i of [1, 2, 3, 4, 5]) write(folder, "ui.card.extra" + i, "Extra")
-      check("es", [], folder)
-      assert.equal(statusIn(folder, "es"), status, "with labels added later")
-    }
-  })
-
-  test("the limit in numbers: 7 of 35, not 8", () => {
-    for (const [contested, status] of [[7, "partial"], [8, "ai"]]) {
-      const folder = heavyRead()
-      check("es", [], folder)
-      change(folder, "checks/es.json", (c) => { c.first = { labels: 35, contested } })
-      assert.equal(statusIn(folder, "es"), status, String(contested))
-    }
-  })
-
-  test("a record written by hand passes nothing by leaving something out", () => {
+  test("a record that is not as the script writes it is named", () => {
     const wrong = [
       [(c) => { c.first = {} }, "checks/es.json: no valid count of the first check"],
       [(c) => { c.first = { labels: 0, contested: 0 } }, "checks/es.json: no valid count of the first check"],
       [(c) => { c.first = { labels: 35 } }, "checks/es.json: no valid count of the first check"],
+      [(c) => { delete c.first }, "checks/es.json: no valid count of the first check"],
       [(c) => { delete c.labels[UNTITLED].contested }, UNTITLED + ": not a valid entry of the check record"],
-      [(c) => { c.labels[UNTITLED].contested = 0 }, UNTITLED + ": not a valid entry of the check record"]
+      [(c) => { c.labels[UNTITLED].contested = 0 }, UNTITLED + ": not a valid entry of the check record"],
+      [(c) => { c.labels["ui.card.gone"] = c.labels[UNTITLED] }, "ui.card.gone: in the check record, not in the English"]
     ]
     for (const [edit, said] of wrong) {
-      const folder = heavyRead()
-      check("es", [], folder)
-      assert.deepEqual([statusIn(folder, "es"), problems("es", folder).filter((line) => line.includes("check"))], ["partial", []])
+      const folder = world()
+      recordCheck("es", [], folder)
       change(folder, "checks/es.json", edit)
-      assert.equal(statusIn(folder, "es"), "ai", said)
-      assert.ok(problems("es", folder).includes("es " + said), said)
+      assert.deepEqual(problems("es", folder), ["es " + said])
     }
   })
 
-  test("the labels a person has read are left alone, and a line of a character is no label", () => {
-    const folder = heavyRead()
-    read(folder, "es", UNTITLED)
-    check("es", [], folder)
-    assert.ok(!(UNTITLED in record(folder).labels) && !Object.keys(record(folder).labels).some((key) => key.startsWith("theme.")))
-  })
-
-  test("refused, with nothing written", () => {
-    const folder = heavyRead()
-    read(folder, "es", UNTITLED)
-    for (const [code, names, said] of [["xx", [], "no such language or text: xx"], ["../card/it", [], "no such language or text: ../card/it"], ["es", ["ui.card.nothing"], "no such language or text: ui.card.nothing"],
-      ["es", ["theme.boss.angry"], "not among the labels to check: theme.boss.angry"], ["es", [UNTITLED], "not among the labels to check: " + UNTITLED], ["it", [], "nothing to check in it"]])
-      assert.throws(() => check(code, names, folder), { message: said })
-    change(folder, "card/es.json", (texts) => { delete texts[TITLE] })
-    assert.throws(() => check("es", [], folder), { message: "not written yet in es: " + TITLE })
-    assert.ok(!existsSync(new URL("checks/es.json", folder)))
-  })
-
-  test("a check of a text that is gone is named", () => {
-    const folder = heavyRead()
-    check("es", [], folder)
-    change(folder, "checks/es.json", (c) => { c.labels["ui.card.gone"] = { mark: "", en: "", contested: false } })
-    assert.ok(problems("es", folder).includes("es ui.card.gone: in the check record, not in the English"))
-  })
-
   test("the list to check: each label with all its rules, a shared entry once, before its first label", () => {
-    const folder = heavyRead()
+    const folder = world()
     read(folder, "es", UNTITLED)
     const lines = listToCheck("es", folder)
     const rules = { ...readJson("card/reference.json", folder), ...readJson("panel/reference.json", folder) }
-    const keys = keysOf(folder, "es", ({ key, why }) => isLabelKey(key) && why !== "")
+    const keys = keysOf(folder, "es", ({ key, label }) => isLabelKey(key) && label !== "read")
     assert.deepEqual(lines.filter((line) => keys.includes(line) || line === UNTITLED), keys)
     const at = lines.indexOf(TITLE)
     assert.deepEqual(lines.slice(at, lines.indexOf("", at)), [TITLE, "  English: title", "  es: titolo", ...Object.entries(rules[TITLE]).filter(([field]) => field !== "en").map(([field, value]) => "  " + field + ": " + (typeof value === "string" ? value : JSON.stringify(value)))])
@@ -728,53 +861,91 @@ describe("a check by two reviewers", () => {
     assert.ok(!lines.some((line) => line.startsWith("For every text under theme")))
   })
 
-  test("after a correction only what changed is there; an unknown language is refused", () => {
-    const folder = heavyRead()
-    check("es", [UNTITLED], folder)
-    assert.deepEqual(listToCheck("es", folder), [])
+  test("the whole list again after a correction, without what is not written; an unknown language is refused", () => {
+    const folder = world()
+    const all = listToCheck("es", folder)
+    recordCheck("es", [UNTITLED], folder)
+    assert.deepEqual(listToCheck("es", folder), all)
     write(folder, UNTITLED, "Reunión")
     assert.ok(listToCheck("es", folder).includes("  es: Reunión"))
-    assert.deepEqual(blindList("es", folder), ["1. \"Reunión\"", "   where: Card, the title of a meeting that has none", ""], "short, but written again after being contested")
+    change(folder, "card/es.json", (texts) => { delete texts[TITLE] })
+    assert.ok(!listToCheck("es", folder).includes(TITLE))
     for (const list of [listToCheck, blindList]) assert.throws(() => list("../card/it", folder), /no such language or text/)
   })
 
-  test("blind: only the longer labels, with their values and forms, and nothing that tells the meaning", () => {
-    const folder = heavyRead()
+  test("blind: only the longer labels and the ones contested before, with their values and forms, and nothing that tells the meaning", () => {
+    const folder = world()
     change(folder, "card/reference.json", (r) => {
       Object.assign(r, { "ui.card.x1": { en: "one two three four", where: "W1", when: "SECRET" }, "ui.card.x2": { en: "one two three", where: "W2" }, "ui.card.x3": { en: "one\ntwo", where: "W3" },
-        "ui.card.x4": { en: "in %1", where: "W4", args: { "%1": { is: "SECRET", example: "12:34" } } }, "ui.card.x5": { en: { one: "%1 day", other: "%1 days" }, where: "W5", args: { "%1": { is: "days", example: "7" } } } })
+        "ui.card.x4": { en: "in %1", where: "W4", args: { "%1": { is: "SECRET", example: "12:34" } } }, "ui.card.x5": { en: { one: "%1 day", other: "%1 days" }, where: "W5", args: { "%1": { is: "days", example: "7" } } }, "ui.card.x6": { en: "one", where: "W6" } })
     })
-    change(folder, "card/es.json", (texts) => { Object.assign(texts, { "ui.card.x1": "uno dos", "ui.card.x2": "tres", "ui.card.x3": "uno\ndos", "ui.card.x4": "en %1", "ui.card.x5": { one: "%1 día", many: "%1 de días", other: "%1 días" } }) })
+    change(folder, "card/es.json", (texts) => { Object.assign(texts, { "ui.card.x1": "uno dos", "ui.card.x2": "tres", "ui.card.x3": "uno\ndos", "ui.card.x4": "en %1", "ui.card.x5": { one: "%1 día", many: "%1 de días", other: "%1 días" }, "ui.card.x6": "uno" }) })
+    recordCheck("es", ["ui.card.x6"], folder)
     const lines = blindList("es", folder), text = lines.join("\n")
-    for (const [shown, where] of [['"uno dos"', "W1"], ['"uno\\ndos"', "W3"], ['"en 12:34"', "W4"], ['"7 día" / "7 de días" / "7 días"', "W5"]])
+    for (const [shown, where] of [['"uno dos"', "W1"], ['"uno\\ndos"', "W3"], ['"en 12:34"', "W4"], ['"7 día" / "7 de días" / "7 días"', "W5"], ['"uno"', "W6"]])
       assert.ok(new RegExp("^\\d+\\. " + shown.replaceAll("\\", "\\\\") + "\n   where: " + where + "$", "m").test(text), shown)
     assert.ok(!text.includes("W2") && !text.includes("SECRET") && !/%[1-9]/.test(text) && !text.includes("ui.card.") && !text.includes("ui.panel."))
     assert.equal(lines.filter((line) => /^\d+\. /.test(line)).length, lines.filter((line) => line.startsWith("   where: ")).length)
   })
 
-  test("a person changes what the reviewers passed: 3 of 20", () => {
-    const folder = heavyRead()
-    const keys = light(folder, 21)
-    check("es", [keys[20]], folder)
-    const said = () => report("es", folder).filter((line) => line.includes("a person changed"))
-    assert.deepEqual(said(), [], "nothing to count yet")
-    for (const key of keys.slice(0, 3)) write(folder, key, "otra cosa")
-    read(folder, "es", ...keys)
-    assert.deepEqual(said(), ["  a person changed 3 of the 20 labels the reviewers had passed"], "the contested one is not counted")
+  test("for a person: the texts named, numbered, with the English, no rule for writers, and the keys at the end", () => {
+    const folder = world()
+    change(folder, "card/es.json", (texts) => { delete texts[UNTITLED] })
+    const rules = readJson("card/reference.json", folder)
+    const lines = listForPerson("es", ["ui.card.button.join", UNTITLED], folder), text = lines.join("\n")
+    assert.deepEqual(lines.slice(-3), ["Keys, not for the person:", "1. " + UNTITLED, "2. ui.card.button.join"], "in the order of the English")
+    const list = lines.slice(0, -3)
+    assert.ok(list.some((line) => /^\d\. \(not written: the English shows\)$/.test(line)) && list.includes("   English: \"" + rules[UNTITLED].en + "\""), text)
+    for (const field of ["where", "when"]) if (rules["ui.card.button.join"][field]) assert.ok(list.includes("   " + field + ": " + rules["ui.card.button.join"][field]), field)
+    assert.ok(!/%[1-9]|ui\.card|max:|note:|must:/.test(list.join("\n")), text)
+    assert.deepEqual(listForPerson("it", ["theme"], folder).filter((line) => /^\d+\. "/.test(line)).length, 9, "one that was read too")
+    assert.throws(() => listForPerson("es", ["ui.card.nothing"], folder), /no such language or text/)
+  })
+})
 
-    // Contested, written again, passed by a second check, then changed by a person: it counts.
-    const [again] = light(folder, 1)
-    change(folder, "checks/es.json", (c) => { c.labels[again].contested = true })
-    write(folder, again, "primera"); check("es", [], folder)
-    write(folder, again, "segunda"); read(folder, "es", again)
-    assert.deepEqual(said(), ["  a person changed 4 of the 21 labels the reviewers had passed"])
+describe("the command line", () => {
+  const [KEY, JOIN] = ["ui.card.untitled", "ui.card.button.join"]
 
-    // The English changes, before the person reads or after: out of both numbers.
-    const area = (key) => (key.startsWith("ui.card.") ? "card" : "panel") + "/reference.json"
-    change(folder, area(again), (r) => { r[again].en = "Another English" })
-    assert.deepEqual(said(), ["  a person changed 3 of the 20 labels the reviewers had passed"], "to read again")
-    read(folder, "es", again)
-    assert.deepEqual(said(), ["  a person changed 3 of the 20 labels the reviewers had passed"], "read after the change")
+  test("status --check: fails for an open text of a released language, and for one named", () => {
+    const { folder, run } = program()
+    assert.deepEqual([run("status", "--check").status, run("status", "--check").lines], [0, ["every released language: no text is open"]], "Spanish is open, and not released")
+    change(folder, "card/reference.json", (r) => { r[KEY].en = "Meet" })
+    const { status, lines, stderr } = run("status", "--check")
+    assert.deepEqual([status, lines], [1, []])
+    assert.equal(stderr, "it " + KEY + ": open, English changed\npt-BR " + KEY + ": open, English changed\nFor the maintainer: docs/contributing/translations.md, \"For the maintainer\"\n")
+    for (const code of ["en", ...languages(folder)]) assert.deepEqual(problems(code, folder), [], "the unit tests have nothing to say of it")
+    assert.equal(run("status", "es", "--check").status, 1)
+    run("same-meaning", KEY)
+    assert.deepEqual(["it", "--check"].map((arg) => run("status", arg).status), [0, 0])
+    assert.deepEqual(run("status", "--check", "it").lines, ["it: no text is open"])
+  })
+
+  test("each command says what it did", () => {
+    const { folder, run } = program()
+    assert.deepEqual(run("status").lines, table(languages(folder), folder))
+    assert.deepEqual(run("status", "es").lines, report("es", folder))
+    assert.deepEqual(run("checked", "es", "--contested", KEY, "ui.card.field").lines, ["es: 35 labels checked, 6 contested"])
+    assert.deepEqual(run("texts", "es").lines, listToCheck("es", folder))
+    assert.deepEqual(run("texts", "es", "--blind").lines, blindList("es", folder))
+    assert.deepEqual(run("texts", "es", KEY).lines, listForPerson("es", [KEY], folder))
+    assert.deepEqual(run("read", "es", KEY, JOIN).lines, ["es: 2 read"])
+    assert.deepEqual(run("reopen", "es", KEY).lines, ["es " + KEY + ": open"])
+    assert.match(run("fallback", "es", KEY).lines.join("\n"), new RegExp("^es " + KEY.replaceAll(".", "\\.") + ": in English; it was \"[^\"]+\"$"))
+    assert.match(textIn(folder, "es", KEY).why, /^\d{4}-\d\d-\d\d$/)
+    assert.deepEqual(run("reopen", KEY).lines, ["es", "it", "pt-BR"].map((code) => code + " " + KEY + ": open"), "a key first: every language")
+    assert.deepEqual(run("texts", "it", "--blind").lines, ["nothing to check"])
+    assert.match(run("measure", "it").lines.join("\n"), /^labels asked: \d+, with an answer: 1$/)
+  })
+
+  test("refused: what is wrong, with status 1; wrong arguments, with 2; nothing is written", () => {
+    const { folder, run } = program()
+    const before = allFiles(folder)
+    for (const [args, said] of [[["status", "xx"], "no such language or text: xx"], [["status", "xx", "--check"], "no such language or text: xx"], [["read", "it", "ui.card.nothing"], "no such language or text: ui.card.nothing"], [["fallback", KEY], "open in no released language: " + KEY], [["fallback", "card.untitled", KEY], "no such language or text: card.untitled"]])
+      assert.deepEqual([run(...args).status, run(...args).stderr], [1, said + "\n"], args.join(" "))
+    // `checked es <key>` beside `read es <key>` would say the opposite.
+    for (const args of [["nothing"], ["constructor"], ["status", "it", "es"], ["status", "--record"], ["measure"], ["measure", "it", "es"], ["read", "it"], ["texts"], ["texts", "es", "--blind", KEY], ["texts", "es", KEY, "--blind"], ["checked"], ["checked", "es", KEY], ["checked", "es", "--contested"], ["fallback"], ["fallback", "it"], ["same-meaning"], ["reopen", "it"]])
+      assert.deepEqual([run(...args).status, run(...args).stderr.split("\n")[0]], [2, "usage: tools/i18n.mjs [--check]"], args.join(" "))
+    assert.deepEqual(allFiles(folder), before)
   })
 })
 

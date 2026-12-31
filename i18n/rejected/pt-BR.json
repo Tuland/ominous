@@ -13,7 +13,7 @@
   },
   "ui.panel.choice.strategies": {
     "aleatório": {"why": "says random, which a later strategy may not be", "by": "person"},
-    "revezamento": {"why": "says in turn, but a daily strategy keeps one character for the whole day", "by": "reviewers"}
+    "revezamento": {"why": "says in turn, but a daily strategy keeps one character for the whole day", "by": "checkers"}
   },
   "ui.panel.result": {
     "limpar": {"why": "for a cache or a history, not for taking out what a file holds", "by": "person"}

@@ -70,6 +70,10 @@ describe("demo status", () => {
     assert.deepEqual(plain(none.agendaSources.calendarFile), { inUse: false, error: "", changedAt: null, unreadEvents: 0 })
   })
 
+  test("the user's allowAiTranslations does not come in: a demo has the default", () => {
+    for (const s of Object.keys(L.DEMO_SCENES)) assert.equal(L.demoStatus(s, run()).config.allowAiTranslations, false, s)
+  })
+
   test("its keys are STATUS_KEYS, then demo; nothing of the user's last line", () => {
     for (const s of Object.keys(L.DEMO_SCENES)) {
       const st = L.demoStatus(s, run())

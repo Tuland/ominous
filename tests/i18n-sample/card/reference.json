@@ -43,13 +43,13 @@
   },
   "ui.card.button.join": {
     "en": "Join on %1",
-    "calculable": false,
+    "needsPerson": true,
     "where": "Card, first button",
     "args": { "%1": { "is": "the service", "example": "ExampleCall" } }
   },
-  "ui.card.button.dismiss": { "en": "Dismiss", "calculable": false, "where": "Card, second button" },
+  "ui.card.button.dismiss": { "en": "Dismiss", "needsPerson": true, "where": "Card, second button" },
   "ui.card.button.nextMonitor": { "en": "Next monitor", "where": "Card, third button" },
-  "ui.card.link.unknown": { "en": "Unknown site: read its address first.", "calculable": false, "where": "Card, line over the buttons", "max": 110 },
+  "ui.card.link.unknown": { "en": "Unknown site: read its address first.", "needsPerson": true, "where": "Card, line over the buttons", "max": 110 },
 
   "ui.card.hint.dismiss": { "en": "dismiss", "where": "Card, last line", "note": "Same word as the Dismiss button.", "max": 12 },
   "ui.card.hint.nextMonitor": { "en": "next monitor", "where": "Card, last line", "max": 16 },

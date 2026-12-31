@@ -1,196 +1,176 @@
 # Translations
 
-The card and the bar panel are written in Omarchy's language. This page is for whoever adds a
-language, corrects one, or changes a rule. You need no code: only text files.
+The card and the bar panel are written in Omarchy's language. This page is for whoever changes one of
+their texts, in English or in another language. Find yourself in the first table: it says what is
+yours to do, and where you stop.
+
+## Who does what
+
+| You are | You do | You stop when |
+|---|---|---|
+| **Developer**: you change the English, or add a character | [Change the English](#change-the-english) | you opened the pull request |
+| **Speaker**: you speak the language, and write it or only read it | [Write or correct your language](#write-or-correct-your-language) | you have read the texts, and said so |
+| **Writer**: an agent, writing a language with nobody who speaks it | [Write a language nobody here speaks](#write-a-language-nobody-here-speaks) | you opened the pull request |
+| **Checker**: one of the two agents who check the Writer's labels | the brief you were given, and nothing else | you have answered |
+| **Maintainer**: you own the repository | [For the maintainer](#for-the-maintainer) | no released language is `open` |
+
+Work in a clone of your own, never in the installed plugin: an edit there blocks its updates. Open the
+pull request against the newest `releases/` branch.
+
+## The labels
+
+Every text of a language has a label, which says who vouches for it as it is now:
+
+| Label | Meaning |
+|---|---|
+| `open` | nobody: it is new, changed, contested, or not written |
+| `checked` | two checkers passed it |
+| `read` | a person who speaks the language read it |
+| `fallback` | the maintainer took its translation out: the English shows until somebody writes it |
+
+A change of the English or of the translation makes a text `open` again. The lines of the characters,
+and the few labels marked `"needsPerson": true` in `reference.json`, are never `checked`: a mistake there
+costs the user a meeting or a setting, or spoils the character. Only the maintainer sets that mark.
+
+A language has the label of its weakest text: `open` when one is, `read` when a person has read them
+all, `settled` otherwise.
+
+**Released** is another thing. The languages of `RELEASED_LANGUAGES` (`logic/languages.mjs`) show by
+themselves; the others only to who sets `allowAiTranslations` in `ominous.json`. A released language must
+not stay `open`: a check of its own on GitHub fails while one is. What users see does not change
+meanwhile. A language not released may stay `open`, and may miss texts.
+
+`tools/i18n.mjs status` prints the table of the languages. `tools/i18n.mjs status <code>` lists every text
+of one that is not `read`, the ones that most need a person first: a text weighs from 0 to 1, less when
+many other projects write it as we do. The weight orders the list, and decides nothing.
 
 ## Where the texts are
 
-`i18n/` has a folder for each part of Ominous: `card`, `panel`, and `themes` (what the characters
-say). In each one:
+`i18n/` has a folder for each part of Ominous: `card`, `panel`, and `themes` (what the characters say). In
+each one:
 
-- `reference.json` has every English text with what a translator needs: where it shows, when, what
-  each `%1` stands for, how long it may be, and the rules it follows;
-- `<code>.json` has the texts of one language, such as `it.json`: the same keys, nothing else;
-- `en.json` is written by `tools/i18n.mjs`. Never edit it: change the `en` of `reference.json` and run
-  the script.
+- `reference.json` has every English text with what a translator needs: where it shows, when, what each
+  `%1` stands for, how long it may be, and its rules;
+- `<code>.json` has the texts of one language, such as `it.json`: the same keys, nothing else. A text with
+  a count has one form for each plural category of the language (`"one"`, `"few"`, `"other"`...);
+- `en.json` is written by `tools/i18n.mjs`. Never edit it.
 
-`i18n/reference.json` holds the rules for every text and the names that stay as they are. Read it
-first: it also says how to read the others.
+`i18n/reference.json` has the rules for every text, and says how to read the others: read it first.
+`i18n/read/`, `i18n/checks/` and `i18n/evidence/` are records that only the tool writes; `i18n/rejected/` is
+written by hand. Ominous reads none of the four.
 
-The other files of `i18n/` are records, which Ominous does not read: `reviews/`, `checks/`, `evidence/`
-and `status.json`, written only by `tools/i18n.mjs`, and `rejected/`, written by hand. The sections
-below say what each is for.
+## Change the English
 
-A text with a count has one form for each plural category of the language
-(`"one"`, `"few"`, `"many"`, `"other"`...); the test below names the ones that are missing.
+1. Change `en` in the `reference.json` of its area, or add an entry there: the English, where it shows,
+   when, and the longest it may be. A new character has three in `i18n/themes/reference.json`, with who
+   speaks and the scene. Then run `tools/i18n.mjs`.
+2. Search the old words in `docs/`, `README.md` and the other texts.
+3. Run the tests, open the pull request, and say whether the meaning changed or only the wording.
 
-## Correct a text
+Write no translation, not even with an agent: nobody could vouch for it. The check on the languages will
+be red, and that is the maintainer's to close, not yours.
 
-1. Change it in `i18n/<area>/<code>.json`.
-2. Run `node --test tests/i18n.test.mjs`: it names a text that lost a value or a name, or that does
-   not fit.
-3. Look at it on the card or the panel (below).
-4. Record that you read it (below).
+To remove a text, or to give it another key, change `reference.json` alone and run `tools/i18n.mjs`. A text
+that is gone leaves every language, its records and its turned-down words. One with another key and the
+same English takes them all along; change its words, if you must, in a second run.
 
-## Add a text
+## Write or correct your language
 
-1. Write its entry in the `reference.json` of its area: the English, where it shows, when, and the
-   longest it may be. Mark it `"calculable": false` when one of the reasons of "The weight of a text"
-   holds.
-2. Run `tools/i18n.mjs`, then write the text in every language, each after reading its rejected words.
-3. For a label of at most three words, gather the evidence again (`measure`) in every language.
-4. Have two reviewers read it in every language, a `reviewed` one too ("The check by two reviewers"): a
-   light label leaves the status as it is, and nobody else would look at it.
-5. `tools/i18n.mjs status` says in which languages a person has to read it.
+Found a wrong word, or only want to read? [Open an issue](https://github.com/Tuland/ominous/issues): that
+is all. If somebody sent you a list, answer in any form: which texts are wrong and why, what you would
+write, which ones you do not understand, and how far you read.
 
-## Remove or rename a text
-
-To remove one, take its entry out of the `reference.json` of its area, and in every language out of
-`<code>.json` and of the rejected words, where it has some. Then run `tools/i18n.mjs`: it takes the text out of
-the other records, and names each entry it takes out.
-
-To rename a key, change it in those same files and, before running the script, in
-`i18n/reviews/<code>.json` and in `i18n/checks/<code>.json` where they have it. A key left behind there counts
-as removed, and what a person has read of it is lost.
-
-## Add a language
-
-Work on a branch: the plugin reads the folders of `i18n/` as they are, so a language reaches `main` only
-whole, and with its status known.
-
-1. Take the code Omarchy uses for it: the folders of `/usr/share/omarchy/default/i18n/`.
-2. Read how Omarchy itself speaks that language, in `shell.json` of that folder: how it addresses the
-   reader, its usual words, its quotation marks. Read `i18n/rejected/<code>.json` too, if it is there.
-3. Write the common labels first, as an exam: whoever gets these wrong should not go on. Start from
-   `i18n/card/<code>.json` and `i18n/panel/<code>.json` holding `{}`: `tools/i18n.mjs status` then lists every
-   text with its weight, and the common ones weigh less than `common` in `WEIGHTS` (`tools/i18n.mjs`). Look
-   at no evidence before writing them. Then run `measure`: `status` says how many are among the words most
-   used in that language. When many are not, ask the maintainer whether to go on.
-4. Write the rest: `i18n/card/<code>.json`, `i18n/panel/<code>.json` and `i18n/themes/<code>.json`, each with
-   every key of the `en.json` beside it. The lines of the characters are written again, not translated: the
-   scene and the mood are in the reference.
-5. Only then read the rejected words of the nearest language, two at most, and ask of each one: does this
-   problem exist here too? Read before writing, they would suggest words that mean something else here. Say
-   in the pull request which languages you read.
-6. Have two reviewers check it (below), and correct what they contest.
-7. Test and look, as for a correction. A person who speaks the language reads the heavy texts, or all of
-   them: no test can tell that two buttons were swapped.
-8. Name the language in `README.md` and `docs/usage.md` (a test asks for it), and in the changelog. Record its
-   status (below).
-
-To look at a language, set it in Omarchy (`omarchy language <code>`, which restarts the shell; set
-yours again when you finish). Then open the panel, and run `omarchy-shell ominous test`.
-`tools/shoot-card.sh` and `tools/shoot-panel.sh` take pictures ([development.md](development.md)).
-
-## Record what a person has read
-
-`i18n/reviews/<code>.json` says which texts a person who speaks the language has read, and when. When
-the English or the translation changes, that text is to be read again.
+**One text.** Read its entry in `reference.json`, then change it in `i18n/<area>/<code>.json`, or write it
+again if it is a `fallback`. Record that you read it, and run the test:
 
 ```bash
-tools/i18n.mjs reviewed it ui.card.button            # read today: one text, or all under that name
-tools/i18n.mjs valid it ui.card.link.unknown         # still right after a small edit: the date stays
-tools/i18n.mjs reread ui.card.link                   # a rule changed: to read again in every language
+tools/i18n.mjs read it ui.card.button.back     # one text, or all under that name
+node --test tests/i18n.test.mjs                # names a text that lost a value or a name, or does not fit
 ```
 
-`reviewed` and `valid` are only for a person who speaks the language, or for whoever types what that
-person said.
+**A new language.**
 
-A text that a person had to correct is marked `"calculable": false`, unless the cause was in its English or
-in its rules and is fixed there.
+1. Take the code Omarchy uses: the folders of `/usr/share/omarchy/default/i18n/`. Read how Omarchy speaks
+   that language, in the `shell.json` of its folder, and `i18n/rejected/<code>.json` if it is there.
+2. Write the three `<code>.json`, with the keys of the `en.json` beside them. The lines of the characters are
+   written again, not translated: the scene is in the reference.
+3. Look at it on the card and in the panel: [See your language](development.md#see-your-language).
+4. Record what you read: `tools/i18n.mjs read <code> ui theme` for everything, or the start of the keys you
+   read. The rest stays `open`, and that is fine: another person can go on, or two checkers.
+5. Write down the [words you turned down](#turned-down-words).
+6. Run the test and open the pull request, with the texts and the records. Say how many people read, and
+   which texts; name nobody. If you read everything, ask for the release: the language shows by itself
+   from the next version after the maintainer's yes.
 
-## The weight of a text
+An agent may write for you, but only you can say `read`. You need no checkers. After a new version, run
+`tools/i18n.mjs status <code>`: nobody will write to you.
 
-Not every text needs a person as much as the others. Each one weighs from 0 to 1, and
-`tools/i18n.mjs status` lists the texts to read from the heaviest. A label is light when many projects write
-it as we do, and heavy when they write it otherwise; it weighs one half when nobody else has it. The
-languages of `readIn` in `WEIGHTS` say how hard a label is anywhere, and the evidence of a language can only
-make it heavier there. A weight says that a label is unusual, never that it is wrong.
+## Write a language nobody here speaks
 
-Some texts weigh 1 whatever other projects do. A label a reviewer contests does, until it is corrected or a
-person reads it. So does every text under a key marked `"calculable": false` in `reference.json`, for one of
-three reasons:
+1. Do steps 1 and 2 above, without the lines of the characters: they wait for a person. After the draft,
+   never before, read the turned-down words of the nearest language, and ask of each one whether the
+   problem exists here too.
+2. `tools/i18n.mjs measure <code>` asks a public server how other free projects write our short labels, in
+   about two minutes; it sends those English labels and the code, nothing else. `status <code>` then says how
+   many of the common ones are among the most used words. When many are not, stop and tell the maintainer.
+3. Give the list to two checkers: two agents of different makers, in separate contexts, with the brief of
+   `.claude/skills/ominous-i18n/review-brief.md`. `tools/i18n.mjs texts <code>` prints the list, and
+   `tools/i18n.mjs texts <code> --blind` the one that the first of them reads before it. With a single checker
+   there is no check: record nothing, and go to 6.
+4. Record the answers before you correct anything: `tools/i18n.mjs checked <code>`, with
+   `--contested <key>...` for the labels that at least one contests. Then correct those labels, or leave one as it
+   is when the reason does not hold, and write down the words they turned down.
+5. Give both the whole list again, and record the answers. What is still contested stays `open`.
+6. Run the test and open the pull request. Name what is contested, with both reasons.
 
-- it is what a character says: no other project says it, and a line that sounds wrong spoils the
-  character;
-- a mistake costs the user a meeting, a setting, or a click on a false link;
-- a person had to correct it in a language already read.
+The language stays `open` in any case: its characters and a few labels wait for a person, or for the
+maintainer.
 
-### The evidence
+## For the maintainer
 
-`i18n/evidence/<code>.json` says how other free software projects translate our short labels. It comes from
-[amaGama](https://amagama-live.translatehouse.org), a public translation memory, and only when somebody asks:
+Your yes is a commit of your own. From somebody else's pull request take no `fallback`, no `same-meaning`,
+no `reopen` and no change of `RELEASED_LANGUAGES`: read the records in its diff.
 
-```bash
-tools/i18n.mjs measure it                            # about two minutes; needs the network
-```
+**A released language is `open`.** For each text, choose one:
 
-It sends the English labels of at most three words, without our names or values, and writes all the
-answers or nothing. Run it for a new language, and again after the English of a short label changes: the old
-evidence no longer counts for it. The tests never use the network.
+| The case | You run |
+|---|---|
+| the English changed, its meaning did not | `tools/i18n.mjs same-meaning <key>`; in doubt, do not |
+| somebody who speaks the language read it | `tools/i18n.mjs read <code> <key>` |
+| nobody can read it, and it does not need a person | an agent writes it again, then steps 3 to 5 above |
+| nobody can read it | `tools/i18n.mjs fallback <key>`: English, in each released language where it is `open`. Record the ones you can read first |
 
-## The status of a language
+**A text is wrong or out of date, and nobody can write it.** `tools/i18n.mjs fallback <code> <key>`, whatever
+its label.
 
-`tools/i18n.mjs status` gives each language one of three statuses, computed from the records; `lacks` in
-that script has the conditions, and `WEIGHTS` the numbers.
+**A pull request with a language.** Ask who read what, and write it in the commit that records it: how
+many people and which texts, no names. Nothing else can prove it. List the language under "To unlock" in
+`README.md` and in `docs/usage.md`; with the first one, `docs/configuration.md` no longer says that none waits.
 
-- `reviewed`: a person has read every heavy text, and nearly all the rest.
-- `partial`: a person has read every heavy text, and two reviewers have passed the other labels; at the first
-  check they contested few.
-- `ai`: anything else.
+**Release a language.** It must not be `open`: `fallback` what nobody can read. Then, in one commit, add it to
+`RELEASED_LANGUAGES`, move it to "Ready to use" in both pages, and say so in `CHANGELOG.md`. Once in a published version it stays: to
+take one out, the next release stops and asks you.
 
-The lines of the characters are heavy, so no language gets past `ai` before a person has read them all. The
-percentage beside the status is about the labels.
+**Something said `read` is not true, or a rule changed.** `tools/i18n.mjs reopen <code> <key>`, or
+`tools/i18n.mjs reopen <key>` in every language.
 
-`i18n/status.json` keeps the last status the maintainer was told. A test fails while the computed one is
-another, and says which language, both statuses and why. Nobody has to read a text to pass it: tell the
-maintainer, then record it.
+**You want to ask a person.** `tools/i18n.mjs texts <code> <key>...` prints a numbered list for them. Send it
+with a picture of the card and one of the panel, and one line on what Ominous is. Then write their
+version and record it as `read`; `reopen` what they did not understand, since its English may be the cause; and
+send them the other labels that the same word changed.
 
-```bash
-tools/i18n.mjs status ui.card.button.join            # before an edit: which languages would change status
-tools/i18n.mjs status --record                       # the maintainer has been told
-```
+**Two people disagree.** Wrong is what a reader misunderstands, or finds clearly unnatural. The rest is
+taste: the current text stays, and no word is turned down.
 
-The command cannot answer for a new text or character, one taken out, a mark, a number of `WEIGHTS` or a new
-language: say that the status can change, and look at `status` afterwards.
+## Turned-down words
 
-## The check by two reviewers
+`i18n/rejected/<code>.json` keeps the words and phrases a language has turned down, under the key of a text
+or the start of several keys: `why`, in English, and `by`, a `person` or the `checkers`. A test fails when one
+of them comes back in those texts. A person may take back what the checkers said, by deleting its line. Do
+not write one down when the correction only adds words to it.
 
-Two reviewers, people or agents, read every label that no person has read. They are of two different makers,
-and work in separate contexts: neither sees what the other says, nor the hints of whoever wrote the texts.
-One of them may be of the maker that wrote them. This rule has no exception: with one reviewer, or two of
-the same maker, there is no check, and the language stays `ai`. A person who reads the texts always takes
-their place.
-
-```bash
-tools/i18n.mjs texts <code> --blind                  # for one of the two, before the full list
-tools/i18n.mjs texts <code>                          # for both: the labels to check, with all their rules
-tools/i18n.mjs checked <code> ui.card.untitled       # both have read them all; at least one contests this
-tools/i18n.mjs checked <code>                        # both have read them all, and contest none
-```
-
-`checked` is refused when there is nothing to check, as in a language a person has read whole.
-
-Give both the same instructions, `.claude/skills/ominous-i18n/review-brief.md`, or the numbers of two languages
-cannot be compared. Record what they contest, correct those labels, then have both read again (`texts` prints
-only what changed) and record that too: until then a corrected label counts as not checked. The result of the first check stays, since after the corrections every label passes. A label they
-still contest goes to a person.
-
-When a person then reads a label the reviewers had passed and changes it, `status` counts it. That count is
-what will tell whether the numbers of `WEIGHTS` are right.
-
-## Rejected words
-
-`i18n/rejected/<code>.json` keeps the words and phrases a language has turned down, under the key of a text or
-the start of several keys: `why`, in English, and `by`, a `person` or the `reviewers`. A test fails when one of
-them comes back in those texts. To use one after all, take its entry out in the same change; what the
-reviewers said, a person may overturn.
-
-Where a lesson goes:
-
-- about what the English means: into the `note` or the `disambiguation` of `reference.json`, for every
-  language;
-- about a word of one language: into its rejected words.
+A lesson about what the English means goes into the `note` or the `disambiguation` of `reference.json`
+instead, for every language.
 
 ## Rules about the rules
 
@@ -202,5 +182,5 @@ which holds for every key below it.
    about other texts has to be split, or moved to the key above.
 3. It is a `must` when a text that breaks it is wrong in any language; otherwise it is a `note`, which
    is advice.
-4. A `must` gets wider only by an explicit decision, and then its texts are read again in every
-   language (`reread`).
+4. A `must` gets wider only by the maintainer's decision, and then its texts are read again in every
+   language (`reopen`).

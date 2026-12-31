@@ -52,6 +52,13 @@ the plugin ID.
 | Breaking | a key renamed, a theme field changed, a command removed | major | minor, with a warning in the changelog |
 | Tooling, tests, CI, skills | `tests/run.sh` | none | none |
 
+**The languages.** Run `tools/i18n.mjs status --check`: it must pass. Then print the table of the last tag and the
+one of today (`git archive <tag> | tar -x -C <a new temporary folder>`, and `tools/i18n.mjs status` in each), and
+show the user what differs. A tag without `tools/i18n.mjs`, or whose `status` does not start with that table's
+heading, has nothing to compare: say so and go on. A language released in the tag and not today stops the
+release until the user decides. A language released since then, and a text that turned to English in a released
+one, go in the changelog. Each language of the table is in `README.md` and in `docs/usage.md`.
+
 The highest class wins. Propose 1.0.0 only when all of these hold: Ominous is public and listed
 on the marketplace, the config keys and the theme format did not change in the last release,
 and nothing planned would break them. Show the user the list, the class of each item and the

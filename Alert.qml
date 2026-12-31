@@ -31,7 +31,7 @@ Item {
   property var shell: null
   property var manifest: null
 
-  readonly property Texts texts: Texts {}
+  readonly property Texts texts: Texts { allowAi: root.allowAiTranslations }
 
   // ---- What the current alert is about (from the payload; see Logic.normalizePayload)
   property bool opened: false
@@ -44,6 +44,7 @@ Item {
   // The recognized join hosts (from the config, cleaned by Logic.hostList), and what the link's
   // host makes of them.
   property var joinHosts: []
+  property bool allowAiTranslations: false
   // The card's monitor (a Quickshell screen), or null while it has none; and the compositor's
   // entry for it, null until Hyprland lists that monitor. The window shows only with both.
   property var targetScreen: null
@@ -177,6 +178,7 @@ Item {
     root.calendar = p.calendar
     root.url = p.url
     root.joinHosts = p.joinHosts
+    root.allowAiTranslations = p.allowAiTranslations
     root.selected = Logic.initialSelection(root.url, root.target.recognized)
     root.dim = p.dim
     root.leadSeconds = p.leadSeconds

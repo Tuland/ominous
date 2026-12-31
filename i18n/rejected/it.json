@@ -25,7 +25,7 @@
   },
   "ui.panel.choice.strategies": {
     "casuale": {"why": "says random, which a later strategy may not be", "by": "person"},
-    "a rotazione": {"why": "says in turn, but a daily strategy keeps one character for the whole day", "by": "reviewers"}
+    "a rotazione": {"why": "says in turn, but a daily strategy keeps one character for the whole day", "by": "checkers"}
   },
   "theme.marine.angry": {
     "diserzione": {"why": "a legal term: nobody shouts it", "by": "person"},

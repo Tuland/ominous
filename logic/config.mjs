@@ -116,7 +116,10 @@ export var CONFIG_FIELDS = [
     schema: { type: "object", maxProperties: MAX_STATE_NAMES, propertyNames: { pattern: THEME_NAME_PATTERN },
               additionalProperties: { type: "object",
                                       properties: PHASES.reduce(function(/** @type {Object<string, *>} */ o, p) { o[p] = { type: "string" }; return o }, {}),
-                                      additionalProperties: false } } }
+                                      additionalProperties: false } } },
+  { key: "allowAiTranslations", default: false,
+    description: "true = also show a language that is not ready to use, such as one written by an AI that no person has checked, when it is Omarchy's.",
+    schema: { type: "boolean" } }
 ]
 
 /** Where the schema of ominous.json is published, for the `$schema` key of the printed config. */
@@ -213,6 +216,7 @@ export var STRATEGY_NAMES = ["shuffle", "daily"]
  * @property {Mode} mode
  * @property {{professional: string, playful: string}} themes  Theme name per mode.
  * @property {Object<string, Lines>} captions  The user's own lines, by theme name.
+ * @property {boolean} allowAiTranslations  Use a language that is not released too (showsLanguage).
  * @property {boolean} onlyWithLink  Alert only for meetings with an https join link.
  * @property {string[]} joinHosts  The base list of hosts whose links are recognized, subdomains
  *     included; the hosts in use are resolveJoinHosts(config).
@@ -520,7 +524,8 @@ export function checkConfig(raw, epoch) {
                 ["fullTenseIntro", checkBoolean], ["returnWhenStarted", checkBoolean], ["mode", checkMode], ["themes", checkThemes],
                 ["captions", checkCaptions],
                 ["onlyWithLink", checkBoolean], ["joinHosts", checkHosts], ["joinHostsAdd", checkHosts],
-                ["joinHostsRemove", checkHosts], ["joinServicesRemove", checkServiceNames]]
+                ["joinHostsRemove", checkHosts], ["joinServicesRemove", checkServiceNames],
+                ["allowAiTranslations", checkBoolean]]
   checks.forEach(function(c) {
     var key = c[0]
     if (raw[key] === undefined) return
