@@ -108,6 +108,7 @@ const records = (name) => existsSync(new URL(name + "/", FOLDER))
 describe("the evidence from other projects", () => {
   for (const [path, { asked, labels }] of records("evidence"))
     test(path + " holds only what the script accepts from outside", () => {
+      const code = path.slice("evidence/".length, -".json".length)
       assert.match(asked, /^\d{4}-\d\d-\d\d$/)
       assert.ok(Object.keys(labels).length > 0)
       for (const [label, { sources, used }] of Object.entries(labels)) {
@@ -115,7 +116,7 @@ describe("the evidence from other projects", () => {
         assert.ok(label === plain(label) && label.length <= 60 && label.search(L.HIDDEN_CHARACTERS) < 0, JSON.stringify(label))
         assert.ok(counts.length >= 1 && counts.length <= 3 && [sources, ...counts].every((n) => Number.isSafeInteger(n) && n > 0), label)
         assert.ok(counts.reduce((sum, n) => sum + n, 0) <= sources, label)
-        for (const text of Object.keys(used)) assert.ok(text.length <= 60 && text === plain(text) && text.search(L.HIDDEN_CHARACTERS) < 0, label)
+        for (const text of Object.keys(used)) assert.ok(text.length <= 60 && text === plain(text, code) && text.search(L.HIDDEN_CHARACTERS) < 0, label)
       }
     })
 })

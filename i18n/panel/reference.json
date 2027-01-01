@@ -52,6 +52,7 @@
   },
   "ui.panel.header.noOmacalFix": {
     "en": "No alerts until you install it from omacal.app or save a calendar export as %1.",
+    "note": "'It' is OmaCal, which the line above names. Shorter, with the same meaning: 'For alerts, install it from...'.",
     "where": "Panel, under 'OmaCal not found', on two lines",
     "max": 110,
     "must": [
@@ -311,6 +312,7 @@
   },
   "ui.panel.note.resetGives": {
     "en": "Set here; “%2” gives %1",
+    "note": "%1 is the value that comes back when the user presses the button, in place of the one chosen here.",
     "where": "Panel, small line under a setting",
     "when": "The user changed a list in the panel",
     "args": {
@@ -729,6 +731,7 @@
   },
   "ui.panel.result.demo": {
     "en": "A demo is running: nothing changed",
+    "note": "'Demo mode' or 'simulation' is fine.",
     "where": "Panel, small line above the settings, after Save or Reset",
     "when": "A demo shows made-up settings, so Save and Reset do nothing",
     "max": 55

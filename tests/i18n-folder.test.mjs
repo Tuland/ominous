@@ -123,6 +123,11 @@ describe("the evidence from other projects", () => {
     assert.equal(plain("né"), "né", "an accent stays")
   })
 
+  test("plain: the capitals of the language", () => {
+    for (const text of ["İptal", "İPTAL", "iptal"]) assert.equal(plain(text, "tr"), "iptal", text)
+    for (const text of ["Kapalı", "KAPALI"]) assert.equal(plain(text, "tr"), "kapalı", text)
+  })
+
   test("what is asked: one exact question for each short label, with a capital", async () => {
     const { questions, waits } = await measured(() => [], { code: "pt-BR" })
     const urls = questions.map((q) => q.url)
@@ -148,6 +153,11 @@ describe("the evidence from other projects", () => {
     assert.deepEqual(tally(rows, "dismiss"), { sources: 13, used: { ignora: 7, chiudi: 4, annulla: 1 } })
     assert.equal(tally([], "dismiss"), undefined)
     assert.deepEqual(tally([row("Dismiss", "__proto__", 2)], "dismiss").sources, 2)
+  })
+
+  test("tally: the capitals of the language, and the English ones of the label", () => {
+    const rows = [row("Disable", "Kapalı", 5), row("DISABLE", "KAPALI", 2), row("Disable", "İptal", 3), row("Disable", "iptal", 1)]
+    assert.deepEqual(tally(rows, "disable", "tr"), { sources: 11, used: { "kapalı": 7, iptal: 4 } })
   })
 
   test("tally: a row that is not a label is left out", () => {
@@ -235,6 +245,15 @@ describe("the weight of a text", () => {
     const folder = world({ ...EASY, es: { title: says("Titolo", 390, 400) } })
     assert.ok(weightOf(folder, "es", TITLE) < 0.05)
     assert.equal(textIn(folder, "es", TITLE).common, true)
+  })
+
+  test("a label counts as the others write it, in the capitals of its language", () => {
+    const folder = world(EASY)
+    for (const area of Object.keys(AREAS)) cpSync(new URL(area + "/it.json", folder), new URL(area + "/tr.json", folder))
+    change(folder, "card/tr.json", (t) => { t[TITLE] = "KAPALI" })
+    writeFileSync(new URL("evidence/tr.json", folder), JSON.stringify({ asked: DAY, labels: { title: { sources: 400, used: { "kapalı": 390 } } } }))
+    assert.ok(weightOf(folder, "tr", TITLE) < 0.05)
+    assert.equal(textIn(folder, "tr", TITLE).common, true)
   })
 
   test("easy elsewhere, not here: the higher of the two", () => {
@@ -992,6 +1011,12 @@ describe("rejected words", () => {
     assert.deepEqual(found({ [KEY]: "Nao" }, { [KEY]: "não" }, "pt-BR"), [])
     assert.equal(found({ [KEY]: "Não" }, { [KEY]: "não" }, "pt-BR").length, 1)
     assert.deepEqual(found({ [KEY]: "Perché no" }, { [KEY]: "perch" }), [])
+  })
+
+  test("the capitals of the language, and two letters that stay two", () => {
+    for (const text of ["İptal", "İPTAL", "Önce iptal"]) assert.ok(hasWords(text, "iptal", "tr"), text)
+    assert.ok(hasWords("KAPALI", "kapalı", "tr"))
+    assert.ok(!hasWords("Kapali", "kapalı", "tr"))
   })
 
   test("free in another text, and inside a longer word", () => {

@@ -203,6 +203,10 @@ plugin SHALL NOT read it.
 - **WHEN** an answer holds a control or direction character, is longer than a label can be, or has no valid count
 - **THEN** that answer is left out
 
+#### Scenario: Capitals of another alphabet
+- **WHEN** a contributor asks for the evidence of Turkish, and some projects write a label "Kapalı" and others "KAPALI"
+- **THEN** they count as one translation, and as the one Ominous uses when its label is "kapalı"
+
 ### Requirement: The weight of a text
 Every text SHALL have a weight from 0 to 1 that says how much it needs a person: low when many projects write it
 as Ominous does, high when they write it otherwise, one half when there is no evidence. A text marked as one that
@@ -296,6 +300,10 @@ tests. The plugin SHALL NOT read this record.
 #### Scenario: A language not shipped yet
 - **WHEN** words are recorded for a language that has no texts in the repository
 - **THEN** the tests check only how the record is written
+
+#### Scenario: The capitals of the language
+- **WHEN** "iptal" is rejected for a Turkish text, and somebody writes "İptal" or "İPTAL" in it
+- **THEN** the tests fail, as Turkish writes "i" in capitals with its dot
 
 ### Requirement: Removed and renamed texts
 When a contributor writes the English files again, a text the English no longer has SHALL leave every language,

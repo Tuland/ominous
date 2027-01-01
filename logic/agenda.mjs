@@ -409,7 +409,7 @@ export var CALENDARS_COMMAND = boundedCommand(omacalScript("calendars --json", C
  * @param {string} text What the command printed.
  * @param {number=} exitCode Its exit code; 0 when left out.
  * @returns {{list: ?{name: string, value: string}[], error: (AgendaError | ""), exitCode?: number}} list: name
- *     as shown, value as `calendars` holds it (lowercase), sorted by name; null when the command
+ *     as shown, value as `calendars` holds it (calendarKey), sorted by name; null when the command
  *     failed. error is "" when the list was read.
  */
 export function parseCalendars(text, exitCode) {

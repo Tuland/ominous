@@ -28,7 +28,7 @@
     "en": "Playful",
     "where": "Card, top right, tiny label left of a switch; shown only while the pointer is on the switch",
     "must": ["Names a tone, the opposite of 'Professional': never promises that it is funny (the reader decides)."],
-    "note": "Switch on: a pixel-art character with funny lines. Switch off: the professional look. Same word as the Playful mode in the bar panel. There it describes both 'Mode' and 'Character': if those have different genders in your language, prefer a word that fits both. Avoid cute or childish words.",
+    "note": "Switch on: a pixel-art character with funny lines. Switch off: the professional look. Same word as the Playful mode in the bar panel. There it describes both 'Mode' and 'Character': if those have different genders in your language, prefer a word that fits both. Avoid cute or childish words. Not the word you use for the relaxed phase.",
     "max": 12, "ideal": 8
   },
 

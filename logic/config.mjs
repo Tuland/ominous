@@ -206,7 +206,7 @@ export var STRATEGY_NAMES = ["shuffle", "daily"]
 
 /**
  * @typedef {Object} Config  ominous.json after normalizeConfig; every field has its default.
- * @property {string[]} calendars  Lowercased calendar names or ids; empty = every calendar.
+ * @property {string[]} calendars  Calendar names or ids, as calendarKey writes them; empty = every calendar.
  * @property {number} leadSeconds  How long before the start the card appears.
  * @property {?number} dim  Veil opacity 0..1, or null for the one of Omarchy's theme.
  * @property {number} tenseSeconds  How long before the start the card turns tense.

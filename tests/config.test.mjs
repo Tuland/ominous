@@ -841,6 +841,20 @@ describe("review caps", () => {
     assert.ok(!/[\u202e\n]/.test(cfg.calendars[0]))
     assert.equal(L.isAlertable(ev, cfg), true)
   })
+
+  test("calendars in ominous.json: any letter case, the Turkish letters included, and no accent lost", () => {
+    const alerts = (written, calendar) => {
+      const r = L.parseConfig(JSON.stringify({ calendars: [written] }))
+      assert.deepEqual([...r.ignored], [], written)
+      return L.isAlertable({ calendar, calendarId: 3, startMs: 1, endMs: 2, title: "t", source: "omacal" }, r.config)
+    }
+    // The last of the first row is what a version before this rule saved for "İş".
+    for (const written of ["iş", "İş", "İŞ", "i\u0307ş"]) assert.equal(alerts(written, "İş"), true, written)
+    for (const written of ["ışık", "Işık", "IŞIK"]) assert.equal(alerts(written, "Işık"), true, written)
+    assert.equal(alerts("WORK", "Work"), true)
+    assert.equal(alerts("Cafe", "Café"), false)
+    assert.equal(alerts("is", "İş"), false)
+  })
 })
 
 describe("save to the config file", () => {

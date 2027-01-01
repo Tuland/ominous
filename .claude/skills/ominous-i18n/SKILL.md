@@ -28,8 +28,7 @@ For both:
 2. Put the answer to a doubt in the `note` of that text, so that nobody asks twice. Propose one also when the same
    reason would hold in another language, or comes back more than once. A note says what is right, never the misreading
    to avoid: one that named a muted microphone made readers think of it.
-3. When somebody could write again a word that was turned down, write it in the turned-down words, with the reason, `by`
-   whoever turned it down.
+3. When somebody could write again a word that was turned down, write it down as the guide says ("Turned-down words").
 4. Run `tests/i18n.test.mjs`, then look at the text on the real card or panel
    (`docs/contributing/development.md`, "See your language") with
    `.claude/skills/ominous-design/screen-checks.md`, before anybody records it.
@@ -42,8 +41,7 @@ For both:
 
 ## Labels
 
-1. Read how Omarchy speaks that language, in the `shell.json` of its folder (how it addresses the reader, its usual
-   words), and the words the language has already turned down (`i18n/rejected/<code>.json`), then write one version.
+1. Read what step 1 of "A new language" in the guide names, also for a single label, then write one version.
 2. Check that one thing has one name. A text read alone sounds right, so put together all the texts
    about the same thing (start from the words in `disambiguation`, and from `docs/glossary.md`) and
    read them in a row. Real case, Brazilian Portuguese: a line spoke of "changes" not saved yet, the
@@ -67,8 +65,9 @@ the maintainer, with the words that missed (`i18n/evidence/<code>.json` has what
 
 ## The check
 
-The checkers are two agents of different makers, in separate contexts. When you cannot have two, there is no check: say
-so, record nothing, and go on with the lines of the characters.
+The checkers are two agents of different makers, in separate contexts, each started in an empty folder outside the
+repository: the brief has all they need. When you cannot have two, there is no check: say so, record nothing, and go on
+with the lines of the characters.
 
 1. Give both the brief in `review-brief.md`, started together. `tools/i18n.mjs texts <code>` prints the list, and with
    `--blind` the one that the first of them reads before it. The labels that need a person are in the list too, and stay
@@ -83,8 +82,8 @@ so, record nothing, and go on with the lines of the characters.
 5. Correct what is still contested. Take a replacement only when its reason holds: a checker may break a length or a
    rule.
 6. Give the same two the whole list again, without the blind one, and ask the question of step 4 again. Then record what
-   they still contest: it stays `open`. How it goes in the pull request: the guide, "Write a language
-   nobody here speaks", step 5.
+   they still contest, which stays `open`; with nothing contested, leave `--contested` out. How it goes in the pull
+   request: the guide, "Write a language nobody here speaks", step 5.
 
 ## Character lines
 
@@ -94,10 +93,9 @@ writes or chooses, and steps 5 and 6 are not needed.
 1. **The type.** Who is this boss, this soldier, for the people who speak that language? One sentence.
 2. **What such a person says.** About ten expressions really in use, each with its source, and what to stay away
    from. The best sources are people who complain about their own office: they are of today, and nobody's work.
-   Series, films and their dubbing give the type and the tone, never a line, a name or a catchphrase. For the
-   soldier, old barracks words that everybody uses now, such as the ones for a slacker. For a language with one file
-   for several countries, a type and words that all of them know. Search in the language itself. For many languages a
-   quick search finds little: before you write that something was not found, make a deeper one and read the pages.
+   Series, films and their dubbing give the type and the tone, never a line, a name or a catchphrase. Search in the
+   language itself. For many languages a quick search finds little: before you write that something was not found,
+   make a deeper one and read the pages.
 3. **Three ideas for each line**, in the character's voice, not three wordings of one. One of them is always plain,
    with no reference. At most one touch of local colour in a line: more sounds like an imitation.
 4. **The filter.** Drop a line that breaks a `must` or the `max`, that sounds wrong said aloud, or that makes people
@@ -105,7 +103,7 @@ writes or chooses, and steps 5 and 6 are not needed.
    `docs/contributing/never-evoke.md` about what you find. Before you drop one for that, read "What is allowed" there; a
    doubt that counts takes the line out before anybody reads it, and with one you are not sure of the line stays in: the
    readers judge. Replace what you dropped.
-5. **Two readers** of different makers, in contexts of their own, new for this job, started together, with their
+5. **Two readers** of different makers, new for this job, started together and as the checkers are, with their
    brief in `review-brief.md`. "The question" in `docs/contributing/never-evoke.md` says what to do with an answer that
    misses a part. When you cannot have two, the maintainer chooses every line.
 6. **The outcome.** First the doubts: a line with one that counts ("How much a doubt weighs" in
@@ -113,9 +111,10 @@ writes or chooses, and steps 5 and 6 are not needed.
    unless a reader hears an imitation in it, or three lines that are not one person. Anything else goes to the
    maintainer before the pull request, a doubt on the bark and a line written by a reader included, once it has passed
    step 4. For each line: what it says word by word, what it recalls there (a punishment of the military service, a
-   cliché of the office), the readers' reasons and your advice. The list opens by saying that every line in it is new
-   and that one stays for each place, the others are dropped. A line you shortened or changed after the readers is one
-   they have not seen: the list says so. "None" from both: one more round of three ideas, then the maintainer.
+   cliché of the office), its length beside its `max`, the readers' reasons and your advice. The list opens by saying
+   that every line in it is new and that one stays for each place, the others are dropped. A line you shortened or
+   changed after the readers is one they have not seen: the list says so. "None" from both: one more round of three
+   ideas, then the maintainer.
 
 The shiba only barks, with one word, so it needs no three ideas: write its three lines, and ask the readers what
 their brief says about it.

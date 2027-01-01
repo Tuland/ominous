@@ -92,8 +92,9 @@ node --test tests/i18n.test.mjs                # names a text that lost a value 
 
 1. Take the code Omarchy uses: the folders of `/usr/share/omarchy/default/i18n/`. Where Omarchy has only the one of a
    country, such as `es-MX`, take the language alone, `es`: it serves every country, and one that needs other words
-   gets a file with only those. Read how Omarchy speaks that language, in the `shell.json` of its folder, and
-   `i18n/rejected/<code>.json` if it is there.
+   gets a file with only those. Read how Omarchy speaks that language, in the `shell.json` of its folder (how it
+   addresses the reader, its usual words), and the words already turned down, in `i18n/rejected/<code>.json` if it is
+   there.
 2. Write the three `<code>.json`, with the keys of the `en.json` beside them. The lines of the characters are
    written again, not translated: the scene is in the reference. Write the words only: Ominous turns the card
    and the panel round for a language written from right to left, keeps each value in its place, and writes its
@@ -120,16 +121,16 @@ get wrong, and the next contributor corrects instead of starting.
 
 1. Write the labels alone, with steps 1 and 2 of "A new language" above, in the order the skill gives
    ([A new language](../../.claude/skills/ominous-i18n/SKILL.md#a-new-language)); the characters are step 4.
-   Write also the labels that need a person: what nobody has read shows only to who asked for it. After the draft,
-   never before, read the turned-down words of the nearest language, and ask of each one whether the problem exists
-   here too.
+   Write also the labels that need a person: what nobody has read shows only to who asked for it. The
+   turned-down words of the nearest language wait for the end of the draft: then ask of each one whether the problem
+   exists here too.
 2. `tools/i18n.mjs measure <code>` asks a public server how other free projects write our short labels, in
    about two minutes; it sends those English labels and the code, nothing else. `status <code>` then says how
    many of the common ones are among the most used words. When many are not, stop and tell the maintainer.
-3. Have the labels read by two checkers: [The check](../../.claude/skills/ominous-i18n/SKILL.md#the-check).
+3. Look at the labels on the card and in the panel ([See your language](development.md#see-your-language)), then have
+   them read by two checkers: [The check](../../.claude/skills/ominous-i18n/SKILL.md#the-check).
 4. Write what the characters say: [Character lines](../../.claude/skills/ominous-i18n/SKILL.md#character-lines).
-5. Look at it on the card and in the panel ([See your language](development.md#see-your-language)), run the test and
-   open the pull request. Name the labels still contested, with both reasons, and give for each line of the characters
+5. Look at the characters on the card, run the test and open the pull request. Name the labels still contested, with both reasons, and give for each line of the characters
    what step 6 of "Character lines" gives the maintainer, who may not speak the language.
 
 The language stays `open` in any case: its characters and a few labels wait for a person, or for the

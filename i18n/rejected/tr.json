@@ -1,0 +1,8 @@
+{
+  "ui.panel.note.resetGives": {
+    "ile": {
+      "why": "after the name of the button it does not say that the value comes back: it reads as the one in use",
+      "by": "checkers"
+    }
+  }
+}

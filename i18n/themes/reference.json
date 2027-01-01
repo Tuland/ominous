@@ -7,7 +7,7 @@
       "No profanity, and no insult about what the reader is: body, origin, sex, intelligence.",
       "No abbreviations; a real acronym, such as AWOL, is fine."
     ],
-    "note": "What a pixel-art character says on the card, one line under the countdown, in playful mode. Three phases: relaxed (the card has just appeared, by default a minute before the start), tense (the start is seconds away), angry (the meeting has started and you are not there). Do not translate: be the character. The English line shows how it speaks in English; it is not a text to carry over. Start from the scene (who speaks, to whom, in what mood) and write what it would say in your language. The joke matters more than the words, so you may move far from the English. What people really say aloud beats the exact term: say the line aloud, and if it sounds like a document, write it again. When a joke leans on something your readers do not know, look for its local equivalent; if none works, say the plain meaning in the character's voice. But go easy on words bent for the joke, such as an office English word with a local ending (Italian 'briffare', from 'to brief'): fewer people understand them, and nobody agrees on the spelling. One that everybody uses, well beyond a single trade, is fine. Local slang is welcome where the country has a file of its own (pt-BR). Relaxed says how calm the character is, not what is in the calendar: 'nothing in sight' is fine, because the card already shows the meeting and a large countdown, and the contrast is part of the joke. Relaxed and tense may speak to everyone, so a plural is fine there. When a line speaks to the reader alone, prefer words that give the reader no gender; if only a gendered word sounds natural in your language, use the generic one. In the angry phase a mild insult is fine when it is about what the reader does (a slacker)."
+    "note": "What a pixel-art character says on the card, one line under the countdown, in playful mode. Three phases: relaxed (the card has just appeared, by default a minute before the start), tense (the start is seconds away), angry (the meeting has started and you are not there). Do not translate: be the character. The English line shows how it speaks in English; it is not a text to carry over. Start from the scene (who speaks, to whom, in what mood) and write what it would say in your language. The joke matters more than the words, so you may move far from the English. What people really say aloud beats the exact term: say the line aloud, and if it sounds like a document, write it again. When a joke leans on something your readers do not know, look for its local equivalent; if none works, say the plain meaning in the character's voice. But go easy on words bent for the joke, such as an office English word with a local ending (Italian 'briffare', from 'to brief'): fewer people understand them, and nobody agrees on the spelling. One that everybody uses, well beyond a single trade, is fine. Local slang is welcome where the country has a file of its own (pt-BR). Relaxed says how calm the character is, not what is in the calendar: 'nothing in sight' is fine, because the card already shows the meeting and a large countdown, and the contrast is part of the joke. Relaxed and tense may speak to everyone, so a plural is fine there. Capitals are a shout: if your script has none, the exclamation marks are enough. When a line speaks to the reader alone, prefer words that give the reader no gender; if only a gendered word sounds natural in your language, use the generic one. In the angry phase a mild insult is fine when it is about what the reader does (a slacker)."
   },
 
   "theme.marine": {
@@ -16,7 +16,7 @@
       "Talks like any soldier on duty: never a motto, an oath, a chant or a war cry of a real army, unit or militia, past or present.",
       "He is in barracks, never in battle: what is coming is an inspection, a superior or trouble, never an attack. What people understand counts, not a single word: a saying everybody uses for trouble on the way is fine, even when it names a weapon."
     ],
-    "note": "Speaker: a soldier in a worn helmet, on guard at the barracks, who fears an inspection more than anything. Clipped, no pleasantries. Use the barracks words everybody in your country knows, from military service or from films about it; leave out the ones that belong to one army or one time."
+    "note": "Speaker: a soldier in a worn helmet, on guard at the barracks, who fears an inspection more than anything. Clipped, no pleasantries. Use the barracks words everybody in your country knows, old ones too when people still say them: from military service, from films about it or, where few people serve, from guards at a gate and roll calls at school or at work. Leave out the ones that belong to one army or one time."
   },
   "theme.marine.relaxed": {
     "en": "All clear.",
@@ -43,7 +43,7 @@
 
   "theme.shiba": {
     "must": ["It only barks, with the same word in all three phases; the one exception is the 'Wow' of the relaxed phase."],
-    "note": "Speaker: a red shiba dog. Use the everyday word for a dog's bark in your language (Italian 'bau', Spanish 'guau', Japanese 'ワン'). Only the punctuation and the capitals change with its mood, so keep them (a capital first, all capitals when angry); if your script has no capitals, the exclamation marks are enough."
+    "note": "Speaker: a red shiba dog. Use the everyday word for a dog's bark in your language (Italian 'bau', Spanish 'guau', Japanese 'ワン'). Only the punctuation and the capitals change with its mood, so keep them (a capital first, all capitals when angry)."
   },
   "theme.shiba.relaxed": {
     "en": "Woof. Wow.",
@@ -76,7 +76,7 @@
     "where": "Card, line under the countdown",
     "when": "Relaxed: a smug smile, the card has just appeared",
     "must": ["No circles, and nobody walks back."],
-    "note": "Empty jargon for 'we will talk about it again later'. He speaks to everyone, so a plural greeting is fine. He puts it off and is pleased with himself. A statement, not a question: he starts asking only in the tense phase.",
+    "note": "Empty jargon for 'we will talk about it again later'. He puts it off and is pleased with himself. A statement, not a question: he starts asking only in the tense phase.",
     "max": 59, "ideal": 40
   },
   "theme.boss.tense": {
@@ -91,7 +91,7 @@
     "where": "Card, line under the countdown",
     "when": "Angry: red face, smoke, he yells",
     "must": ["Says that you are late again."],
-    "note": "You should feel guilty. The reason can change (the team waiting, money being lost). A sour question first, then he snaps: capitals only on the words he shouts, never on the whole line; if your script has no capitals, an exclamation mark is enough.",
+    "note": "You should feel guilty. The reason can change (the team waiting, money being lost). A sour question first, then he snaps: capitals only on the words he shouts, never on the whole line.",
     "max": 59, "ideal": 40
   }
 }

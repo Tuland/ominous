@@ -6,7 +6,7 @@ only when you ask it to: **Save to config file** in the bar panel, or `omarchy-s
 
 | Key | Panel | Default | Meaning |
 |---|---|---|---|
-| `calendars` | Calendars | `[]` | Calendar names or ids (as `omacal calendars` lists them) that alert, at most 64. Empty = all. |
+| `calendars` | Calendars | `[]` | Calendar names or ids (as `omacal calendars` lists them) that alert, at most 64. Empty = all. Capital and small letters are the same, and the Turkish `İ`, `i`, `I` and `ı` are one letter. |
 | `onlyWithLink` | Only meetings with a link | `false` | `true` = alert only for meetings with a join link (an `https://` conference link from OmaCal). A link written only in the location does not count. |
 | `joinHosts` | — | 17 meeting hosts, see below | The meeting hosts where Join is selected first (subdomains included). Your list **replaces** the default; to change it a little, use the three keys below. |
 | `joinServicesRemove` | Join hosts | `[]` | Meeting services to take out of `joinHosts`, by name: all their hosts go. See [Join hosts](#join-hosts). |

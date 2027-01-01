@@ -145,8 +145,10 @@ The card and the bar panel, tooltips and questions included, are in the language
 | German | `de` |
 | Spanish | `es` |
 | French | `fr` |
+| Indonesian | `id` |
 | Dutch | `nl` |
 | Polish | `pl` |
+| Turkish | `tr` |
 | Ukrainian | `uk` |
 
 These were written by an AI and no person has checked them, so a text may be wrong.

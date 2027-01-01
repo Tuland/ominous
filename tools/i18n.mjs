@@ -54,7 +54,7 @@ import { writeOrCheck } from "./generated.mjs"
  * @property {boolean} contested  At least one of them contests it.
  */
 /** @typedef {{first?: {labels: number, contested: number}, labels?: Object<string, Checked>}} Check  The record of the checks of a language. */
-/** @typedef {{texts: Object<string, Entry>, record: Object<string, Reading>, evidence: Object<string, Evidence>, check: Check}} Language */
+/** @typedef {{code: string, texts: Object<string, Entry>, record: Object<string, Reading>, evidence: Object<string, Evidence>, check: Check}} Language */
 /**
  * @typedef {Object} Known  What is known of a text in a language.
  * @property {string} key
@@ -194,7 +194,7 @@ function writeRecord(path, folder, text) {
 }
 
 /** @param {string} code @param {URL} folder @returns {Language} */
-const languageIn = (code, folder) => ({ texts: allAreas((area) => readJson(area + "/" + code + ".json", folder)),
+const languageIn = (code, folder) => ({ code, texts: allAreas((area) => readJson(area + "/" + code + ".json", folder)),
                                         record: readJson("read/" + code + ".json", folder),
                                         evidence: readJson("evidence/" + code + ".json", folder).labels ?? {},
                                         check: readJson("checks/" + code + ".json", folder) })
@@ -385,9 +385,10 @@ const RETRIES = [3, 8]
  * (`_Save`, `S&ave`, `(S)`), no ellipsis or final mark.
  *
  * @param {string} text
+ * @param {string} [code] Its language, whose capitals it has: Turkish "İptal" is "iptal".
  * @returns {string}
  */
-export const plain = (text) => text.normalize("NFC").replace(/\([_&]?\p{L}\)|[_&](?=\p{L})/gu, "").toLowerCase()
+export const plain = (text, code = "en") => text.normalize("NFC").replace(/\([_&]?\p{L}\)|[_&](?=\p{L})/gu, "").toLocaleLowerCase(code)
   .replace(/…|\.\.\./g, "").replace(/\s+/g, " ").replace(/^[ .:!?。：！？]+|[ .:!?。：！？]+$/g, "")
 
 /** @param {Entry} en @returns {boolean} At most three words, with no value and no line break. */
@@ -402,15 +403,17 @@ const isLabel = (text) => typeof text === "string" && text.length <= LABEL_MAX &
  *
  * @param {*[]} rows The answer: a source, its target and how many projects have them, in each.
  * @param {string} label Ours, in English.
+ * @param {string} [code] The language of the targets.
  * @returns {Evidence | undefined} undefined when no row is left.
  */
-export function tally(rows, label) {
+export function tally(rows, label, code = "en") {
   /** @type {Map<string, number>} */
   const projects = new Map()
   for (const row of rows) {
     const { source, target, sources_count: count } = row ?? {}
     if (!isLabel(source) || !isLabel(target) || plain(source) !== plain(label) || !Number.isSafeInteger(count) || count < 1) continue
-    projects.set(plain(target), (projects.get(plain(target)) ?? 0) + count)
+    const text = plain(target, code)
+    projects.set(text, (projects.get(text) ?? 0) + count)
   }
   if (projects.size === 0) return undefined
   const all = [...projects].sort(([a, m], [b, n]) => n - m || (a < b ? -1 : 1))
@@ -474,7 +477,7 @@ export async function measure(code, today, folder = FOLDER, ask = fetch, wait = 
     // Most projects write a label with a capital, and the server tells "Title" from "title".
     const url = SERVER + code.replaceAll("-", "_") + "/unit/" + encodeURIComponent(label[0].toUpperCase() + label.slice(1)) + "?min_similarity=100&max_candidates=30"
     const rows = await rowsAt(url, ask, wait).catch((e) => { throw new Error("no evidence written, \"" + label + "\" failed: " + e.message) })
-    const evidence = tally(rows, label)
+    const evidence = tally(rows, label, code)
     if (evidence) found[label] = evidence
     await wait(PAUSE)
   }
@@ -494,11 +497,11 @@ export async function measure(code, today, folder = FOLDER, ask = fetch, wait = 
  * @param {Entry} en
  * @returns {number | undefined} undefined without evidence.
  */
-function measured({ texts, evidence }, key, en) {
+function measured({ code, texts, evidence }, key, en) {
   const found = /** @type {Evidence | undefined} */ (typeof en === "string" ? valueOf(evidence, plain(en)) : undefined)
   if (!found) return undefined
   const ours = texts[key]
-  const share = (typeof ours === "string" ? valueOf(found.used, plain(ours)) ?? 0 : 0) / found.sources
+  const share = (typeof ours === "string" ? valueOf(found.used, plain(ours, code)) ?? 0 : 0) / found.sources
   const spread = 1.96 ** 2 / found.sources
   return 1 - (share + spread / 2) / (1 + spread)
 }
@@ -562,7 +565,7 @@ export function knownTexts(code, folder = FOLDER) {
     const everywhere = needsPerson ? 1 : readIn.reduce((sum, other) => sum + (measured(other, key, en) ?? WEIGHTS.unknown), 0) / readIn.length
     const here = Object.hasOwn(language.texts, key) ? measured(language, key, en) : undefined
     const common = everywhere < WEIGHTS.common && here !== undefined
-      ? { common: Object.hasOwn(language.evidence[plain(/** @type {string} */ (en))].used, plain(String(language.texts[key]))) } : {}
+      ? { common: Object.hasOwn(language.evidence[plain(/** @type {string} */ (en))].used, plain(String(language.texts[key]), code)) } : {}
     const { label, why } = labelOf(language, key, en, needsPerson)
     return { key, label, why, ...common, weight: why === "contested" ? 1 : Math.max(everywhere, here ?? 0) }
   })

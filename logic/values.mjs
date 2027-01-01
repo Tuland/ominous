@@ -206,13 +206,15 @@ export function cleanCaption(text) { return cleanText(text, 80) }
 
 /**
  * How `calendars` holds a calendar name or id, and how a meeting's is compared with it: one
- * cleaned line (cleanText), trimmed and lowercase. The menu, the file and the agenda agree on it.
+ * cleaned line (cleanText), trimmed, lowercase, with one "i" for the four Turkish ones. The menu, the
+ * file and the agenda agree on it. Turkish has an i with a dot and one without, each with its capital
+ * (İ i, I ı), and lower case takes them for other languages' letters; a name does not say its language.
  *
  * @param {string} name A name or id; untrusted.
  * @returns {string}
  */
 export function calendarKey(name) {
-  return cleanText(name, CALENDAR_TEXT_MAX).trim().toLowerCase()
+  return cleanText(name, CALENDAR_TEXT_MAX).trim().toLowerCase().replace(/i\u0307|\u0131/g, "i")
 }
 
 /** The most calendars the panel offers. */

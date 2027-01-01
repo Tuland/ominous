@@ -849,6 +849,12 @@ describe("calendars for the bar panel", () => {
     assert.deepEqual(plain(out), { list: [{ name: "Family", value: "family" }, { name: "Work@Example.com", value: "work@example.com" }], error: "" })
   })
 
+  test("two names that differ only in a Turkish letter: the first", () => {
+    const { list: found } = L.parseCalendars(list([{ id: 1, summary: "Işık" }, { id: 2, summary: "IŞIK" }, { id: 3, summary: "İş" }]))
+    assert.deepEqual(plain(found.map((c) => c.name)).sort(), ["Işık", "İş"])
+    assert.deepEqual(plain(found.map((c) => c.value)).sort(), ["işik", "iş"].sort())
+  })
+
   test("a hostile name is one cleaned line", () => {
     const [c] = L.parseCalendars(list([{ id: 1, summary: "a‮b\nc" + "x".repeat(200) }])).list
     assert.ok(!/[‮\n]/.test(c.name))

@@ -272,6 +272,16 @@ describe("bar panel model", () => {
     }
   })
 
+  test("calendars: a name written in another letter case is the calendar ticked, the Turkish letters included", () => {
+    const calendarList = L.parseCalendars(JSON.stringify({ data: [{ id: 1, summary: "Işık" }, { id: 2, summary: "Team" }] })).list
+    for (const written of ["ışık", "IŞIK", "Işık"]) {
+      const cals = row(V.panelModel(T, status({ calendarList, config: L.parseConfig(JSON.stringify({ calendars: [written] })).config }), now), "calendars")
+      assert.equal(cals.menu.length, 2, written + " is not one more calendar")
+      assert.equal(cals.display, "1 / 2")
+      assert.deepEqual(plain(cals.value), [cals.menu.find((c) => c.label === "Işık").value])
+    }
+  })
+
   test("calendars: OmaCal's names and the config's, cleaned to one line; empty means all", () => {
     const calendarList = [{ name: "Team\u202e", value: "team" }, { name: "Family", value: "family" }, { bad: 1 }]
     const m = V.panelModel(T, status({ calendarList, config: { ...L.normalizeConfig({}), calendars: ["a\u202eb", "x\ny", '<img src="https://example.invalid/x">'] } }), now)

@@ -23,8 +23,9 @@ export const wrappedLines = (text, room = PANEL_LINE) => text.split(" ").reduce(
 }, [""]).filter((line) => line !== "").length
 
 /**
- * Whether a text has a word or a phrase: whole words one after the other, in lower case. The words
- * are the language's own: `\b` takes an accented letter for a space, and Japanese writes none.
+ * Whether a text has a word or a phrase: whole words one after the other, in the lower case of the
+ * language (Turkish "İptal" is "iptal"). The words are the language's own: `\b` takes an accented
+ * letter for a space, and Japanese writes none.
  *
  * @param {string} text
  * @param {string} phrase
@@ -33,7 +34,7 @@ export const wrappedLines = (text, room = PANEL_LINE) => text.split(" ").reduce(
  */
 export function hasWords(text, phrase, code) {
   const segmenter = new Intl.Segmenter(code, { granularity: "word" })
-  const [all, some] = [text, phrase].map((of) => [...segmenter.segment(of.normalize("NFC").toLowerCase())].filter((s) => s.isWordLike).map((s) => s.segment))
+  const [all, some] = [text, phrase].map((of) => [...segmenter.segment(of.normalize("NFC").toLocaleLowerCase(code))].filter((s) => s.isWordLike).map((s) => s.segment))
   return some.length > 0 && all.some((_, i) => some.every((word, j) => all[i + j] === word))
 }
 
