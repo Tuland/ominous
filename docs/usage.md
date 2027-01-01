@@ -148,16 +148,20 @@ The card and the bar panel, tooltips and questions included, are in the language
 | French | `fr` |
 | Hindi | `hi` |
 | Indonesian | `id` |
+| Japanese | `ja` |
+| Korean | `ko` |
 | Dutch | `nl` |
 | Polish | `pl` |
 | Turkish | `tr` |
 | Ukrainian | `uk` |
 | Urdu | `ur` |
+| Chinese (Simplified) | `zh-CN` |
 
 These were written by an AI and no person has checked them, so a text may be wrong.
 To use one when it is Omarchy's language, put `"allowAiTranslations": true` in [`ominous.json`](configuration.md). The
 bar panel follows at once; **Test card** shows a card. Take the key out to go back to English. Spanish and Arabic
-are one for every country: Spanish shows with `omarchy language es-MX` too.
+are one for every country: Spanish shows with `omarchy language es-MX` too. Chinese is the simplified one: with
+`omarchy language zh-TW` Ominous stays in English.
 
 A text with no translation yet is in English, and in some languages the soldier, `marine`, speaks English on purpose.
 All in English after an update? Restart the shell: `omarchy restart shell`.

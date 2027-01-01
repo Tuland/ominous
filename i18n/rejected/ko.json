@@ -1,0 +1,44 @@
+{
+  "ui.card.notice.declined": {
+    "거절됨": {
+      "why": "reads as refused by somebody else, and it was the reader who said no",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.seconds.before": {
+    "초 전": {
+      "why": "counts back from the name before it, not from the meeting",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.note.omacalChoice": {
+    "OmaCal에서 선택한": {
+      "why": "says that the choice was made in OmaCal",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.note.pool": {
+    "둘은": {
+      "why": "reads as two given characters, not as a minimum",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.result.savedUncleared": {
+    "저장했지만": {
+      "why": "joins what follows: the file, not the settings, would be saved",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.result.nothingUncleared": {
+    "없지만": {
+      "why": "joins what follows: nothing to save in that file",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.host.bad": {
+    "사이트 이름": {
+      "why": "a site's title may be any word: what counts is its address",
+      "by": "checkers"
+    }
+  }
+}

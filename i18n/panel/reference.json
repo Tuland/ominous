@@ -3,12 +3,12 @@
     "must": [
       "A mark that stands for the name of a button or a setting keeps quotation marks around it, your language's as Omarchy writes them (English “ ”, German „ “, French « », Japanese 「 」). The name itself comes from that control's own text: never write it out."
     ],
-    "note": "The settings panel that opens from the bomb in the bar. Narrow: a text that is too long is cut with an ellipsis. The card has three phases (relaxed, tense, angry): a sentence says 'the tense phase'; a label, where space is short, says the short word alone.",
+    "note": "The settings panel that opens from the bomb in the bar. Narrow: a text that is too long is cut with an ellipsis, but one whose max is 110 wraps on a second line, 55 on each. The card has three phases (relaxed, tense, angry): a sentence says 'the tense phase'; a label, where space is short, says the short word alone. Pick one plain word for the card, such as 'alert', and use it in every text.",
     "disambiguation": {
       "card": "the alert in the middle of the screen, not a playing card or a bank card",
       "character": "the figure drawn on the card, such as the marine, not a letter",
       "config": "the file ominous.json, not the settings as a whole. If your language has one word for both (Portuguese 'configuração'), say 'file' when you mean the file",
-      "here": "in this panel: 'set here', 'made here' and 'changed here' are one thing. Beside a file's name say 'here in the panel', well apart from 'in the file'",
+      "here": "in this panel, not in the file the text has just named: 'set here', 'made here' and 'changed here' are one thing. Beside a file's name say 'here in the panel', well apart from 'in the file'",
       "host": "the address of a site, such as meet.google.com, not the person who runs the meeting",
       "pool": "the characters that can be picked, not a swimming pool",
       "reset": "go back to the value of ominous.json, or to the default. Not restart, and not restore a copy saved earlier. If your language has a word for each (Portuguese 'redefinição' and 'restauração'), take the first, the same as on the button",
@@ -56,9 +56,6 @@
     "note": "'It' is OmaCal, which the line above names. Shorter, with the same meaning: 'For alerts, install it from...'.",
     "where": "Panel, under 'OmaCal not found', on two lines",
     "max": 110,
-    "must": [
-      "omacal.app stays as it is."
-    ],
     "args": {
       "%1": {
         "is": "the path of the calendar file",
@@ -79,7 +76,9 @@
     "en": "Calendar file, from today",
     "where": "Panel, second small line under the title",
     "when": "The file was exported today",
-    "note": "Exported today, not 'from today on'.",
+    "disambiguation": {
+      "from today": "exported today, not 'from today on'"
+    },
     "max": 55
   },
   "ui.panel.file.days": {
@@ -100,21 +99,18 @@
   "ui.panel.file.tooLarge": {
     "en": "Calendar file too large: export fewer meetings",
     "where": "Panel, second small line under the title",
-    "max": 110,
-    "note": "It wraps on a second line."
+    "max": 110
   },
   "ui.panel.file.unreadable": {
     "en": "Calendar file unreadable: export it again",
     "where": "Panel, second small line under the title",
-    "max": 110,
-    "note": "It wraps on a second line."
+    "max": 110
   },
   "ui.panel.file.timedOut": {
     "en": "Calendar file timed out: trying again every minute",
     "where": "Panel, second small line under the title",
     "when": "Reading the file took too long, so it was stopped",
-    "max": 110,
-    "note": "It wraps on a second line."
+    "max": 110
   },
   "ui.panel.unsaved": {
     "en": "Settings not yet in ominous.json: open “%1” to save them",
@@ -127,8 +123,7 @@
         "example": "More settings"
       }
     },
-    "max": 110,
-    "note": "It wraps on a second line."
+    "max": 110
   },
   "ui.panel.section": {
     "note": "Small bold title over a group of settings."
@@ -147,13 +142,15 @@
   "ui.panel.section.timing": {
     "en": "Timing",
     "where": "Panel, section title",
-    "note": "When the card appears and when it turns tense. Not the rhythm of music.",
+    "note": "When the card appears and when it turns tense.",
+    "disambiguation": {
+      "Timing": "when things happen, not the rhythm of music"
+    },
     "max": 30
   },
   "ui.panel.section.card": {
     "en": "Card",
     "where": "Panel, section title",
-    "note": "The card is the alert in the middle of the screen. Pick one plain word for it, such as 'alert', and use it in every text.",
     "max": 30
   },
   "ui.panel.row": {
@@ -193,7 +190,7 @@
   "ui.panel.row.playful": {
     "en": "Playful character",
     "where": "Panel, name of a setting",
-    "note": "Who appears on the card in the playful mode. 'Character' alone is enough, unless the section has the same title.",
+    "note": "Who appears on the card in the playful mode. 'Character' alone is enough.",
     "max": 30
   },
   "ui.panel.row.next": {
@@ -209,7 +206,7 @@
     "max": 30
   },
   "ui.panel.seconds": {
-    "note": "One line: name, Reset, a number field, then the unit. In the name a verb alone ('Appears') sounds cut short.",
+    "note": "One line: name, Reset, a number field, then the unit. In the name a verb alone ('Appears') sounds cut short. The seconds count back from the meeting: where the unit follows a name (Japanese, Korean), choose the two words so that the whole row says it (Korean '초 전부터', from that many seconds before).",
     "group": {
       "max": 25,
       "lines": [
@@ -243,7 +240,10 @@
   "ui.panel.row.fullTenseIntro": {
     "en": "Full tense animation",
     "where": "Panel, name of a setting",
-    "note": "A switch: the tense phase starts a little earlier, so its first animation is seen whole. What is whole is the animation, not the tension."
+    "note": "A switch: the tense phase starts a little earlier, so its first animation is seen whole.",
+    "disambiguation": {
+      "Full": "what is whole is the animation, not the tension"
+    }
   },
   "ui.panel.row.dim": {
     "en": "Veil",
@@ -336,13 +336,15 @@
     "en": "Your OmaCal calendar choice is kept",
     "where": "Panel, small line under Calendars",
     "when": "The calendar file is in use: the calendars chosen before come back with OmaCal",
+    "disambiguation": {
+      "OmaCal calendar choice": "which of OmaCal's calendars the user ticked here in the panel; nothing is chosen in OmaCal"
+    },
     "max": 55
   },
   "ui.panel.note.pool": {
     "en": "Untick a character to leave it out; two always stay in.",
     "where": "Panel, small line under 'Picked from'",
-    "max": 110,
-    "note": "One line is 55; a longer text wraps on a second line."
+    "max": 110
   },
   "ui.panel.choice": {
     "note": "Two buttons side by side, or an entry of a menu."
@@ -368,7 +370,7 @@
   "ui.panel.choice.characters": {
     "en": "Characters",
     "where": "Panel, one of two buttons side by side",
-    "note": "The user picks one character, always the same. It answers 'who appears?' together with the other button, ui.panel.choice.strategies: two words of the same kind, such as 'fixed' and 'automatic'. Not 'only one', as if a single character existed.",
+    "note": "The user picks one of several characters, and it is always that one. It answers 'who appears?' together with the other button, ui.panel.choice.strategies: two words of the same kind, such as 'fixed' and 'automatic'.",
     "max": 20
   },
   "ui.panel.choice.strategies": {
@@ -384,7 +386,10 @@
   "ui.panel.choice.theme": {
     "en": "Default",
     "where": "Panel, one of two buttons side by side",
-    "note": "How dark Omarchy's theme makes the screen, not the character's: the tooltip ui.panel.tip.dim says where it comes from.",
+    "note": "The tooltip ui.panel.tip.dim says where it comes from.",
+    "disambiguation": {
+      "Default": "how dark Omarchy's theme makes the screen, not the theme of a character"
+    },
     "max": 20
   },
   "ui.panel.choice.custom": {
@@ -406,18 +411,12 @@
   "ui.panel.host.add": {
     "en": "Add host, such as meet.example.com",
     "where": "Panel, grey text in an empty field",
-    "must": [
-      "meet.example.com stays as it is."
-    ],
     "max": 43
   },
   "ui.panel.host.bad": {
     "en": "Not a host name. Example: meet.example.com",
     "where": "Panel, small line under that field",
     "when": "The user typed something that is not a site's name: a whole link, one word without a dot, a text with spaces",
-    "must": [
-      "meet.example.com stays as it is."
-    ],
     "max": 55
   },
   "ui.panel.button": {
@@ -426,7 +425,7 @@
   "ui.panel.button.reset": {
     "en": "Reset",
     "where": "Panel, beside a setting changed here; also the button that confirms ui.panel.ask.reset",
-    "note": "Gives back the value from before the change. Prefer the word your language's programs use."
+    "note": "Prefer the word your language's programs use."
   },
   "ui.panel.button.more": {
     "en": "More settings",
@@ -477,7 +476,7 @@
     "max": 20
   },
   "ui.panel.tip": {
-    "note": "A tooltip: whole sentences, wrapped by itself. No limit, but about as long as the English. When it names a button or a setting, use your own text for it."
+    "note": "A tooltip: whole sentences, wrapped by itself. No limit, but about as long as the English."
   },
   "ui.panel.tip.joinHosts": {
     "en": "Meeting sites where Join is the first choice on the card.",
@@ -563,7 +562,9 @@
   "ui.panel.tip.test": {
     "en": "A made-up meeting one minute away: all three phases in a minute. “%1” is for real meetings.",
     "where": "Panel, tooltip of 'Test card'",
-    "note": "The meeting starts a minute from now; it does not have a minute left.",
+    "disambiguation": {
+      "one minute away": "the meeting starts a minute from now; it does not have a minute left"
+    },
     "args": {
       "%1": {
         "is": "the name of a setting",
@@ -576,7 +577,7 @@
     "en": "Opens ominous.json in your editor. To change from the file a setting made here, save or reset it first.",
     "where": "Panel, tooltip of 'Open config'",
     "disambiguation": {
-      "change from the file": "write another value for that setting in ominous.json"
+      "change from the file": "write another value for that setting in ominous.json; not put the file in place of the setting"
     }
   },
   "ui.panel.ask": {
@@ -723,7 +724,9 @@
     "en": "Not all reset: could not clear %1",
     "where": "Panel, small line above the settings, after Save or Reset",
     "when": "As the one before, but the panel's own copy could not be emptied",
-    "note": "Some were reset and some were not: not 'none was'.",
+    "disambiguation": {
+      "Not all": "some were reset and some were not; not 'none was'"
+    },
     "args": {
       "%1": {
         "is": "the file or files, joined by commas",

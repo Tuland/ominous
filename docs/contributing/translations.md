@@ -98,8 +98,8 @@ node --test tests/i18n.test.mjs                # names a text that lost a value 
 1. Take the code Omarchy uses: the folders of `/usr/share/omarchy/default/i18n/`. Where Omarchy has only the one of a
    country, such as `es-MX`, take the language alone, `es`: it serves every country, and one that needs other words
    gets a file with only those. Read how Omarchy speaks that language, in the `shell.json` of its folder (how it
-   addresses the reader, its usual words, its punctuation), and the words already turned down, in
-   `i18n/rejected/<code>.json` if it is there.
+   addresses the reader, its usual words, its punctuation: this is for the labels, a character speaks as he would), and
+   the words already turned down, in `i18n/rejected/<code>.json` if it is there.
 2. Write the three `<code>.json`, with the keys of the `en.json` beside them, but the ones of a `fallback`. The lines of the characters are
    written again, not translated: the scene is in the reference. Write the words only: Ominous turns the card
    and the panel round for a language written from right to left, keeps each value in its place, and writes its
@@ -190,10 +190,10 @@ taste: the current text stays, and no word is turned down.
 
 `i18n/rejected/<code>.json` keeps the words and phrases a language has turned down, under the key of a text
 or the start of several keys: `why`, in English, and `by`, a `person` or the `checkers`. A test fails when one
-of them comes back in those texts. It looks for whole words: where an article or "and" is glued to the word (Arabic),
-write it down with those too. A person may take back what the checkers said, by deleting its line. Do
-not write one down when the correction only adds words to it, nor when the text was dropped for what it
-[evokes](never-evoke.md): the file would print it.
+of them comes back in those texts. It looks for whole words: where a language glues an article, a particle or an
+ending to the word (Arabic, Korean, Turkish), write it down in those forms too. A person may take back what the
+checkers said, by deleting its line. Do not write one down when the correction only adds words to it, nor when the
+text was dropped for what it [evokes](never-evoke.md): the file would print it.
 
 ## Where a lesson goes
 
@@ -202,13 +202,13 @@ corrects a sentence, it takes that sentence's place.
 
 | What was learned | Its one place |
 |---|---|
-| an English word that can be read in two ways | its `disambiguation` in `reference.json`, the shortest key over the texts that use it |
+| an English word or phrase that can be read in two ways | its `disambiguation` in `reference.json`, the shortest key over the texts that use it |
 | what else an English text means, a rule or advice on a text | the `note` or the `must` in `reference.json`, the shortest key where it holds ([Rules about the rules](#rules-about-the-rules)) |
 | a word that is wrong in one language | `i18n/rejected/<code>.json` ([Turned-down words](#turned-down-words)) |
 | a step or a label, for whoever works on the texts | this page |
 | how an agent does a step, or asks another | the [ominous-i18n skill](../../.claude/skills/ominous-i18n/SKILL.md) and its briefs |
 | what no text may bring to mind, and who decides | [What Ominous never evokes](never-evoke.md) |
-| how a script looks on the screen | [Screen checks](../../.claude/skills/ominous-design/screen-checks.md) |
+| how the letters of a script are drawn on the screen | [Screen checks](../../.claude/skills/ominous-design/screen-checks.md) |
 | a defect a machine can see, or a limit of what a test sees | the test, or the comment beside it |
 | what a user has to know | [Using Ominous](../usage.md) |
 | a number that explains one decision | the design of its change, in `openspec/changes/` |
@@ -221,8 +221,10 @@ which holds for every key below it.
 1. One rule is written in one place: the shortest key where it always holds.
 2. A longer key adds a rule or makes one tighter; it never makes an exception. A rule with an "if"
    about other texts has to be split, or moved to the key above.
-3. It is a `must` when a text that breaks it is wrong in any language; otherwise it is a `note`, which
-   is advice.
+3. It is a `disambiguation` when an English word or phrase can be read in two ways: it says the right one and names the
+   other, and only one that people really take: a note that named a muted microphone made readers think of it. It is a
+   `must` when a text that breaks it is wrong in any language. Otherwise it is a `note`, which is advice, also on what to
+   leave out.
 4. A `must` gets wider only by the maintainer's decision, and then its texts are read again in every
    language (`reopen`). A new `must`, or a tighter one: the texts are searched for what breaks it, and the
    maintainer decides on each.

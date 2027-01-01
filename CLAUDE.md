@@ -25,7 +25,8 @@ goes: `docs/contributing/design.md`. Notes for agents:
   before and after. The labels: `docs/contributing/translations.md`.
 - Texts in every language, and the names and art of the characters, follow `docs/contributing/never-evoke.md`
   (politics, real wars and tragedies, religion, hatred). Whoever reviews a text, a name or a drawing is asked the
-  question of that page. Never write a dropped phrase in the repository.
+  question of that page. Never write a dropped phrase in the repository, nor who or what it recalls, nor why it is at
+  risk (`docs/contributing/never-evoke.md`, "What to write down").
 - UI strings and docs use the terms of `docs/glossary.md`; a change that adds or renames a
   user-facing term updates it (`tests/docs.test.mjs` checks the panel labels and retired terms).
 - No personal or employer data anywhere: no real emails, calendar names, meeting links, home

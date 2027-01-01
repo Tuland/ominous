@@ -10,8 +10,8 @@ can also show a different character on each card: see [random characters](#rando
 |---|---|---|
 | `classic` | professional | No art. The phase color on the countdown and a thin progress bar along the bottom edge. |
 | `marine` | playful on [older installs](configuration.md#defaults-across-versions); the fallback when a playful theme cannot be used | A soldier in a worn helmet and camouflage, drawn as a 40x40 bust: calm → a standoff, eyes darting, a sweat drop and one close-up on his stare → his eyes catch fire, flames and sparks rise around him, and he alternates a short burst of maniacal laughter with a longer furious yell. "All clear." / "Look sharp." / "YOU'RE AWOL, MARINE!" |
-| `shiba` | | A red shiba, drawn as a 40x40 bust: content → worried, eyes darting, a sweat drop and one close-up → night falls, its eyes light up, and it barks and snarls in a lightning storm, each strike lighting it. "woof. wow." / "woof?" / "WOOF! WOOF!" |
-| `boss` | | An older office manager in a suit, drawn as a 40x40 bust: smug → holding his temper, eyes darting, a sweat drop and one close-up → red climbs his face like mercury, smoke rises off him, and he yells, then scowls, while an anger mark trembles over his head. "Let's circle back." / "Can you see my screen?" / "Late again? The whole team is waiting." |
+| `shiba` | | A red shiba, drawn as a 40x40 bust: content → worried, eyes darting, a sweat drop and one close-up → night falls, its eyes light up, and it barks and snarls in a lightning storm, each strike lighting it. "Woof. Wow." / "Woof?" / "WOOF! WOOF!" |
+| `boss` | | An older office manager in a suit, drawn as a 40x40 bust: smug → holding his temper, eyes darting, a sweat drop and one close-up → red climbs his face like mercury, smoke rises off him, and he yells, then scowls, while an anger mark trembles over his head. "Let's circle back." / "Can you see my screen?" / "Late again? THE WHOLE TEAM IS WAITING!" |
 
 In the playful themes the character stands still while relaxed, fidgets when tense and animates
 faster once angry, with a jolt when it gets angry (or, for a character with an angry intro, when

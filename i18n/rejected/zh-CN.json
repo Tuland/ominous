@@ -1,0 +1,38 @@
+{
+  "ui.card.countdown.started": {
+    "已开始": {
+      "why": "with a time such as 12:34 it reads as the hour of the start",
+      "by": "checkers"
+    }
+  },
+  "ui.card.link.lookalike": {
+    "网站名称": {
+      "why": "a site's title may have any letter: what counts is its address",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.note.omacalChoice": {
+    "在 OmaCal 中选择": {
+      "why": "says that the choice was made in OmaCal",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.host.bad": {
+    "网站名称": {
+      "why": "a site's title may have any letter: what counts is its address",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.tip.joinHosts": {
+    "在这些会议网站上": {
+      "why": "reads as if the alert showed on those sites",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.tip.openConfig": {
+    "改在文件中更改": {
+      "why": "the same word twice with two meanings: one stops and reads again",
+      "by": "checkers"
+    }
+  }
+}

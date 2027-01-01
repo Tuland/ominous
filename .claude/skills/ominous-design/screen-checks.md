@@ -22,8 +22,8 @@ proves nothing. Take the hard cases, not only the usual one:
   local edit of `demoStatus` or of the panel's `reply`, undone after and compared with a copy.
 - **Each language**: the longest one, not English.
 - **Each kind of script**, with `OMINOUS_SHOOT_LANG`: one from right to left (Arabic), one that hangs its letters from a
-  line (Hindi); with trial texts in `i18n/`, taken out after, one with digits of its own (Persian) and one without spaces
-  (Japanese); and Hebrew, Arabic or Hindi calendar text on an English card.
+  line (Hindi), one without spaces (Japanese); with trial texts in `i18n/`, taken out after, one with digits of its own
+  (Persian); and Hebrew, Arabic or Hindi calendar text on an English card.
 
 ## On each picture
 

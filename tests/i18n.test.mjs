@@ -7,13 +7,15 @@ import { existsSync, readdirSync, statSync } from "node:fs"
 import { describe, test } from "node:test"
 import { FOLDER, WEIGHTS, allAreas, english, generated, languages, plain, readJson } from "../tools/i18n.mjs"
 import { L, V, read } from "./helpers.mjs"
-import { FILE_MAX, hasWords, problems, wrappedLines } from "./language-checks.mjs"
+import { FILE_MAX, hasWords, problems, rulesProblems, wrappedLines } from "./language-checks.mjs"
 
 describe("the English texts", () => {
   for (const [path, text] of Object.entries(generated()))
     test(path + " matches its reference", () => {
       assert.equal(read(path), text, path + " is out of date: run tools/i18n.mjs")
     })
+
+  test("the rules of the texts are well written", () => { assert.deepEqual(rulesProblems(), []) })
 
   test("each text says how long it may be, alone or in a group, but the tooltips and the questions", () => {
     for (const area of ["card", "panel", "themes"]) {
@@ -32,6 +34,8 @@ describe("the English texts", () => {
     assert.equal(rules["ui.panel.header.noOmacalFix"].args["%1"].example, "~/" + L.CALENDAR_FILE_PATH, "measured with the real path")
     assert.equal(wrappedLines("x".repeat(50) + " " + "y".repeat(50) + " " + "z".repeat(50)), 3, "the count itself")
     assert.equal(wrappedLines("one line"), 1)
+    assert.deepEqual([27, 28, 54, 55].map((letters) => wrappedLines("会".repeat(letters))), [1, 2, 2, 3], "no space, and 2 columns for each letter")
+    assert.deepEqual(["会", "회"].map((letter) => wrappedLines(Array(4).fill(letter.repeat(20)).join(" "))), [3, 4], "Korean breaks at its spaces alone")
   })
 })
 

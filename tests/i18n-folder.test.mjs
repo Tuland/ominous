@@ -10,7 +10,7 @@ import { after, describe, test } from "node:test"
 import { pathToFileURL } from "node:url"
 import { AREAS, WEIGHTS, allAreas, blindList, english, fallBack, keepMeaning, knownTexts, languageLabel, languages, listForPerson, listToCheck, measure, openTexts, plain, readJson, recordCheck, recordRead, reopen, report, table, tally, textsOf } from "../tools/i18n.mjs"
 import { L } from "../tools/logic.mjs"
-import { FILE_MAX, hasWords, problems } from "./language-checks.mjs"
+import { FILE_MAX, hasWords, problems, rulesProblems } from "./language-checks.mjs"
 
 const temporary = mkdtempSync(join(tmpdir(), "ominous-i18n-"))
 after(() => rmSync(temporary, { recursive: true, force: true }))
@@ -57,6 +57,20 @@ const refused = (folder, call, said) => {
   assert.deepEqual(allFiles(folder), before, "a refused command writes nothing")
 }
 
+describe("a wrong rule is named", () => {
+  const cases = [
+    ["an attribute with a wrong name", "card/reference.json", (r) => { r["ui.card.untitled"].notes = "x" }, ["card/reference.json ui.card.untitled: no attribute 'notes'"]],
+    ["the same under a start of several keys", "reference.json", (r) => { r.ui = { disambiguations: { title: "x" } } }, ["reference.json ui: no attribute 'disambiguations'"]],
+    ["a word that no text has", "card/reference.json", (r) => { r["ui.card.button"].disambiguation = { dismiss: "x", zebra: "x" } }, ["card/reference.json ui.card.button: no English text has 'zebra'"]],
+    ["a word of another text", "card/reference.json", (r) => { r["ui.card.untitled"].disambiguation = { dismiss: "x" } }, ["card/reference.json ui.card.untitled: no English text has 'dismiss'"]],
+    ["a rule for nothing", "card/reference.json", (r) => { r["ui.card.nowhere"] = { note: "x" } }, ["card/reference.json ui.card.nowhere: neither a text nor the start of one"]],
+    ["a rule in the file of another area", "card/reference.json", (r) => { r["ui.panel"] = { note: "x" } }, ["card/reference.json ui.panel: neither a text nor the start of one"]]
+  ]
+  for (const [name, file, edit, said] of cases) test(name, () => { assert.deepEqual(rulesProblems(copyWith({ [file]: edit })), said) })
+
+  test("nothing to say of the sample", () => { assert.deepEqual(rulesProblems(SAMPLE), []) })
+})
+
 describe("a wrong language is named", () => {
   /** The check, the Italian file it is tried on, the edit, and what the problems must say. */
   const cases = [
@@ -68,10 +82,14 @@ describe("a wrong language is named", () => {
     ["a plural form missing", "panel/it.json", (t) => { delete t["ui.panel.value.changes"].one }, "it ui.panel.value.changes: no plural form 'one'"],
     ["no plural forms", "panel/it.json", (t) => { t["ui.panel.value.changes"] = "%1 modifiche" }, "it ui.panel.value.changes: no plural forms"],
     ["a name translated", "panel/it.json", (t) => { t["ui.panel.header.starting"] = "Minaccioso si sta avviando" }, "it ui.panel.header.starting: lost the name Ominous"],
-    ["a text too long", "card/it.json", (t) => { t["ui.card.aside.keyboardFree"] = "x".repeat(200) }, "it ui.card.aside.keyboardFree: 200 characters, at most 60"],
+    ["a text too long", "card/it.json", (t) => { t["ui.card.aside.keyboardFree"] = "x".repeat(200) }, "it ui.card.aside.keyboardFree: 200 columns, at most 60"],
+    ["a Japanese text, 2 columns for each letter", "card/it.json", (t) => { t["ui.card.aside.keyboardFree"] = "カード".repeat(10) + "。" }, "it ui.card.aside.keyboardFree: 62 columns, at most 60"],
+    ["a Korean text with a name: 34 columns, and 27 more", "card/it.json", (t) => { t["ui.card.aside.keyboardFree"] = "회회회회회 ominous.json 회회회회회" + "x".repeat(27) }, "it ui.card.aside.keyboardFree: 61 columns, at most 60"],
+    ["Chinese between signs of every language: 10 columns, and 51 more", "card/it.json", (t) => { t["ui.card.aside.keyboardFree"] = "“会会会会”" + "x".repeat(51) }, "it ui.card.aside.keyboardFree: 61 columns, at most 60"],
     ["a text too long only with its longest value", "card/it.json", (t) => { t["ui.card.field.calendar"] = "x".repeat(40) }, "it ui.card.notice.changed: "],
     ["a line of buttons too long", "card/it.json", (t) => { t["ui.card.button.dismiss"] = "Chiudi questo avviso adesso" }, "it ui.card.button: a line of "],
     ["a panel text on three lines", "panel/it.json", (t) => { t["ui.panel.file.tooLarge"] = Array(3).fill("x".repeat(35)).join(" ") }, "it ui.panel.file.tooLarge: too many lines: "],
+    ["a panel text on three lines, without a space", "panel/it.json", (t) => { t["ui.panel.file.tooLarge"] = "会".repeat(55) }, "it ui.panel.file.tooLarge: too many lines: "],
     ["a direction override", "card/it.json", (t) => { t["ui.card.untitled"] = "Riu\u202enione" }, "it ui.card.untitled: a control or direction character"],
     ["a line break", "card/it.json", (t) => { t["ui.card.untitled"] = "Riu\nnione" }, "it ui.card.untitled: not the line breaks of the English"],
     ["a file too large", "themes/it.json", (t) => { t["theme.boss.angry"] = "x".repeat(FILE_MAX) }, "it themes/it.json: over 65536 bytes"],
@@ -1078,5 +1096,12 @@ describe("rejected words", () => {
   test("a language that writes no spaces", () => {
     assert.ok(hasWords("設定を保存しました", "保存", "ja"))
     assert.ok(!hasWords("設定を開く", "保存", "ja"))
+    assert.ok(hasWords("打开会议室", "会议", "zh-CN"), "two words for the test, in a longer one")
+  })
+
+  test("a particle glued to the word makes another word", () => {
+    assert.ok(hasWords("회의 시작", "회의", "ko"))
+    assert.ok(!hasWords("회의를 시작합니다", "회의", "ko"))
+    assert.ok(hasWords("회의를 시작합니다", "회의를", "ko"))
   })
 })

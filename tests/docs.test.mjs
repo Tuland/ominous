@@ -25,16 +25,18 @@ describe("README", () => {
   // A language with texts that neither page lists is no failure here, or the pull request of whoever
   // wrote it would be red: the release looks for it.
   test("lists the languages by code, and usage.md with their names: the ones ready to use, and the ones to unlock when there are any", () => {
-    const name = new Intl.DisplayNames("en", { type: "language" })
+    const names = new Intl.DisplayNames("en", { type: "language" })
+    // For this code it names a country; Omarchy names the script, which is what tells the two Chinese languages apart.
+    const nameOf = (code) => code === "zh-CN" ? "Chinese (Simplified)" : names.of(code)
     const usage = read("docs/usage.md")
     /** What the README lists after a heading in bold; undefined without the heading. */
     const inReadme = (heading) => readme.match(new RegExp("^\\*\\*" + heading + "\\b.*$", "m"))?.[0].match(/`(.*)`$/)?.[1].split(", ") ?? (readme.includes("**" + heading) ? [] : undefined)
     /** The rows of the table of usage.md with that heading; undefined without the table. */
     const inUsage = (heading) => usage.split("| " + heading + " | Code |\n|---|---|\n")[1]?.split("\n\n")[0].split("\n").map((row) => row.match(/^\| (.+) \| `(.+)` \|$/)?.slice(1))
     assert.deepEqual(inReadme("Ready to use"), ["en", ...L.RELEASED_LANGUAGES])
-    assert.deepEqual(inUsage("Ready to use"), ["en", ...L.RELEASED_LANGUAGES].map((code) => [name.of(code), code]))
+    assert.deepEqual(inUsage("Ready to use"), ["en", ...L.RELEASED_LANGUAGES].map((code) => [nameOf(code), code]))
     const waiting = inReadme("To unlock")
-    assert.deepEqual(inUsage("To unlock"), waiting?.map((code) => [name.of(code), code]))
+    assert.deepEqual(inUsage("To unlock"), waiting?.map((code) => [nameOf(code), code]))
     if (waiting === undefined) return
     assert.ok(waiting.length > 0, "\"To unlock\" is empty")
     for (const code of waiting) assert.ok(languages().includes(code) && !L.RELEASED_LANGUAGES.includes(code), code + " is released, or has no texts")
@@ -117,6 +119,14 @@ describe("docs", () => {
     const md = read("docs/themes.md")
     for (const f of readdirSync(new URL("../themes/", import.meta.url)).filter((f) => f.endsWith(".json")))
       assert.ok(md.includes("| `" + f.replace(".json", "") + "` |"), "themes.md lists " + f)
+  })
+
+  test("themes.md quotes what each shipped character says today", () => {
+    for (const name of new Set(Object.keys(TEXTS).filter((key) => key.startsWith("theme.")).map((key) => key.split(".")[1]))) {
+      const row = read("docs/themes.md").split("\n").find((line) => line.startsWith("| `" + name + "` |"))
+      const said = Object.values(V.characterLines(T, name)).map((line) => JSON.stringify(line)).join(" / ")
+      assert.ok(row?.includes(said), name + ": " + said)
+    }
   })
 })
 
@@ -242,6 +252,7 @@ describe("one home per rule", () => {
     ["Before a breaking change starts", ".claude/skills/ominous-release/SKILL.md"],   // after an archive
     ["relaxed 1; tense 3", ".claude/skills/ominous-theme/SKILL.md"],                  // film counts
     ["never makes an exception", "docs/contributing/translations.md"],                // the rules about the rules
+    ["a note that named a muted microphone", "docs/contributing/translations.md"],     // what a note says, and what a disambiguation
     ["a line dropped once is not dropped everywhere", "docs/contributing/never-evoke.md"], // what no text or drawing evokes
     ["none of their slogans", "docs/contributing/never-evoke.md"],                    // its list, which the briefs take from there
     ["What do you know that supports this", ".claude/skills/ominous-i18n/SKILL.md"],  // the check of the labels

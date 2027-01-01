@@ -2,29 +2,41 @@
 // language of a folder and names what is wrong with it. A text missing, or read by nobody, is no
 // fault of form: tools/i18n.mjs status says which. English is checked too, against its own rules.
 import { statSync } from "node:fs"
-import { AREAS, FOLDER, allAreas, english, goneIn, readJson } from "../tools/i18n.mjs"
+import { AREAS, FOLDER, allAreas, english, goneIn, isUnder, readJson } from "../tools/i18n.mjs"
 import { L } from "../tools/logic.mjs"
 
 /** The largest translation file, in bytes: the shell reads it whole, with no limit of its own. */
 export const FILE_MAX = 64 * 1024
-/** Characters on a line of the panel's small texts: its width beside the scroll bar, in the default font. */
+/** Columns on a line of the panel's small texts: its width beside the scroll bar, in the default font. */
 export const PANEL_LINE = 55
 
 /** A text's forms: itself, or one per plural category. */
 const forms = (entry) => typeof entry === "string" ? [entry] : Object.values(entry)
 /**
- * A text's length in characters, signs over and under a letter included. On the screen Arabic, Hindi and Urdu take less
- * room than this says; Tamil takes more, and a Chinese, Japanese or Korean character, 1 here, takes the 2 columns of
- * `i18n/reference.json`: a text in one of these that passes here may still be cut, so look at it.
+ * The letters of Chinese and Japanese, their own signs and the full-width forms, for a regular expression. By ranges,
+ * since Unicode gives "ー", "・" and "￥" to no script; "“" and "…" are not here, as the Latin font draws them. The old
+ * half-width Korean letters count as wide with the others: no text has them.
  */
-const width = (text) => [...text].length
+const CHINESE_JAPANESE = "\\u3000-\\u30FF\\uFF01-\\uFF60\\uFFE0-\\uFFE6\\p{Script=Han}"
+const WIDE = new RegExp("[" + CHINESE_JAPANESE + "\\p{Script=Hangul}]", "gu")
+/**
+ * What stays on one line: one of those letters, or a word. Korean is wide too, and its lines break at the spaces alone: a
+ * Korean word wider than the line, which nobody writes, would count as one line and be cut.
+ */
+const UNBROKEN = new RegExp(" *(?:[" + CHINESE_JAPANESE + "]|[^ " + CHINESE_JAPANESE + "]+)", "gu")
+/**
+ * A text's length in columns, signs over and under a letter included: a Chinese, Japanese or Korean character takes 2, as
+ * `i18n/reference.json` says. On the screen they take a little less, and so do Arabic, Hindi and Urdu; Tamil takes more:
+ * a text that passes here may still be cut, so look at it.
+ */
+const width = (text) => [...text].length + (text.match(WIDE) ?? []).length
 const longest = (texts) => texts.reduce((a, b) => width(b) > width(a) ? b : a, "")
 const marks = (text) => [...new Set(text.match(/%[1-9]/g))].sort().join(" ")
 
-/** How many lines a text takes when it wraps between words. */
-export const wrappedLines = (text, room = PANEL_LINE) => text.split(" ").reduce((all, word) => {
-  const longer = all[all.length - 1] + " " + word
-  return width(longer) <= room ? [...all.slice(0, -1), longer] : [...all, word]
+/** How many lines a text takes when it wraps, between words and beside a Chinese or Japanese letter. */
+export const wrappedLines = (text, room = PANEL_LINE) => (text.match(UNBROKEN) ?? []).reduce((all, piece) => {
+  const longer = all[all.length - 1] + piece
+  return width(longer) <= room ? [...all.slice(0, -1), longer] : [...all, piece.trimStart()]
 }, [""]).filter((line) => line !== "").length
 
 /**
@@ -69,7 +81,7 @@ function miswrittenIn(code, folder) {
 
 /** The texts that have a word or a phrase turned down for them, as [key, what is wrong]. */
 const rejectedIn = (code, folder, texts) => Object.entries(readJson("rejected/" + code + ".json", folder)).flatMap(([start, words]) =>
-  Object.keys(texts).filter((key) => key === start || key.startsWith(start + ".")).flatMap((key) =>
+  Object.keys(texts).filter((key) => isUnder(key, start)).flatMap((key) =>
     Object.entries(words).filter(([word]) => forms(texts[key]).some((text) => hasWords(text, word, code))).map(([word, { why }]) => [key, L.cleanText("has the rejected '" + word + "': " + why, 300)])))
 
 /** The marks that stand for other texts of the same language: the longest they can become there. */
@@ -77,6 +89,32 @@ const OWN_TEXTS = {
   "ui.card.notice.changed": { "%1": (starting) => starting("ui.card.field.").join(", ") },
   "ui.card.notice.closing": { "%1": (starting) => longest(starting("ui.card.notice.", ["ui.card.notice.changed", "ui.card.notice.closing"])) },
   "ui.panel.note.resetGives": { "%1": (starting) => longest(starting("ui.panel.value.")) }
+}
+
+/** What a rule may say of a text, or of the texts whose keys start with its own. */
+const ATTRIBUTES = ["en", "where", "when", "max", "ideal", "args", "group", "needsPerson", "must", "note", "disambiguation"]
+
+/**
+ * What is wrong with the form of the rules, in the `reference.json` files. Whether a rule is where it should be, or says
+ * what is needed, only who reads it can tell.
+ *
+ * @param {URL} [folder] i18n/, or a test's copy of it.
+ * @returns {string[]} One line per problem, naming the file and the key; empty when the rules are right.
+ */
+export function rulesProblems(folder = FOLDER) {
+  return ["", ...Object.keys(AREAS)].flatMap((area) => {
+    const file = (area && area + "/") + "reference.json"
+    const texts = area ? english(area, folder) : allAreas((each) => english(each, folder))
+    // "names" is the list of what stays as it is; the empty key holds for every text.
+    return Object.entries(readJson(file, folder)).filter(([start]) => start !== "names").flatMap(([start, rules]) => {
+      const held = Object.keys(texts).filter((key) => start === "" || isUnder(key, start)).flatMap((key) => forms(texts[key])).map((text) => text.toLowerCase())
+      return [
+        ...Object.keys(rules).filter((name) => !ATTRIBUTES.includes(name)).map((name) => "no attribute '" + name + "'"),
+        ...held.length === 0 ? ["neither a text nor the start of one"] : [],
+        ...Object.keys(rules.disambiguation ?? {}).filter((word) => !held.some((text) => text.includes(word.toLowerCase()))).map((word) => "no English text has '" + word + "'")
+      ].map((what) => file + " " + start + ": " + what)
+    })
+  })
 }
 
 /**
@@ -125,14 +163,14 @@ export function problems(code, folder = FOLDER) {
     }
     const { max } = rules[key]
     for (const text of max ? filled(key) : []) {
-      if (width(text) > max) say(key, width(text) + " characters, at most " + max + ": " + text)
+      if (width(text) > max) say(key, width(text) + " columns, at most " + max + ": " + text)
       if (key.startsWith("ui.panel.") && max > PANEL_LINE && wrappedLines(text) > Math.ceil(max / PANEL_LINE)) say(key, "too many lines: " + text)
     }
   }
   for (const [start, { group }] of Object.entries(rules)) {
     for (const line of group ? group.lines : []) {
       const shown = line.replace(/\{([^}]+)\}/g, (_, key) => Object.hasOwn(en, key) ? longest(filled(key)) : "")
-      if (width(shown) > group.max) say(start, "a line of " + width(shown) + " characters, at most " + group.max + ": " + shown)
+      if (width(shown) > group.max) say(start, "a line of " + width(shown) + " columns, at most " + group.max + ": " + shown)
     }
   }
   return found

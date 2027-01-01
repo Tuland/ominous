@@ -97,7 +97,7 @@ describe("the replies the service built", () => {
   })
 })
 
-// Design of texts-out-of-logic, decision 5: the panel's line holds 55 characters.
+// Design of texts-out-of-logic, decision 5: the panel's line holds 55 columns.
 describe("the panel's line after a save or a reset", () => {
   const FILE = "state.json"
 

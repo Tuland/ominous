@@ -8,7 +8,7 @@ description: Write, correct or review a translation of Ominous, or change an Eng
 Who does what, the labels, the files and the commands are in `docs/contributing/translations.md`; the
 rules of each text are in `i18n/reference.json` and in the `reference.json` of its area
 (`i18n/card/reference.json`, `i18n/panel/reference.json`, `i18n/themes/reference.json`). Read those first: this
-skill states no rule of its own, only the steps.
+skill has only the steps, and how to weigh what the readers answer.
 
 Find your role in the guide's first table before anything else. An agent is a **Developer** when the
 English changes, a **Writer** when nobody who speaks the language is there, a **Checker** when it was given
@@ -25,11 +25,9 @@ There are two kinds of text, and two different jobs:
 For both:
 
 1. In doubt, write the best draft and report the doubt; never hide it behind an English word.
-2. What the work taught goes in its one place: the guide, "Where a lesson goes". The answer to a doubt is a `note`, or
-   a `disambiguation` when an English word can be read in two ways, so that nobody asks twice; propose one also when the
-   same reason would hold in another language, or comes back more than once. Look for such a word in what several
-   languages turned down. A note says what is right, never the misreading to avoid: one that named a muted microphone made
-   readers think of it.
+2. What the work taught goes in its one place: the guide, "Where a lesson goes". Write down the answer to a doubt, so
+   that nobody asks twice; propose it also when the same reason would hold in another language, or comes back more than
+   once. Look for such a word in what several languages turned down.
 3. Run `tests/i18n.test.mjs`, then look at the text on the real card or panel
    (`docs/contributing/development.md`, "See your language") with
    `.claude/skills/ominous-design/screen-checks.md`, before anybody records it.
@@ -67,8 +65,9 @@ the maintainer, with the words that missed (`i18n/evidence/<code>.json` has what
 ## The check
 
 The checkers are two agents of different makers, in separate contexts, each started in an empty folder outside the
-repository: the brief has all they need. When you cannot have two, there is no check: say so, record nothing, and go on
-with the lines of the characters.
+repository: the brief has all they need. A helper started from your own session is not one: it sees a part of your
+conversation. When you cannot have two, there is no check: say so, record nothing, and go on with the lines of the
+characters.
 
 1. Give both the brief in `review-brief.md`, started together. `tools/i18n.mjs texts <code>` prints the list, and with
    `--blind` the one that the first of them reads before it. The labels that need a person are in the list too, and stay
@@ -89,35 +88,66 @@ with the lines of the characters.
 ## Character lines
 
 Three phases of one character are one job: write them together. With a person who speaks the language, that person
-writes or chooses, and steps 5 and 6 are not needed.
+writes or chooses; steps 5 and 6 are then the maintainer's, before the merge.
 
 1. **The type.** Who is this boss, this soldier, for the people who speak that language? One sentence.
 2. **What such a person says.** About ten expressions really in use, each with its source. What to stay away from
-   goes to the maintainer in private, never in the repository ("What to write down" in `docs/contributing/never-evoke.md`). The
-   best sources are people who complain about their own office: they are of today, and nobody's work.
-   Series, films and their dubbing give the type and the tone, never a line, a name or a catchphrase. Search in the
-   language itself. For many languages a quick search finds little: before you write that something was not found,
-   make a deeper one and read the pages.
+   goes to the maintainer in private, never in the repository ("What to write down" in
+   `docs/contributing/never-evoke.md`). The best sources are people who complain about their own office: they are of
+   today, and nobody's work.
+   Series, films and their dubbing give the type and the tone, never a name or a catchphrase. For the boss they may
+   give a line too, when you find it said in two places that depend neither on each other nor on the work; the rules of
+   the soldier forbid it. Search in the language itself. For many languages a quick search finds little: before you
+   write that something was not found, make a deeper one and read the pages.
 3. **Three ideas for each line**, in the character's voice, not three wordings of one. One of them is always plain,
    with no reference. At most one touch of local colour in a line: more sounds like an imitation.
-4. **The filter.** Drop a line that breaks a `must` or the `max`, that sounds wrong said aloud, or that makes people
-   think of one film, series or song. Search each line that is left on the web, and answer the question of
+4. **The filter.** Drop a line that breaks a `must` or the `max`, or that sounds wrong said aloud. Search each line that
+   is left on the web, and answer the question of
    `docs/contributing/never-evoke.md` about what you find. Before you drop one for that, read "What is allowed" there; a
    doubt that counts takes the line out before anybody reads it, and with one you are not sure of the line stays in: the
    readers judge. Replace what you dropped.
 5. **Two readers** of different makers, new for this job, started together and as the checkers are, with their
    brief in `review-brief.md`. "The question" in `docs/contributing/never-evoke.md` says what to do with an answer that
    misses a part. When you cannot have two, the maintainer chooses every line.
+
+   **The cold test** is their first message, for the boss and the soldier. Before they hear of the character, both get
+   every line that passed the filter, whatever its source, in mixed order with three very famous lines and three plain
+   sentences of that language, and the brief "What does it recall?".
+
+   - A line is out when it repeats the words of one work or one person, the same or nearly, and one reader says that
+     many people of that country would think of it: for the boss, before anything else; for the soldier, also after. A
+     line that only recalls one, by a word or a tone, is a doubt, and so is one that the same reader calls an everyday
+     phrase as well, whatever comes first. A kind of person that many works have used is not a work, nor is a way of
+     talking that people make fun of: for the boss that is what you are looking for.
+   - A meme takes no line out, not even with its words: it is a doubt, and the list says where it comes from, how old
+     it is, whether the line works for who does not know it, and whether a private person is behind it, filmed by
+     chance: then advise against it.
+   - An author or a person dead for more than a hundred years takes no line out: the line goes in the maintainer's list
+     with the name. Check the date, and that the words are the old ones: those of a later translation or film are
+     judged as any other work. The question of `docs/contributing/never-evoke.md` is asked as for any other line.
+   - A line is out when both say that nobody says it any more, whatever it recalls. Any other answer on who says it
+     today goes beside the line in the list. What only the young say may sound old in two years: look for pages with a
+     date. What people of a certain age say may be just right for the boss.
+   - Every other answer takes nothing out: what is not "everyday phrase" goes in the maintainer's list as a doubt, with
+     whether the line works for who does not know what it recalls. A doubt of this test never counts in step 6: it is
+     for the maintainer alone.
+   - A reader who misses one of the famous lines, or gives a plain sentence to a work, is not to be relied on in that
+     language: none of its answers takes a line out, what it names is a doubt, its "everyday phrase" proves nothing,
+     and the list says so. The other reader decides alone on what a line recalls; "nobody any more", which needs both,
+     then takes nothing out.
+
+   The famous lines are somebody else's: choose them yourself, and never write them, nor a work that was named, in the
+   repository.
 6. **The outcome.** First the doubts: a line with one that counts ("How much a doubt weighs" in
    `docs/contributing/never-evoke.md`) is out, whatever the other reader says. Then the same choice from both stays,
    unless a reader hears an imitation in it, or three lines that are not one person. Anything else goes to the
    maintainer before the pull request, a doubt on the bark and a line written by a reader included, once it has passed
    step 4. For each line: what it says word by word, what it recalls there (a punishment of the military service, a
-   cliché of the office), its length beside its `max`, the readers' reasons, every doubt they named, the ones that do
-   not count too, and your advice. This list is private: nothing of what a line recalls goes in the pull request. It
-   opens by saying that every line in it is new and that one stays for each place, the others are dropped. A line you
-   shortened or changed after the readers is one they have not seen: the list says so. "None" from both: one more round
-   of three ideas, then the maintainer.
+   cliché of the office), who says it today, its length beside its `max`, the readers' reasons, every doubt they named,
+   the ones that do not count too, and your advice. This list is private: nothing of what a line recalls goes in the
+   pull request. It opens by saying that every line in it is new and that one stays for each place, the others are
+   dropped. A line you shortened or changed after the readers is one they have not seen: the list says so. "None" from
+   both: one more round of three ideas, then the maintainer.
 
 The shiba only barks, with one word, so it needs no three ideas: write its three lines, and ask the readers what
 their brief says about it.

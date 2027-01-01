@@ -50,7 +50,10 @@
     "where": "Card, the largest text",
     "when": "After the start; changes every second",
     "must": ["The subject is the meeting: the words agree with it."],
-    "note": "Past the ideal length the text gets smaller. Say how long ago the meeting started: 12:34 is minutes and seconds.",
+    "note": "Past the ideal length the text gets smaller. Say how long ago the meeting started, with words that go with a length of time.",
+    "disambiguation": {
+      "%1 ago": "12:34 is the minutes and seconds since the start, not the hour of the day at which it started"
+    },
     "args": { "%1": { "is": "minutes and seconds since the start", "example": "12:34" } },
     "max": 22, "ideal": 17
   },
@@ -116,7 +119,9 @@
       "%2": { "is": "seconds left", "example": "15" }
     },
     "must": ["What closes is the card, not the meeting."],
-    "note": "The s is for seconds. %2 counts down: it is not a time of day.",
+    "disambiguation": {
+      "in %2 s": "the seconds left, counting down, not a time of day; the s is for seconds"
+    },
     "max": 59
   },
 
@@ -159,12 +164,15 @@
     "en": "Back",
     "where": "Card, third button, in place of Next monitor",
     "when": "The card is on the other monitor",
-    "must": ["Not 'previous page'."],
-    "note": "Brings the card back to the monitor it was moved from. The button is on the other one, so a word for 'here' names the wrong monitor. Where the word for 'screen' is also a page of an app, say 'monitor'.",
+    "disambiguation": {
+      "Back": "the card goes back to the monitor it was moved from; not 'previous page'"
+    },
+    "note": "The button is on the other monitor, so a word for 'here' names the wrong monitor. Where the word for 'screen' is also a page of an app, say 'monitor'.",
     "ideal": 8
   },
 
   "ui.card.link": {
+    "must": ["A security warning: clear before elegant, no abbreviations."],
     "note": "One bold line over the buttons, always in view; it wraps, so a longer text is fine. The site is on the Join button right below. URL and not address: the place, a few lines above, can be a street address."
   },
   "ui.card.link.unknown": {
@@ -172,8 +180,7 @@
     "needsPerson": true,
     "where": "Card, line over the buttons",
     "max": 110,
-    "when": "The meeting's link goes to a site Ominous does not know",
-    "must": ["A security warning: clear before elegant, no abbreviations."]
+    "when": "The meeting's link goes to a site Ominous does not know"
   },
   "ui.card.link.lookalike": {
     "en": "Possible fake URL: unusual letters.",
@@ -181,11 +188,11 @@
     "where": "Same line, in place of ui.card.link.unknown",
     "max": 110,
     "when": "The site's name has letters outside plain ASCII, such as a Cyrillic a that passes for a Latin a",
-    "must": ["A security warning: clear before elegant, no abbreviations.", "It is clear that the URL is what may be fake, not the warning or the meeting."],
+    "must": ["It is clear that the URL is what may be fake, not the warning or the meeting."],
     "disambiguation": {
       "fake": "made to look like the address of another site, to deceive; not 'untrue' and not 'wrong'"
     },
-    "note": "Where your language has another alphabet, its own letters are not unusual: say that the name of the site has letters that are not Latin."
+    "note": "Where your language has another alphabet, its own letters are not unusual: say that the URL has letters that are not Latin."
   },
 
   "ui.card.hint": {
@@ -208,8 +215,9 @@
     "en": "Keyboard free",
     "where": "Card, last line, after a keyboard icon, in place of the keys",
     "when": "The card is on the other monitor",
-    "must": ["Not 'free of charge'."],
-    "note": "You can type in your own windows again: the card no longer takes the keys.",
+    "disambiguation": {
+      "free": "the card no longer takes the keys, so you can type in your own windows again; not 'free of charge'"
+    },
     "max": 60, "ideal": 20
   },
 

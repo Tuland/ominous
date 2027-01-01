@@ -1,0 +1,42 @@
+{
+  "ui.panel.note.omacalChoice": {
+    "OmaCal で選んだ": {
+      "why": "says that the choice was made in OmaCal",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.header.noOmacalFix": {
+    "導入か": {
+      "why": "a row of nouns: does not say that the file goes in that place",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.seconds.appears": {
+    "アラート表示": {
+      "why": "with the unit after it, it counts back from the alert and not from the meeting",
+      "by": "checkers"
+    },
+    "事前アラート": {
+      "why": "reads as a notice that comes before another one",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.seconds.tense": {
+    "緊張開始": {
+      "why": "with the unit after it, it counts back from the tense phase; and nobody says it",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.result.changed": {
+    "直前に変更": {
+      "why": "cut short, as in a headline",
+      "by": "checkers"
+    }
+  },
+  "ui": {
+    "サイト名": {
+      "why": "a site's title may have any letter: what counts is its address",
+      "by": "checkers"
+    }
+  }
+}

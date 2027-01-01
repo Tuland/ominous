@@ -168,7 +168,7 @@ const isLine = (key) => key.startsWith(AREAS.themes)
 const areaOf = (key) => Object.keys(AREAS).find((area) => key.startsWith(AREAS[/** @type {keyof typeof AREAS} */ (area)]))
 
 /** @param {string} key @param {string} start @returns {boolean} Whether `start` names the key, or a key above it. */
-const isUnder = (key, start) => key === start || key.startsWith(start + ".")
+export const isUnder = (key, start) => key === start || key.startsWith(start + ".")
 
 /** @param {Entry} entry @returns {string[]} The text, or its plural forms. */
 const formsOf = (entry) => typeof entry === "string" ? [entry] : Object.values(entry)
