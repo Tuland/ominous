@@ -244,6 +244,9 @@ update of Omarchy too. What still follows Omarchy's language is not a text of Om
   the list of `tools/i18n.mjs texts <code>`;
 - the shape of some Chinese and Korean characters, which the font takes from the session.
 
+Ominous picks no font: where Omarchy's own has no letters of a script, the system gives one, as in Omarchy's menus.
+Urdu is then in the style of Arabic print, not in the slanted one its readers know from books.
+
 ## Code style
 
 Every function, component and script has a doc comment, in the styles of the Google style

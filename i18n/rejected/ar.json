@@ -1,0 +1,42 @@
+{
+  "ui.panel.row.joinHosts": {
+    "المواقع المعروفة": {
+      "why": "in a list on meetings it reads as the places you know: the card calls a site by its two words",
+      "by": "checkers"
+    },
+    "والمواقع المعروفة": {
+      "why": "the same word with \"and\" glued to it",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.tip.joinHosts": {
+    "مواقع الاجتماعات": {
+      "why": "reads as the places of the meetings",
+      "by": "checkers"
+    },
+    "ومواقع الاجتماعات": {
+      "why": "the same word with \"and\" glued to it",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.seconds.tense": {
+    "يتوتر": {
+      "why": "a verb with no subject: who turns tense, and the phase has a name in the other texts",
+      "by": "checkers"
+    },
+    "ويتوتر": {
+      "why": "the same word with \"and\" glued to it",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.ask.save": {
+    "عُدّلت هنا في": {
+      "why": "reads as changed in the file, in the question that is about to change it",
+      "by": "checkers"
+    },
+    "وعُدّلت هنا في": {
+      "why": "the same word with \"and\" glued to it",
+      "by": "checkers"
+    }
+  }
+}

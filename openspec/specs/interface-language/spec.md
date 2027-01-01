@@ -158,7 +158,8 @@ shows, in English. A panel text about something still to do SHALL take two lines
 ### Requirement: A record of what a person has read
 For each language other than English, the repository SHALL be able to record which texts a person who speaks it
 has read, and the day. Only what a person has read as it is now SHALL count as read. A text the language does not
-have SHALL NOT be recorded as read. The plugin SHALL NOT read the record.
+have SHALL NOT be recorded as read: a `fallback` among others named together SHALL be left out, and the command SHALL
+say how many; any other SHALL have the command refused. The plugin SHALL NOT read the record.
 
 #### Scenario: English changed after the reading
 - **WHEN** an English text changes and its Italian was read before
@@ -173,8 +174,16 @@ have SHALL NOT be recorded as read. The plugin SHALL NOT read the record.
 - **THEN** the unit tests pass, and the report counts no text of it as `read`
 
 #### Scenario: Reading a text that is not there
-- **WHEN** a contributor records as read a text that the language does not have
+- **WHEN** a contributor records as read a text that the language does not have, and that the maintainer did not leave in English
 - **THEN** the command is refused and names it, and nothing is written
+
+#### Scenario: A whole language, with some texts in English on purpose
+- **WHEN** a person has read all of Urdu, where the soldier's three lines are a `fallback`, and the command names every text
+- **THEN** every other text is recorded as read, the three keep their label, and the command says that three are in English on purpose
+
+#### Scenario: Only texts in English on purpose
+- **WHEN** in the same case the command names the soldier's lines alone
+- **THEN** it is refused and says that they are in English on purpose, and nothing is written
 
 ### Requirement: Evidence from other projects
 The repository SHALL be able to record, for a language, how other free software projects translate the
@@ -266,6 +275,7 @@ decides nothing. This record SHALL be apart from the record of what a person has
 #### Scenario: The list for a person
 - **WHEN** a contributor asks for some texts by key, whatever their label
 - **THEN** they are numbered, each with its translation, its English, and where and when it shows, with no rule for writers; the key of each number comes after the list
+- **AND** in place of a translation that is not there, a `fallback` says that it is in English on purpose, and any other text that it is not written
 
 #### Scenario: A contested key given by mistake
 - **WHEN** a contributor records a check and names a key without saying that it is contested
@@ -368,8 +378,8 @@ in the repository.
 
 ### Requirement: The label of a text
 In a language other than English each text SHALL have one label. `read`: a person who speaks the language has
-read it as it is now. `checked`: two checkers have passed it as it is now. `fallback`: the maintainer took the
-translation out. `open`: none of these. "As it is now" covers the English and the translation. A text that needs
+read it as it is now. `checked`: two checkers have passed it as it is now. `fallback`: the maintainer chose the
+English for it. `open`: none of these. "As it is now" covers the English and the translation. A text that needs
 a person, as every line of a character does, SHALL NOT be `checked`. The plugin SHALL NOT read the labels.
 
 #### Scenario: The English changes
@@ -399,6 +409,10 @@ a person, as every line of a character does, SHALL NOT be `checked`. The plugin 
 #### Scenario: The English of a fallback changes
 - **WHEN** the English of a `fallback` changes
 - **THEN** it is still a `fallback`
+
+#### Scenario: Left in English on purpose
+- **WHEN** the lines of a character were never written in a language, and the maintainer chooses the English for them
+- **THEN** each is a `fallback`, and no list calls it "not written"
 
 ### Requirement: The label of a language
 A language other than English SHALL have one label, the one of its weakest text: `open` when a text is `open`,
@@ -439,8 +453,8 @@ and before a release. The unit tests SHALL NOT fail for an `open` text.
 - **THEN** it stops until the maintainer has closed each text
 
 ### Requirement: English in place of a translation
-`tools/i18n.mjs fallback` SHALL take the named texts out of a language and record the day, so that the card and
-the panel show the English. With no language it SHALL do so in each released one where the text is `open`. It is
+`tools/i18n.mjs fallback` SHALL record, with the day, that the named texts of a language are in English, and take out
+the translations there are, so that the card and the panel show the English. With no language it SHALL do so in each released one where the text is `open`. It is
 for use on the maintainer's choice, and nothing else SHALL put a text in English. It SHALL print each translation
 it takes out, and write nothing when it is refused.
 
@@ -464,10 +478,15 @@ it takes out, and write nothing when it is refused.
 - **WHEN** a text of Brazilian Portuguese is a `fallback`, and the repository has a Portuguese that is not released
 - **THEN** the card shows that text in English
 
+#### Scenario: A character that speaks English in one language
+- **WHEN** Urdu has no line of the soldier, the command names Urdu and his lines, and a card in Urdu shows him angry
+- **THEN** the line under the countdown is "YOU'RE AWOL, MARINE!", it starts at the right edge as the other lines, and the rest of the card is in Urdu
+
 ### Requirement: The maintainer's word on a label
 `tools/i18n.mjs same-meaning` SHALL keep the label of each named text whose English changed and whose translation did
 not, in every language, for use when the meaning is the same. `tools/i18n.mjs reopen` SHALL make each named text
-`open`, in one language or in all. Both are for use on the maintainer's choice.
+`open`, in one language or in all; in all, a `fallback` SHALL stay one, and the command SHALL name it. Both are for
+use on the maintainer's choice.
 
 #### Scenario: The meaning is the same
 - **WHEN** the English of a text changes in its wording alone, and the maintainer runs `same-meaning` on it
@@ -484,6 +503,18 @@ not, in every language, for use when the meaning is the same. `tools/i18n.mjs re
 #### Scenario: A reading that was not true
 - **WHEN** the maintainer reopens a `read` text in one language
 - **THEN** it is `open` there, and keeps its label in the others
+
+#### Scenario: A rule on a character changes
+- **WHEN** the maintainer reopens the lines of the soldier in every language, and in Urdu they are a `fallback`
+- **THEN** they are `open` where they are written, still a `fallback` in Urdu, and the command says that in Urdu they stay in English
+
+#### Scenario: Nothing but texts in English on purpose
+- **WHEN** no language has a named text in its records but as a `fallback`, and the maintainer reopens it in every language
+- **THEN** the command is refused and names the languages where it stays in English, and nothing is written
+
+#### Scenario: The choice is taken back
+- **WHEN** the lines of the soldier are a `fallback` in Urdu, and the maintainer reopens them in Urdu
+- **THEN** they are `open`, not written
 
 ### Requirement: The report on the languages
 `tools/i18n.mjs status` SHALL print one row for each language other than English, always in the same form and with no
@@ -595,7 +626,7 @@ letters it holds. A line that opens with a name, a key or a number SHALL still r
 - **THEN** they are drawn as before this requirement, pixel for pixel
 
 ### Requirement: Joined letters stay joined
-No line SHALL add space between the letters of a script that joins them.
+No line SHALL add space between the letters of a script that joins them, or that hangs them from one line.
 
 #### Scenario: The headline in Persian
 - **WHEN** a card in Persian opens
@@ -604,6 +635,18 @@ No line SHALL add space between the letters of a script that joins them.
 #### Scenario: An Arabic calendar name in English
 - **WHEN** a card in English shows a calendar whose name is in Arabic
 - **THEN** the letters of the name are joined
+
+#### Scenario: The headline in Hindi
+- **WHEN** a card in Hindi opens
+- **THEN** the line over the letters of each word of its headline is whole, as in any Hindi text
+
+#### Scenario: A Hindi calendar name in English
+- **WHEN** a card in English shows a calendar whose name is in Hindi
+- **THEN** the line over the letters of each word of the name is whole
+
+#### Scenario: Another script
+- **WHEN** a card is in Ukrainian, or a calendar's name is in Thai
+- **THEN** the headline is drawn as before
 
 ### Requirement: The language's digits
 Times, countdowns, counts, seconds and percentages that Ominous writes SHALL use the digits Omarchy gives for the

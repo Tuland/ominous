@@ -181,6 +181,21 @@ export var RIGHT_TO_LEFT_RE = /[\u0590-\u065f\u066a-\u06ef\u06fa-\u08ff\ufb1d-\u
 export function hasRightToLeft(text) { return RIGHT_TO_LEFT_RE.test(text) }
 
 /**
+ * The letters and signs of the scripts that hang them from one line: Devanagari (Hindi), Bengali and
+ * Gurmukhi (Punjabi), without their digits, which hang from nothing.
+ */
+export var HUNG_LETTERS_RE = /[\u0900-\u0965\u0970-\u09e5\u09f0-\u0a65\u0a70-\u0a7f\ua8e0-\ua8ff]/
+
+/**
+ * Whether space between the letters of a text would break a word: its script joins them, or hangs
+ * them from one line. Every script written from right to left counts, Hebrew too, which does not join.
+ *
+ * @param {string} text The text.
+ * @returns {boolean}
+ */
+export function hasJoinedLetters(text) { return hasRightToLeft(text) || HUNG_LETTERS_RE.test(text) }
+
+/**
  * Calendar text for the card: HIDDEN_CHARACTERS become a space, runs of white space collapse, and
  * the result is cut at `max` characters. A calendar's owner cannot stretch the card with line
  * breaks or reorder what is shown.

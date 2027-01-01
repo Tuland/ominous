@@ -525,8 +525,8 @@ Item {
             color: root.mutedColor
             font.family: Style.font.family
             font.pixelSize: Style.font.body
-            // Never between letters that a script joins.
-            font.letterSpacing: Logic.hasRightToLeft(headline.text) ? 0 : 1.5
+            // Never between letters that a script joins, or hangs from one line.
+            font.letterSpacing: Logic.hasJoinedLetters(headline.text) ? 0 : 1.5
             maximumLineCount: 1
             elide: Text.ElideRight
             // Calendar text: combining marks stacked on a letter must not draw outside the line.

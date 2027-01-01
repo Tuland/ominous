@@ -63,6 +63,8 @@ before reading its English."
 ### After the answers
 
 - A label is contested when at least one of the two contests it.
+- Compare the blind answers with the English yourself: a label understood in another way is contested, even when nobody
+  contests it.
 - The number each checker says it has read is the number of labels in the list; if not, ask again.
 - `docs/contributing/never-evoke.md` says what to do with an answer that misses a part ("The question"), and
   which doubts count ("How much a doubt weighs"): a label with one is contested too.
@@ -107,5 +109,6 @@ that do what the scene asks:
 >
 > <never evokes>
 
-The dog only barks, so for it the second message has, in place of the three points: "Is this the usual word for a
-dog's bark in <language>? Does 'Wow' mean something improper there?"
+The dog only barks, so for it the second message has, in place of the three points: "Which word would you write for a
+dog's bark in <language>? If it is not the one here, is this one usual too? Is its spelling also another word? Does
+'Wow' mean something improper there?"

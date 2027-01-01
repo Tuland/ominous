@@ -62,6 +62,15 @@ describe("which languages show", () => {
     for (const s of ["", "Room 4", "\u039a\u03b1\u03b9", "\u0e2b\u0e49\u0e2d\u0e07", "\u4f1a\u8b70", "\u0661\u0662", "\u06f1\u06f2", "\u{1F600}", "\u{1F468}\u200d\u{1F469}"]) assert.equal(L.hasRightToLeft(s), false, s)
   })
 
+  test("the letters that no space may part: joined, or hung from one line; no digit", () => {
+    const joined = { Hindi: "\u0915\u093e\u0930\u094d\u092f", Bengali: "\u0995\u09be\u099c", Punjabi: "\u0a15\u0a70\u0a2e", "a rare Hindi sign": "\ua8f2",
+                     Arabic: "\u0627\u062a\u0627\u0642", Hebrew: "\u05d7\u05d3\u05e8" }
+    for (const [name, s] of Object.entries(joined)) for (const text of [s, "MEETING  \u00b7  " + s + " 2"]) assert.equal(L.hasJoinedLetters(text), true, name)
+    const apart = { Latin: "Caf\u00e9 4", Cyrillic: "\u0417\u0443\u0441\u0442\u0440\u0456\u0447", Thai: "\u0e2b\u0e49\u0e2d\u0e07", Tamil: "\u0b95\u0bc2\u0b9f\u0bcd\u0b9f\u0bae\u0bcd", Japanese: "\u4f1a\u8b70", emoji: "\u{1F600}", nothing: "",
+                    digits: "12 \u0967\u0968 \u09e7\u09e8 \u0a67\u0a68 \u0661\u0662" }
+    for (const [name, s] of Object.entries(apart)) assert.equal(L.hasJoinedLetters(s), false, name)
+  })
+
   test("a language's digits", () => {
     assert.deepEqual([L.withDigits("09:30", "0"), L.withDigits("09:30", ""), L.withDigits("09:30", "\u06f0"), L.withDigits("2 / 3", "\u09e6")],
                      ["09:30", "09:30", "\u06f0\u06f9:\u06f3\u06f0", "\u09e8 / \u09e9"])

@@ -12,6 +12,11 @@ export const PANEL_LINE = 55
 
 /** A text's forms: itself, or one per plural category. */
 const forms = (entry) => typeof entry === "string" ? [entry] : Object.values(entry)
+/**
+ * A text's length in characters, signs over and under a letter included. On the screen Arabic, Hindi and Urdu take less
+ * room than this says; Tamil takes more, and a Chinese, Japanese or Korean character, 1 here, takes the 2 columns of
+ * `i18n/reference.json`: a text in one of these that passes here may still be cut, so look at it.
+ */
 const width = (text) => [...text].length
 const longest = (texts) => texts.reduce((a, b) => width(b) > width(a) ? b : a, "")
 const marks = (text) => [...new Set(text.match(/%[1-9]/g))].sort().join(" ")

@@ -467,8 +467,8 @@ describe("a line that mixes scripts", () => {
     assert.deepEqual([...Object.keys(CARD_LINES), ...NOT_LINES].sort(), card.sort())
   })
 
-  test("in Latin letters it holds no direction character", () => {
-    for (const code of ["en", ...L.RELEASED_LANGUAGES]) for (const s of everyLine(textsOf(code))) assert.doesNotMatch(s, DIRECTION, code)
+  test("in a language written from left to right it holds no direction character", () => {
+    for (const code of ["en", ...L.RELEASED_LANGUAGES].filter((c) => !textsOf(c).rightToLeft)) for (const s of everyLine(textsOf(code))) assert.doesNotMatch(s, DIRECTION, code)
   })
 
   test("a Hebrew value is isolated, and nothing else", () => {

@@ -1,0 +1,14 @@
+{
+  "ui.panel.tip.openConfig": {
+    "फ़ाइल से बदलना": {
+      "why": "reads as putting the file in place of the setting",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.result.restored": {
+    "वापस है": {
+      "why": "reads as English: the word wants a verb of coming or bringing back",
+      "by": "checkers"
+    }
+  }
+}

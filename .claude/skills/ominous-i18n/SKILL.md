@@ -25,14 +25,15 @@ There are two kinds of text, and two different jobs:
 For both:
 
 1. In doubt, write the best draft and report the doubt; never hide it behind an English word.
-2. Put the answer to a doubt in the `note` of that text, so that nobody asks twice. Propose one also when the same
-   reason would hold in another language, or comes back more than once. A note says what is right, never the misreading
-   to avoid: one that named a muted microphone made readers think of it.
-3. When somebody could write again a word that was turned down, write it down as the guide says ("Turned-down words").
-4. Run `tests/i18n.test.mjs`, then look at the text on the real card or panel
+2. What the work taught goes in its one place: the guide, "Where a lesson goes". The answer to a doubt is a `note`, or
+   a `disambiguation` when an English word can be read in two ways, so that nobody asks twice; propose one also when the
+   same reason would hold in another language, or comes back more than once. Look for such a word in what several
+   languages turned down. A note says what is right, never the misreading to avoid: one that named a muted microphone made
+   readers think of it.
+3. Run `tests/i18n.test.mjs`, then look at the text on the real card or panel
    (`docs/contributing/development.md`, "See your language") with
    `.claude/skills/ominous-design/screen-checks.md`, before anybody records it.
-5. When several languages are due, write them together. Finish every draft, then every first check, recorded; then put
+4. When several languages are due, write them together. Finish every draft, then every first check, recorded; then put
    side by side what was contested, and later the lines of the characters. Contested in one language: correct that one.
    Contested in two or more for the same reason: look at the English or its `note` first, propose a better note, and
    take a change of the English to the maintainer before you write it. A character's scene that went wrong in two has an
@@ -91,8 +92,9 @@ Three phases of one character are one job: write them together. With a person wh
 writes or chooses, and steps 5 and 6 are not needed.
 
 1. **The type.** Who is this boss, this soldier, for the people who speak that language? One sentence.
-2. **What such a person says.** About ten expressions really in use, each with its source, and what to stay away
-   from. The best sources are people who complain about their own office: they are of today, and nobody's work.
+2. **What such a person says.** About ten expressions really in use, each with its source. What to stay away from
+   goes to the maintainer in private, never in the repository ("What to write down" in `docs/contributing/never-evoke.md`). The
+   best sources are people who complain about their own office: they are of today, and nobody's work.
    Series, films and their dubbing give the type and the tone, never a line, a name or a catchphrase. Search in the
    language itself. For many languages a quick search finds little: before you write that something was not found,
    make a deeper one and read the pages.
@@ -111,10 +113,11 @@ writes or chooses, and steps 5 and 6 are not needed.
    unless a reader hears an imitation in it, or three lines that are not one person. Anything else goes to the
    maintainer before the pull request, a doubt on the bark and a line written by a reader included, once it has passed
    step 4. For each line: what it says word by word, what it recalls there (a punishment of the military service, a
-   cliché of the office), its length beside its `max`, the readers' reasons and your advice. The list opens by saying
-   that every line in it is new and that one stays for each place, the others are dropped. A line you shortened or
-   changed after the readers is one they have not seen: the list says so. "None" from both: one more round of three
-   ideas, then the maintainer.
+   cliché of the office), its length beside its `max`, the readers' reasons, every doubt they named, the ones that do
+   not count too, and your advice. This list is private: nothing of what a line recalls goes in the pull request. It
+   opens by saying that every line in it is new and that one stays for each place, the others are dropped. A line you
+   shortened or changed after the readers is one they have not seen: the list says so. "None" from both: one more round
+   of three ideas, then the maintainer.
 
 The shiba only barks, with one word, so it needs no three ideas: write its three lines, and ask the readers what
 their brief says about it.
@@ -143,6 +146,7 @@ changed. Then:
 
 1. Search the old words in `openspec/specs/` too, which quote the English.
 2. Say to the maintainer which texts are now `open` in the released languages (`tools/i18n.mjs status --check`),
-   and what the guide offers for each case. The choice is theirs.
+   and what the guide offers for each case. The choice is theirs. A `fallback` moves no label: name also the languages
+   that show the new English, the ones with that key as `fallback` in `i18n/read/`.
 3. For a label of at most three words, propose to run `measure` again in every language: the old evidence no
    longer counts for it.

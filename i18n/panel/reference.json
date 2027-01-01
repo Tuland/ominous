@@ -8,6 +8,7 @@
       "card": "the alert in the middle of the screen, not a playing card or a bank card",
       "character": "the figure drawn on the card, such as the marine, not a letter",
       "config": "the file ominous.json, not the settings as a whole. If your language has one word for both (Portuguese 'configuração'), say 'file' when you mean the file",
+      "here": "in this panel: 'set here', 'made here' and 'changed here' are one thing. Beside a file's name say 'here in the panel', well apart from 'in the file'",
       "host": "the address of a site, such as meet.google.com, not the person who runs the meeting",
       "pool": "the characters that can be picked, not a swimming pool",
       "reset": "go back to the value of ominous.json, or to the default. Not restart, and not restore a copy saved earlier. If your language has a word for each (Portuguese 'redefinição' and 'restauração'), take the first, the same as on the button",
@@ -208,7 +209,7 @@
     "max": 30
   },
   "ui.panel.seconds": {
-    "note": "One line: name, Reset, a number field, then the unit.",
+    "note": "One line: name, Reset, a number field, then the unit. In the name a verb alone ('Appears') sounds cut short.",
     "group": {
       "max": 25,
       "lines": [
@@ -221,12 +222,12 @@
     "en": "Card appears",
     "needsPerson": true,
     "where": "Panel, name of a setting",
-    "note": "Card appears [60] s before: read it aloud with the number and the words after it. It says what happens, and never sounds like the start of the meeting. A verb alone ('Appears') sounds cut short; a request to the app works well (Italian 'Avvisami', alert me)."
+    "note": "Card appears [60] s before: read it aloud with the number and the words after it. It says what happens, and never sounds like the start of the meeting. A request to the app works well (Italian 'Avvisami', alert me)."
   },
   "ui.panel.seconds.tense": {
     "en": "Turns tense",
     "where": "Panel, name of a setting",
-    "note": "Turns tense [15] s before. When the second phase of the card starts."
+    "note": "Turns tense [15] s before. When the second phase of the card starts. It is the card that turns tense: your word for the phase, as a noun or an adjective, is enough."
   },
   "ui.panel.seconds.before": {
     "en": "s before",
@@ -574,7 +575,9 @@
   "ui.panel.tip.openConfig": {
     "en": "Opens ominous.json in your editor. To change from the file a setting made here, save or reset it first.",
     "where": "Panel, tooltip of 'Open config'",
-    "note": "'Here' is this panel: say 'changed here in the panel', well apart from 'in the file'."
+    "disambiguation": {
+      "change from the file": "write another value for that setting in ominous.json"
+    }
   },
   "ui.panel.ask": {
     "note": "A question over the panel, with two buttons. Clear before elegant: it changes the user's file or settings."

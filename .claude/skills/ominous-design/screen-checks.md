@@ -21,9 +21,9 @@ proves nothing. Take the hard cases, not only the usual one:
   refused save that names one key, and one that names five. `demo` has no scene for the last three: a
   local edit of `demoStatus` or of the panel's `reply`, undone after and compared with a copy.
 - **Each language**: the longest one, not English.
-- **Each kind of script**, with `OMINOUS_SHOOT_LANG` and trial texts in `i18n/`, taken out after: one from right
-  to left, one with digits of its own (Persian is both), one without spaces (Japanese); and Hebrew or Arabic
-  calendar text on an English card.
+- **Each kind of script**, with `OMINOUS_SHOOT_LANG`: one from right to left (Arabic), one that hangs its letters from a
+  line (Hindi); with trial texts in `i18n/`, taken out after, one with digits of its own (Persian) and one without spaces
+  (Japanese); and Hebrew, Arabic or Hindi calendar text on an English card.
 
 ## On each picture
 
@@ -58,7 +58,8 @@ proves nothing. Take the hard cases, not only the usual one:
 - Check: the shortest and the longest text beside the same control.
 
 **SCREEN-07 The usual case changed too**
-- Check: `magick compare -metric AE` between the case that must not change, before and after.
+- Check: `magick compare -metric AE` between the case that must not change, before and after. With a restart of the
+  shell between the two, add `-fuzz 0.5%`: some pixels differ by 1 level of 255 where nothing was changed.
 
 **SCREEN-08 Whole in English, cut in another language**
 - Seen: the note under "Picked from", 55 characters in English and one more in Italian: its last word
@@ -78,6 +79,17 @@ proves nothing. Take the hard cases, not only the usual one:
 - Seen: the fields of "Changed in your calendar" from the last to the first, in Persian.
 - Check: read every list, time and count aloud from the right, beside the same picture in English.
 - Fix: `list()` and `line()` of `view/texts.mjs`, never a `join` in the text.
+
+**SCREEN-11 A word broken by the space between its letters**
+- Seen: a Hindi calendar name in the headline: the line its letters hang from was cut between one and the next.
+- Check: enlarge every spaced text (`font.letterSpacing`) in a script that joins its letters or hangs them from a line.
+- Fix: no space there (`hasJoinedLetters`, `logic/values.mjs`).
+
+**SCREEN-12 One control taller than the one beside it**
+- Seen: in Hindi, "Join on Meet" 1 px taller than the other two buttons: a name in Latin letters brings a second font
+  into the line.
+- Check: measure the controls of a row where only one has a name in another script.
+- Fix: every button is as tall as with a Latin letter in it (`components/ActionButton.qml`).
 
 ## On each text
 

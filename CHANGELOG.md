@@ -14,9 +14,10 @@ All notable changes to Ominous are listed here. The format follows
 - The card and the bar panel are ready for languages of any script: laid out from right to left where the
   language is, with its own digits, and with its own sign between the items of a list. No such language is
   ready to use yet.
-- Spanish, French, German, Danish, Dutch, Polish, Ukrainian, Turkish and Indonesian, written by an AI and
-  read by no person: they show only to who sets `allowAiTranslations` to `true` in `ominous.json`, the key
-  for the languages that are not ready to use. See [Languages](docs/usage.md#languages).
+- Spanish, French, German, Danish, Dutch, Polish, Ukrainian, Turkish, Indonesian, Arabic, Hindi and Urdu,
+  written by an AI and read by no person: they show only to who sets `allowAiTranslations` to `true` in
+  `ominous.json`, the key for the languages that are not ready to use. In Arabic and Urdu the soldier,
+  `marine`, speaks English. See [Languages](docs/usage.md#languages).
 - Whoever wants to add a language, or correct one, has the whole path written down, from a single
   wrong word to a new language, with or without an agent. See
   [Translations](docs/contributing/translations.md).
@@ -46,6 +47,8 @@ All notable changes to Ominous are listed here. The format follows
 ### Fixed
 - A calendar written in `calendars` is found whatever the case of its letters in Turkish too: `"iş"` did not
   match a calendar named "İş", so its meetings did not alert. `İ`, `i`, `I` and `ı` are now one letter there.
+- A calendar name in Hindi, Bengali or Punjabi is whole in the card's headline: space between the letters cut
+  the line they hang from.
 - A place or a calendar name in Hebrew or Arabic no longer turns the card's times round ("10:30 – 10:00"),
   and a title in those letters starts on the left like the other lines of an English card.
 - When Ominous lacks Omarchy's language, the menus of the bar panel are in English too, as the rest of the

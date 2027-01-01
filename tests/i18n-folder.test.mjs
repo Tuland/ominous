@@ -15,6 +15,10 @@ import { FILE_MAX, hasWords, problems } from "./language-checks.mjs"
 const temporary = mkdtempSync(join(tmpdir(), "ominous-i18n-"))
 after(() => rmSync(temporary, { recursive: true, force: true }))
 
+// The sample has two released languages and the Spanish of world() is none, whichever the plugin releases.
+const RELEASED = ["it", "pt-BR"]
+L.RELEASED_LANGUAGES.splice(0, Infinity, ...RELEASED)
+
 const DAY = "2026-01-31"
 /** The sample as the tool would keep it: with the English files, every text read by a person, and no evidence. */
 const SAMPLE = pathToFileURL(join(temporary, "sample") + "/")
@@ -235,6 +239,8 @@ const language = (folder, code) => languageLabel(knownTexts(code, folder))
 const keysOf = (folder, code, test) => knownTexts(code, folder).filter(test).map(({ key }) => key)
 const isLabelKey = (key) => key.startsWith("ui.")
 const near = (value, wanted, what) => assert.ok(Math.abs(value - wanted) < 0.005, what + ": " + value + ", not " + wanted)
+/** The soldier's lines. */
+const MARINE = ["relaxed", "tense", "angry"].map((phase) => "theme.marine." + phase)
 /** "Title": "Titolo" in Italian and in this Spanish, "Título" in Portuguese. */
 const TITLE = "ui.card.field.title"
 /** "Title" as nearly every project writes it, in the two languages people have read. */
@@ -471,6 +477,26 @@ describe("read", () => {
     refused(folder, () => recordRead("es", [KEY, "ui.card.untitle"], DAY, folder), "no such language or text: ui.card.untitle")
     change(folder, "card/es.json", (texts) => { delete texts[KEY] })
     refused(folder, () => recordRead("es", [TITLE, KEY], DAY, folder), "not written in es, so not read: " + KEY)
+    fallBack("es", ["theme.marine"], DAY, folder)
+    refused(folder, () => recordRead("es", ["ui", "theme"], DAY, folder), "not written in es, so not read: " + KEY)
+  })
+
+  test("a whole language: the texts in English on purpose are left out, and keep their label", () => {
+    const folder = world()
+    fallBack("es", ["theme.marine"], "2026-02-28", folder)
+    assert.deepEqual(recordRead("es", ["ui", "theme"], DAY, folder), { read: 41, fallback: 3 })
+    assert.deepEqual(MARINE.map((key) => textIn(folder, "es", key)).map(({ label, why }) => [label, why]), MARINE.map(() => ["fallback", "2026-02-28"]))
+    assert.equal(language(folder, "es"), "settled")
+    change(folder, "themes/es.json", (texts) => { texts[MARINE[0]] = "Todo en orden." })
+    assert.deepEqual(recordRead("es", ["theme"], DAY, folder), { read: 7, fallback: 2 }, "one written after all is read as any other")
+    assert.deepEqual(problems("es", folder), [])
+  })
+
+  test("refused: a name with nothing under it but texts in English on purpose", () => {
+    const folder = world()
+    fallBack("es", ["theme.marine"], DAY, folder)
+    refused(folder, () => recordRead("es", ["theme.marine"], DAY, folder), "in English on purpose in es: theme.marine")
+    refused(folder, () => recordRead("es", ["ui", "theme.marine"], DAY, folder), "in English on purpose in es: theme.marine")
   })
 })
 
@@ -596,11 +622,29 @@ describe("reopen", () => {
     for (const code of ["es", "it", "pt-BR"]) assert.deepEqual(problems(code, folder), [])
   })
 
-  test("a fallback: to write again", () => {
+  test("a fallback in every language: it stays, and the command names it", () => {
     const folder = world()
-    fallBack("it", [KEY], DAY, folder)
-    reopen("it", [KEY], folder)
-    assert.equal(labelIn(folder, "it", KEY), "open, not written")
+    fallBack("es", ["theme.marine"], "2026-02-28", folder)
+    assert.deepEqual(reopen(undefined, ["theme.marine"], folder),
+      [...["it", "pt-BR"].flatMap((code) => MARINE.map((key) => code + " " + key + ": open")), ...MARINE.map((key) => "es " + key + ": still in English")])
+    assert.deepEqual(["es", "it", "pt-BR"].map((code) => labelIn(folder, code, MARINE[2])), ["fallback", "open, new", "open, new"])
+    assert.equal(textIn(folder, "es", MARINE[2]).why, "2026-02-28")
+    refused(folder, () => reopen(undefined, ["theme.marine"], folder), MARINE.map((key) => "es " + key + ": still in English\n").join("") + "in no record: theme.marine")
+  })
+
+  test("a fallback in the language named: the choice is taken back, to write again", () => {
+    const folder = world()
+    fallBack("es", ["theme.marine"], DAY, folder)
+    assert.deepEqual(reopen("es", ["theme.marine"], folder), MARINE.map((key) => "es " + key + ": open"))
+    assert.equal(labelIn(folder, "es", MARINE[2]), "open, not written")
+  })
+
+  test("a text written after a fallback is reopened as any other", () => {
+    const folder = world()
+    fallBack("es", [KEY], DAY, folder)
+    change(folder, "card/es.json", (texts) => { texts[KEY] = "Reunión" })
+    assert.ok(reopen(undefined, [KEY], folder).includes("es " + KEY + ": open"))
+    assert.ok(!Object.hasOwn(readJson("read/es.json", folder), KEY))
   })
 
   test("refused: in no record", () => {
@@ -610,12 +654,15 @@ describe("reopen", () => {
 })
 
 /**
- * A copy of what the script needs, so that the command line itself runs on a copy of the sample (world()):
- * its folder, and a function that runs it.
+ * A copy of what the script needs, so that the command line itself runs on a copy of the sample (world()),
+ * with the sample's released languages: its folder, and a function that runs it.
  */
 const program = () => {
   const root = join(temporary, "program" + copies++)
   for (const path of ["tools/i18n.mjs", "tools/generated.mjs", "logic"]) cpSync(new URL("../" + path, import.meta.url), join(root, path), { recursive: true })
+  const file = join(root, "logic/languages.mjs"), source = readFileSync(file, "utf8"), list = /(?<=RELEASED_LANGUAGES = )\[[^\]]*\]/
+  assert.match(source, list)
+  writeFileSync(file, source.replace(list, JSON.stringify(RELEASED)))
   cpSync(world(), join(root, "i18n"), { recursive: true })
   const run = (...args) => {
     // A server that calls "Title" another way in 500 projects, and no pause.
@@ -936,6 +983,9 @@ describe("a check by two checkers", () => {
     assert.ok(!/%[1-9]|ui\.card|max:|note:|must:/.test(list.join("\n")), text)
     assert.deepEqual(listForPerson("it", ["theme"], folder).filter((line) => /^\d+\. "/.test(line)).length, 9, "one that was read too")
     assert.throws(() => listForPerson("es", ["ui.card.nothing"], folder), /no such language or text/)
+    fallBack("es", [UNTITLED], DAY, folder)
+    const chosen = listForPerson("es", ["ui.card.button.join", UNTITLED], folder)
+    assert.deepEqual(chosen.filter((line, i) => line !== lines[i]), ["1. (in English on purpose)"], "nothing else changes")
   })
 })
 
@@ -968,7 +1018,8 @@ describe("the command line", () => {
     assert.deepEqual(run("reopen", "es", KEY).lines, ["es " + KEY + ": open"])
     assert.match(run("fallback", "es", KEY).lines.join("\n"), new RegExp("^es " + KEY.replaceAll(".", "\\.") + ": in English; it was \"[^\"]+\"$"))
     assert.match(textIn(folder, "es", KEY).why, /^\d{4}-\d\d-\d\d$/)
-    assert.deepEqual(run("reopen", KEY).lines, ["es", "it", "pt-BR"].map((code) => code + " " + KEY + ": open"), "a key first: every language")
+    assert.deepEqual(run("reopen", KEY).lines, ["it " + KEY + ": open", "pt-BR " + KEY + ": open", "es " + KEY + ": still in English"], "a key first: every language")
+    assert.deepEqual(run("read", "es", "ui", "theme").lines, ["es: 43 read, 1 in English on purpose"])
     assert.deepEqual(run("texts", "it", "--blind").lines, ["nothing to check"])
     assert.match(run("measure", "it").lines.join("\n"), /^labels asked: \d+, with an answer: 1$/)
   })

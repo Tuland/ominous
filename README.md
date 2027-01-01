@@ -47,8 +47,8 @@ card you have not read. Everything the card does is in [Using Ominous](docs/usag
 ## Characters
 
 The playful mode shows one of these, calm when the card appears and angry once you are late.
-With the default `shuffle`, each card picks the next one; see [Themes](docs/themes.md), where
-each character's phases are shown frame by frame.
+With the default `shuffle`, each card picks the next one; to leave one out, untick it in the bar panel, under
+**Picked from**. See [Themes](docs/themes.md), where each character's phases are shown frame by frame.
 
 | | Character | |
 |---|---|---|
@@ -70,7 +70,7 @@ The card and the bar panel follow the language of Omarchy.
 
 **Ready to use:** `en, it, pt-BR`
 
-**To unlock** (not ready yet, such as those written by an AI that no person has checked): `da, de, es, fr, id, nl, pl, tr, uk`
+**To unlock** (not ready yet, such as those written by an AI that no person has checked): `ar, da, de, es, fr, hi, id, nl, pl, tr, uk, ur`
 
 Names, and how to unlock one: [Languages](docs/usage.md#languages). A wrong word, a language you miss, or one you can check?
 [Open an issue](https://github.com/Tuland/ominous/issues). To write one:

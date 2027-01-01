@@ -1,0 +1,20 @@
+{
+  "ui.card.aside.keyboardFree": {
+    "فارغ": {
+      "why": "of a person with nothing to do; of a thing it also says useless",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.seconds.tense": {
+    "بے چین ہو": {
+      "why": "with no subject it also reads as: you are restless",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.tip.openConfig": {
+    "فائل سے بدلنی": {
+      "why": "reads as putting the file in place of the setting",
+      "by": "checkers"
+    }
+  }
+}

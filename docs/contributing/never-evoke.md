@@ -49,5 +49,7 @@ dropped everywhere. The same words can be harmless in one language and not in an
 
 ## What to write down
 
-The explanation goes to who writes the text and to the maintainer, in private. In a file, a commit or a pull request
-write only "dropped, political echo", never the phrase, nor who or what it recalls.
+The explanation goes to who writes the text and to the maintainer, in private; so does what to stay away from in a
+language. In the repository write only "dropped, political echo": never the phrase, nor who or what it recalls, nor a
+country, a people or a time as the reason why something is at risk. This holds for every file, the plan and the tasks of
+a change included, for a commit message and for a pull request.

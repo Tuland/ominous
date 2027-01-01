@@ -14,13 +14,15 @@
 //   tools/i18n.mjs texts <code> <key>...        a numbered list for a person
 //   tools/i18n.mjs texts <code> [--blind]       the list for two checkers: every label nobody has read;
 //                                               --blind: the longer ones, without the English
-//   tools/i18n.mjs read <code> <key>...         a person who speaks the language has read them, today
+//   tools/i18n.mjs read <code> <key>...         a person who speaks the language has read them, today;
+//                                               a fallback among them is left out, and counted
 //   tools/i18n.mjs checked <code> [--contested <key>...]
 //                                               two checkers have read that list, and contest these
 // The maintainer's word; without a code, in every language that needs it:
-//   tools/i18n.mjs fallback [<code>] <key>...      takes the translation out: the English shows
+//   tools/i18n.mjs fallback [<code>] <key>...      the English on purpose, written before or not
 //   tools/i18n.mjs same-meaning [<code>] <key>...  the English changed, and means the same
-//   tools/i18n.mjs reopen [<code>] <key>...        nobody vouches for them any more
+//   tools/i18n.mjs reopen [<code>] <key>...        nobody vouches for them any more; without a code, a
+//                                                  fallback stays one
 // How other projects write the short labels, in evidence/<code>.json; the only command that uses the
 // network:
 //   tools/i18n.mjs measure <code>               about two minutes
@@ -40,7 +42,7 @@ import { writeOrCheck } from "./generated.mjs"
  * @property {string} [en]  markOf the English they read.
  * @property {string} [text]  markOf the translation they read.
  * @property {string} [read]  The day, as 2026-01-31.
- * @property {string} [fallback]  The day the maintainer took the translation out.
+ * @property {string} [fallback]  The day the maintainer chose the English.
  */
 /**
  * @typedef {Object} Evidence  How other projects translate a label.
@@ -59,7 +61,7 @@ import { writeOrCheck } from "./generated.mjs"
  * @typedef {Object} Known  What is known of a text in a language.
  * @property {string} key
  * @property {"open" | "checked" | "read" | "fallback"} label
- * @property {string} why  Why it is open, or the day it was read or taken out; "" for a checked one.
+ * @property {string} why  Why it is open, or the day it was read or left in English; "" for a checked one.
  * @property {number} weight  How much it needs a person, from 0 to 1.
  * @property {boolean} [common]  Only for a common label with evidence here: ours is among the three most used.
  */
@@ -526,6 +528,9 @@ function vouched({ texts, record, check }, key, en) {
   return all.find((one) => !one.english && !one.translation) ?? all.find((one) => !one.translation) ?? all[0]
 }
 
+/** @param {Pick<Language, "texts" | "record">} language @param {string} key @returns {string | undefined} The day the maintainer chose the English for it; undefined for any other text, one written after that too. */
+const fallbackDay = ({ texts, record }, key) => Object.hasOwn(texts, key) ? undefined : valueOf(record, key)?.fallback
+
 /**
  * The label of a text, with the reason or the day.
  *
@@ -536,10 +541,9 @@ function vouched({ texts, record, check }, key, en) {
  * @returns {Pick<Known, "label" | "why">}
  */
 function labelOf(language, key, en, needsPerson) {
-  if (!Object.hasOwn(language.texts, key)) {
-    const day = valueOf(language.record, key)?.fallback
-    return day ? { label: "fallback", why: day } : { label: "open", why: "not written" }
-  }
+  const day = fallbackDay(language, key)
+  if (day) return { label: "fallback", why: day }
+  if (!Object.hasOwn(language.texts, key)) return { label: "open", why: "not written" }
   const found = vouched(language, key, en)
   if (!found) return { label: "open", why: "new" }
   if (found.english || found.translation) return { label: "open", why: !found.translation ? "English changed" : found.english ? "both changed" : "text changed" }
@@ -657,28 +661,32 @@ function refuseIdle(names, keys, why) {
 }
 
 /**
- * Records that a person who speaks the language has read some texts as they are now.
+ * Records that a person who speaks the language has read some texts as they are now. A fallback among
+ * them is left as it is: nobody read a translation of it.
  *
  * @param {string} code
  * @param {string[]} names Keys, or the starts of keys before a dot.
  * @param {string} today As 2026-01-31.
  * @param {URL} [folder]
- * @returns {number} How many.
- * @throws {Error} For a language or a key that does not exist, or a text the language does not have.
+ * @returns {{read: number, fallback: number}} How many were recorded, and how many left out.
+ * @throws {Error} For a language or a key that does not exist, a text that is not written, or a name
+ *     with nothing under it but fallbacks.
  */
 export function recordRead(code, names, today, folder = FOLDER) {
   const keys = keysNamed([code], names, folder)
-  const { texts, record } = languageIn(code, folder)
+  const language = languageIn(code, folder), { texts, record } = language
   const en = allAreas((area) => english(area, folder))
-  const missing = keys.filter((key) => !Object.hasOwn(texts, key))
+  const written = keys.filter((key) => !fallbackDay(language, key))
+  const missing = written.filter((key) => !Object.hasOwn(texts, key))
   if (missing.length > 0) throw new Error("not written in " + code + ", so not read: " + missing.join(", "))
-  writeRead(code, folder, { ...record, ...Object.fromEntries(keys.map((key) => [key, { en: markOf(en[key]), text: markOf(texts[key]), read: today }])) })
-  return keys.length
+  refuseIdle(names, written, "in English on purpose in " + code)
+  writeRead(code, folder, { ...record, ...Object.fromEntries(written.map((key) => [key, { en: markOf(en[key]), text: markOf(texts[key]), read: today }])) })
+  return { read: written.length, fallback: keys.length - written.length }
 }
 
 /**
- * Takes some translations out of a language, or of each released one where they are open, so that
- * the English shows, and records the day.
+ * Records, with the day, that some texts of a language are in English on purpose, or of each released
+ * one where they are open, and takes out the translations there are.
  *
  * @param {string | undefined} code
  * @param {string[]} names Keys, or the starts of keys before a dot.
@@ -741,26 +749,29 @@ export function keepMeaning(code, names, folder = FOLDER) {
 }
 
 /**
- * Takes some texts out of both records: nobody vouches for them any more.
+ * Takes some texts out of both records: nobody vouches for them any more. In every language a fallback
+ * stays, since an English text has nothing to read again; in the one named, the choice is taken back.
  *
  * @param {string | undefined} code Every language without one.
  * @param {string[]} names Keys, or the starts of keys before a dot.
  * @param {URL} [folder]
  * @returns {string[]} One line for each text and language.
- * @throws {Error} For a language or a key that does not exist, or a name that no record has.
+ * @throws {Error} For a language or a key that does not exist, or a name with nothing to reopen.
  */
 export function reopen(code, names, folder = FOLDER) {
   const keys = keysNamed(code === undefined ? [] : [code], names, folder)
   const work = (code === undefined ? languages(folder) : [code]).map((one) => {
-    const { record, check } = languageIn(one, folder)
-    return { one, record, check, out: keys.filter((key) => Object.hasOwn(record, key) || Object.hasOwn(check.labels ?? {}, key)) }
+    const language = languageIn(one, folder), { record, check } = language
+    const stays = code === undefined ? keys.filter((key) => fallbackDay(language, key)) : []
+    return { one, record, check, stays, out: keys.filter((key) => !stays.includes(key) && (Object.hasOwn(record, key) || Object.hasOwn(check.labels ?? {}, key))) }
   })
-  refuseIdle(names, work.flatMap(({ out }) => out), "in no record")
-  return work.flatMap(({ one, record, check, out }) => {
+  const still = work.flatMap(({ one, stays }) => stays.map((key) => one + " " + key + ": still in English"))
+  refuseIdle(names, work.flatMap(({ out }) => out), [...still, "in no record"].join("\n"))
+  for (const { one, record, check, out } of work) {
     if (out.some((key) => Object.hasOwn(record, key))) writeRead(one, folder, without(record, out))
     if (out.some((key) => Object.hasOwn(check.labels ?? {}, key))) writeChecks(one, folder, check.first, without(check.labels ?? {}, out))
-    return out.map((key) => one + " " + key + ": open")
-  })
+  }
+  return [...work.flatMap(({ one, out }) => out.map((key) => one + " " + key + ": open")), ...still]
 }
 
 // ---------------------------------------------------------------- What checkers and people read
@@ -866,11 +877,13 @@ export function blindList(code, folder = FOLDER) {
  */
 export function listForPerson(code, names, folder = FOLDER) {
   const keys = keysNamed([code], names, folder)
-  const { texts } = languageIn(code, folder)
+  const language = languageIn(code, folder), { texts } = language
   const en = allAreas((area) => english(area, folder))
   const rules = allAreas((area) => readJson(area + "/reference.json", folder))
+  /** @param {string} key @returns {string} */
+  const inPlace = (key) => fallbackDay(language, key) ? "(in English on purpose)" : "(not written: the English shows)"
   return [
-    ...keys.flatMap((key, i) => [(i + 1) + ". " + (Object.hasOwn(texts, key) ? shown(texts[key], rules[key], texts) : "(not written: the English shows)"), "   English: " + shown(en[key], rules[key], en),
+    ...keys.flatMap((key, i) => [(i + 1) + ". " + (Object.hasOwn(texts, key) ? shown(texts[key], rules[key], texts) : inPlace(key)), "   English: " + shown(en[key], rules[key], en),
       ...["where", "when"].filter((field) => rules[key][field]).map((field) => "   " + field + ": " + rules[key][field]), ""]),
     "Keys, not for the person:", ...keys.map((key, i) => (i + 1) + ". " + key)
   ]
@@ -907,7 +920,11 @@ const COMMANDS = {
     return lines.length === 0 ? ["nothing to check"] : lines
   },
   /** @param {string[]} args @returns {string[] | undefined} */
-  read: ([code, ...names]) => names.length === 0 ? undefined : [code + ": " + recordRead(code, names, today()) + " read"],
+  read: ([code, ...names]) => {
+    if (names.length === 0) return undefined
+    const { read, fallback } = recordRead(code, names, today())
+    return [code + ": " + read + " read" + (fallback > 0 ? ", " + fallback + " in English on purpose" : "")]
+  },
   /** @param {string[]} args @returns {string[] | undefined} */
   checked: ([code, flag, ...names]) => {
     if (code === undefined || (flag !== undefined && (flag !== "--contested" || names.length === 0))) return undefined
