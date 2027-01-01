@@ -2,8 +2,8 @@
 // theme, and tools/logic.mjs reading the logic at a git revision. They create temporary folders, so
 // tests/run.sh --no-writes skips this file.
 import assert from "node:assert/strict"
-import { after, describe, test } from "node:test"
-import { spawnSync } from "node:child_process"
+import { after, before, describe, test } from "node:test"
+import { execFileSync, spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -164,19 +164,30 @@ describe("the pictures: in English, under one theme", () => {
     }
   })
 
-  for (const script of [["tools/make-preview.sh"], ["tools/make-doc-images.sh", "cards"], ["tools/make-doc-images.sh", "panels"]])
-    test(script.join(" ") + " under another theme holds no alert and writes nothing", () => {
-      const called = join(dir, "called"), theme = join(dir, ".local/state/omarchy/current")
-      mkdirSync(theme, { recursive: true })
-      writeFileSync(join(theme, "theme.name"), "another\n")
-      // A shell of our own, first in PATH, that notes what it is asked for.
-      writeFileSync(join(dir, "omarchy-shell"), "#!/bin/sh\necho \"$@\" >> " + called + "\n", { mode: 0o755 })
-      const pictures = () => ["preview.png", "docs/images/card-playful.png", "docs/images/panel-basic.png"].map((f) => statSync(join(ROOT, f)).mtimeMs)
-      const before = pictures()
-      const r = spawnSync("bash", script, { cwd: ROOT, encoding: "utf8", env: { ...process.env, HOME: dir, PATH: dir + ":" + process.env.PATH } })
-      assert.equal(r.status, 1, r.stdout + r.stderr)
-      assert.match(r.stderr, /ethereal \(now: another\)/)
-      assert.ok(!existsSync(called), "the shell was not asked for anything")
-      assert.deepEqual(pictures(), before)
-    })
+  const called = join(dir, "called"), bin = join(dir, "bin"), theme = join(dir, ".local/state/omarchy/current")
+  before(() => {
+    mkdirSync(theme, { recursive: true })
+    writeFileSync(join(theme, "theme.name"), "another\n")
+    // All that the scripts find: what they need to read the theme, and a shell of our own that notes what it is asked
+    // for. No ImageMagick, as on the CI.
+    mkdirSync(bin)
+    for (const command of ["bash", "cat", "dirname"])
+      symlinkSync(execFileSync("bash", ["-c", "command -v " + command], { encoding: "utf8" }).trim(), join(bin, command))
+    writeFileSync(join(bin, "omarchy-shell"), "#!/bin/sh\necho \"$@\" >> " + called + "\n", { mode: 0o755 })
+  })
+
+  const stopsAt = (script, message) => {
+    const pictures = () => ["preview.png", "docs/images/card-playful.png", "docs/images/panel-basic.png"].map((f) => statSync(join(ROOT, f)).mtimeMs)
+    const earlier = pictures()
+    const r = spawnSync("bash", script, { cwd: ROOT, encoding: "utf8", env: { HOME: dir, PATH: bin } })
+    assert.equal(r.status, 1, r.stdout + r.stderr)
+    assert.match(r.stdout + r.stderr, message)
+    assert.ok(!existsSync(called), "the shell was not asked for anything")
+    assert.deepEqual(pictures(), earlier)
+  }
+
+  for (const script of [["tools/make-preview.sh"], ["tools/make-doc-images.sh"], ["tools/make-doc-images.sh", "cards"], ["tools/make-doc-images.sh", "panels"]])
+    test(script.join(" ") + " under another theme holds no alert and writes nothing", () => stopsAt(script, /ethereal \(now: another\)/))
+
+  test("tools/make-doc-images.sh art runs under any theme: it only misses its tools", () => stopsAt(["tools/make-doc-images.sh", "art"], /^missing: magick\n$/))
 })

@@ -30,9 +30,6 @@ parts=("$@")
 for p in "${parts[@]}"; do
   case $p in cards|panels|art) ;; *) sed -n '2,2p' "$0"; exit 2 ;; esac
 done
-for tool in magick python3 fc-match; do command -v $tool >/dev/null || { echo "missing: $tool"; exit 1; }; done
-TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
-mkdir -p "$OUT"
 
 #######################################
 # Writes a PNG with no time stamps, at the highest compression, so a rerun gives the same bytes.
@@ -163,9 +160,14 @@ need_ethereal() {
 #######################################
 want() { [[ " ${parts[*]} " == *" $1 "* ]]; }
 
+# The theme first: under another one the answer is the same with and without the tools.
+if want cards || want panels; then need_ethereal; fi
+for tool in magick python3 fc-match; do command -v $tool >/dev/null || { echo "missing: $tool"; exit 1; }; done
+TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+mkdir -p "$OUT"
+
 if want cards || want panels; then
   export OMINOUS_SHOOT_LANG=en
-  need_ethereal
   omarchy-shell ominous status >/dev/null 2>&1 || { echo "the shell does not answer; is the plugin enabled?" >&2; exit 1; }
   hold_alerts
   export OMINOUS_HOLD_OWNER=1
