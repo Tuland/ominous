@@ -12,7 +12,7 @@ sheet by sheet. This change ships it before release 0.4.0.
 ## What Changes
 
 - **A new base for the marine.** The same character idea (a helmeted soldier, a realistic 40x40
-  bust), pixelated from a new photograph the author generated in Gemini: a worn helmet,
+  bust), pixelated from a new photograph the author generated: a worn helmet,
   a camouflage shirt and straps, no side lights, warmer skin.
   - Moods from `ai-sheet-11`: relaxed (half smile), tense (worried), burn (the yell) and a
     maniacal laugh with wide-open eyes.

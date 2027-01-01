@@ -135,7 +135,7 @@ Omarchy speaks that language first, the common labels first, no evidence before 
 
 - [x] 5.1 For each language, the type of the boss and of the soldier, and what such people say (design 7, steps 1 and
   2). Verify: noted here, one sentence for each type and about ten expressions with their sources; what to stay away
-  from is noted by its kind, never by its words.
+  from is told to the maintainer, in private.
   Outcome. Found by searches and by reading the pages; the expressions give the tone, and none is a line of ours as it
   is unless everybody says it.
   - Spanish. Boss: agrees with everything, decides nothing, and wants it for yesterday. "Lo quiero para ayer", "Lo voy
@@ -153,9 +153,7 @@ Omarchy speaks that language first, the common labels first, no evidence before 
     (yougov.com). Soldier: the dry instructor who only talks about speed. "Hackengas!", "Lassen Sie die Haxen
     rotieren!" (agabund.de); "die Beine in die Hand nehmen" (plainspell.com); "Schlafmütze" (de.wiktionary.org); the
     report of a guard with nothing to report, which police and army use today.
-  - To stay away from: in all three, mottos and songs of real units and the films about the great wars; in Spanish,
-    shouts and reports tied to the civil war; in French, calls to rise that open a political song; in German, words for
-    a slacker or for hurry tied to the two world wars.
+  - To stay away from: told to the maintainer in private; here, "political echo" and no more.
 - [x] 5.2 Three proposals for each of the six lines of a language, and the bark; the filter (steps 3 and 4). Verify:
   each proposal respects every `must` and the `max`; one of the three has no reference, and none has more than one; each
   was said aloud and searched on the web, and one with a doubt that counts was replaced before 5.3, and people say it

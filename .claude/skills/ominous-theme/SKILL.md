@@ -93,7 +93,7 @@ Approved by the user after the marine and the shiba (`drafts/shiba/history/HISTO
 5). Everything else those two share is a precedent: reuse it when it fits, revise it when it does
 not, without touching the characters already done.
 
-- `ref.source`: references the user generated in one Gemini chat, one prompt per image, flat
+- `ref.source`: references the user generated in one chat with an image model, one prompt per image, flat
   frontal light, a flat blue background keyed out.
 - `grid`: 40x40 cells, 5 px each on the card.
 - `detail.thin`: straps, whiskers, collars and other one-cell lines are removed from the
