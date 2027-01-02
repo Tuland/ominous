@@ -348,15 +348,13 @@ Item {
     // A destroyed instance (a plugin reload) can still get its callbacks: they do nothing then.
     onExited: {
       if (!root) return
-      stateFile.setText(Logic.modeStateText(root.mode))
+      stateFile.write(Logic.modeStateText(root.mode))
     }
   }
 
-  FileView {
+  FileWriter {
     id: stateFile
-    path: root.stateDir + "/state.json"
-    atomicWrites: true
-    printErrors: false
+    file: root.stateDir + "/state.json"
     onSaveFailed: {
       if (!root) return
       console.warn("ominous: " + Logic.saveFailedLine("state.json", "").line)

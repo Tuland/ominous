@@ -45,6 +45,17 @@ All notable changes to Ominous are listed here. The format follows
   [the shell's log](docs/usage.md#the-shells-log).
 
 ### Fixed
+- `save` keeps the old `ominous.json` in `ominous.json.bak`, as it says. In 0.4.0 and 0.5.0 it said so and
+  wrote no backup: if you saved with one of them, the comments your file had are in no backup. Now the backup
+  is checked before the file is touched, and when it cannot be written nothing is saved.
+- A mode, a character or a setting you choose again is saved even when its file was changed or deleted in
+  between, or when you pressed `M` on a card: after a restart the old choice could come back. `reset "all"`
+  clears the saved mode in that case too.
+- `ominous.json` and the files of your choices are followed whatever happens: when one changed while Ominous was
+  reading it, later changes, `M` on a card among them, could be ignored until the shell restarted.
+- A theme of yours shows as you saved it. With some editors, Neovim among them, about one save in twenty was read
+  while the file was still half written: the theme counted as broken, and its mode used the default one until the
+  next save.
 - A calendar written in `calendars` is found whatever the case of its letters in Turkish too: `"iş"` did not
   match a calendar named "İş", so its meetings did not alert. `İ`, `i`, `I` and `ı` are now one letter there.
 - A calendar name in Hindi, Bengali or Punjabi is whole in the card's headline: space between the letters cut

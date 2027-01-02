@@ -752,8 +752,8 @@ describe("callbacks of a destroyed instance", () => {
 
 /**
  * What breaks the rule of the watched files: a FileView with `watchChanges` reads on
- * `onFileChanged` only through its own ReadGate, and nothing calls `setText` on it (its writes go
- * through a separate writer, which does not watch: Service.qml, ReadGate).
+ * `onFileChanged` only through its own ReadGate. That nothing writes through it is the rule of
+ * `directWrites`.
  *
  * @param {string} src A QML source.
  * @returns {{faults: string[], watched: number}} The faults, and how many views watch.
@@ -769,23 +769,73 @@ function watchedViewFaults(src) {
     const gate = new RegExp("ReadGate \\{ id: (\\w+); view: " + id + " \\}").exec(src)
     const reads = /^\s*onFileChanged: (\S+)\s*$/m.exec(body)
     if (!gate || !reads || reads[1] !== gate[1] + ".read()") faults.push(id + " does not read through its gate")
-    if (new RegExp("\\b" + id + "\\.setText\\(").test(src)) faults.push(id + " watches and is written")
   }
   return { faults, watched }
 }
 
 describe("the watched files", () => {
-  test("Service.qml: every watched FileView reads through its gate and is never written", () => {
+  test("Service.qml: every watched FileView reads through its gate", () => {
     const r = watchedViewFaults(read("Service.qml"))
     assert.equal(r.watched, 5)
     assert.deepEqual(r.faults, [])
   })
 
-  test("the check finds a view that reloads directly or is written", () => {
+  test("a stale read starts again after the view's own callback, where a reload does nothing", () => {
+    const done = /function done\(\): bool \{\n([\s\S]*?)\n {4}\}/.exec(read("Service.qml"))
+    assert.ok(done, "ReadGate has done()")
+    // Still reading until then: a notice in between marks the read stale, and starts no second one.
+    assert.match(done[1], /^ *reading = stale$/m)
+    assert.match(done[1], /^ *Qt\.callLater\(function\(\) \{ if \(root\) view\.reload\(\) \}\)$/m)
+    assert.equal((done[1].match(/\bre(ad|load)\(\)/g) || []).length, 1, "and nowhere else in it")
+  })
+
+  test("the check finds a view that reloads directly", () => {
     const ok = "ReadGate { id: g; view: f }\n  FileView {\n    id: f\n    watchChanges: true\n    onFileChanged: g.read()\n  }\n"
     assert.deepEqual(watchedViewFaults(ok), { faults: [], watched: 1 })
     assert.deepEqual(watchedViewFaults(ok.replace("g.read()", "reload()")).faults, ["f does not read through its gate"])
-    assert.deepEqual(watchedViewFaults(ok + "  function w() { f.setText(\"x\") }\n").faults, ["f watches and is written"])
+  })
+})
+
+describe("the theme files", () => {
+  test("ThemeFile.qml reads a changed file once it is still, not at each notice", () => {
+    const src = read("components/ThemeFile.qml")
+    assert.match(src, /^ *Timer \{ id: settled; interval: 100; onTriggered: fileView\.reload\(\) \}$/m)
+    assert.match(src, /^ *onFileChanged: settled\.restart\(\)$/m)
+    assert.equal((src.match(/\breload\(\)/g) || []).length, 1, "and nowhere else")
+  })
+})
+
+/**
+ * The calls of FileView's own writes in a QML source. A FileView skips a text equal to the last one it read or
+ * wrote, even when the file has changed since, so only components/FileWriter.qml calls them.
+ *
+ * @param {string} src A QML source.
+ * @returns {string[]} The names called, or read to be called later.
+ */
+function directWrites(src) {
+  return [...src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "").matchAll(/\b(setText|setData|writeAdapter)\b/g)].map((m) => m[1])
+}
+
+describe("the files Ominous writes", () => {
+  const writer = "components/FileWriter.qml"
+
+  test("only FileWriter.qml writes through a FileView", () => {
+    const files = ["Service.qml", "Alert.qml", "BarWidget.qml", ...list("components", ".qml")]
+    assert.ok(files.includes(writer))
+    assert.deepEqual(files.filter((f) => f !== writer).flatMap((f) => directWrites(read(f)).map((name) => f + ": " + name)), [])
+  })
+
+  test("FileWriter.qml forgets the last text before it writes", () => {
+    assert.match(read(writer), /writer\.path = ""\n\s*writer\.path = writer\.file\n\s*writer\.setText\(text\)/)
+    assert.match(read(writer), /^\s*preload: false$/m)
+  })
+
+  test("the check finds every form of a direct write, and no comment", () => {
+    assert.deepEqual(directWrites("onExited: {\n  f.setText(t)\n}\n"), ["setText"])
+    assert.deepEqual(directWrites("FileView { onLoaded: setText(t) }\n"), ["setText"])
+    assert.deepEqual(directWrites("f.setData(d); f.writeAdapter()\n"), ["setData", "writeAdapter"])
+    assert.deepEqual(directWrites("const w = f[\"setText\"]\n"), ["setText"])
+    assert.deepEqual(directWrites("// f.setText(t)\n/** With its own setText. */\nw.write(t)\n"), [])
   })
 })
 

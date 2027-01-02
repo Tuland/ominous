@@ -243,13 +243,37 @@ Read only the sections that `SKILL.md`'s index names for what you are writing.
   remembering the last eight texts, or by skipping while saving; two files reloaded with no
   gate; a text comparison let a late read win. Measured: 10 of 20 writes lost.
 - Better: a watched view that only reads, behind its own `ReadGate` (one read in flight, a
-  stale read done again), and a separate writer `FileView`; `isOwnEcho(text, current,
+  stale read done again), and a separate writer; `isOwnEcho(text, current,
   pending)` skips only the own saves still pending.
 - Recipe: copy an existing state-file block of `Service.qml` (watched view, gate, writer,
   pending list); never `setText` on the watched view, never watch the writer.
 - Precedent: 2026-12-08-random-characters, 2026-12-10-bar-widget,
   2026-12-12-save-config-and-panel-more, 2026-12-20-service-files-and-commands, n = 4
-- Checked by: `tests/style.test.mjs`, "every watched FileView reads through its gate and is never written"
+- Checked by: `tests/style.test.mjs`, "every watched FileView reads through its gate"
+
+### A write that always reaches the file
+- Did: each writer was a bare `FileView`; `setText` skips a text equal to the last one the view read or
+  wrote, with no signal, so a save after an edit from outside was lost, and the backup of `save` was never
+  written while the reply named it.
+- Better: `components/FileWriter.qml`, which makes the view forget that text before each write; and an answer
+  that matters (`save`) reads the file back, whatever the writer reported.
+- Recipe: write through a `FileWriter` and its `write`, never `setText`, and never from the writer's own
+  `onSaved` or `onSaveFailed`. Test a save with the real `Service.qml` and a real file (the block `writes` of
+  `tests/live.sh`): a fake `FileView` only repeats what we believe of it.
+- The same holds for reads: a `reload` inside the view's own `onLoaded` or `onLoadFailed` starts nothing and
+  gives no signal. `ReadGate` reads again through `Qt.callLater`.
+- Precedent: 2027-01-02-skipped-writes, n = 1
+- Checked by: `tests/style.test.mjs`, "only FileWriter.qml writes through a FileView"
+
+### A long file that only people edit: read it once it is still
+- Did: `ThemeFile` called `reload()` at each notice. An editor empties the file and then writes it: the read of
+  the empty file was on its way, the notices of the text were lost, and the theme stayed broken.
+- Better: `onFileChanged` restarts a short `Timer`, which reloads. No gate: it holds state, and it cannot see a
+  text that lands between the start of a read and the new watcher, which a long file makes more likely.
+- Recipe: measure single saves, one at a time, by a real editor and by a slow writer (many small
+  writes), and look again a second later. Saves in a row hide the fault: each one gives the next a notice.
+- Precedent: 2027-01-02-skipped-writes, n = 1
+- Checked by: `tests/style.test.mjs`, "ThemeFile.qml reads a changed file once it is still, not at each notice"
 
 ### Restoring files in the test scripts
 - Did: the live checks put back removed files and backups without checking, and followed

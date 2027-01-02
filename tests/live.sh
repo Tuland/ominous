@@ -23,7 +23,7 @@
 
 set -u
 # The blocks, in the order they run.
-BLOCKS=(status language mode settings save themes theme-commands characters preview link closing refresh hold demo keys)
+BLOCKS=(status language writes mode settings save themes theme-commands characters preview link closing refresh hold demo keys)
 # Prints the usage line, which names the blocks, and exits 2.
 usage() {
   local IFS=,
@@ -605,6 +605,66 @@ language_broken() {
 }
 check "a broken Italian file: its texts in English, the others in Italian" language_broken
 
+# ---- every save reaches its file: Service.qml, offscreen and in a process of its own, about 10 s
+block "writes"
+WRITES_DIR=$BK/writes
+#######################################
+# Runs tests/writes.qml on a copy of the plugin. Its home and runtime folders are made up and its
+# environment is empty, so it reaches neither the user's files nor the running shell's IPC.
+# Globals:
+#   WRITES_DIR, LANGUAGE_REPO
+# Returns:
+#   0 when the process went through every case.
+#######################################
+writes_run() {
+  local app=$WRITES_DIR/app home=$WRITES_DIR/home run=$WRITES_DIR/run
+  mkdir -p "$app" "$home/.config/omarchy" && mkdir -m 700 "$run" \
+    && cp -r "$LANGUAGE_REPO"/{Service.qml,components,i18n,logic,themes,view} "$app/" \
+    && cp "$LANGUAGE_REPO/tests/writes.qml" "$app/shell.qml" && ln -s /usr/share/omarchy/shell/{Commons,Ui} "$app/" \
+    && printf '// my comment\n{}\n' > "$home/.config/omarchy/ominous.json" || return 1
+  env -i HOME="$home" XDG_RUNTIME_DIR="$run" PATH=/usr/bin LANG=C.UTF-8 QT_QPA_PLATFORM=offscreen \
+    timeout 60 quickshell --no-color -p "$app/shell.qml" > "$WRITES_DIR/out" 2>&1
+  grep -q 'case pending: ' "$WRITES_DIR/out" || { echo "the cases stopped after: $(grep -o 'case .*' "$WRITES_DIR/out" | tail -n 1)" >&2; return 1; }
+}
+#######################################
+# Whether a case of tests/writes.qml found what it must.
+# Globals:
+#   WRITES_DIR
+# Arguments:
+#   The case's name.
+#   What it must find; a line break is written \n.
+# Outputs:
+#   On a failure, what it found.
+#######################################
+writes_found() {
+  local got; got=$(sed -n "s/^.*case $1: //p" "$WRITES_DIR/out")
+  [[ $got == "$2" ]] || { echo "${got:-nothing} instead of $2" >&2; return 1; }
+}
+check "the service runs by itself, in a home folder of its own" writes_run
+check "a new install: the latest defaults and the strategy's state in service.json" writes_found "first start" "latest shuffle"
+check "a new install: service.json edited by hand just after is followed" writes_found "first start, then a hand edit" "boss"
+check "the same mode again after state.json was edited by hand" writes_found "state.json" '{"mode":"professional"}'
+check "a second reset all after state.json was edited by hand" writes_found "second reset" '{}'
+check "professional, playful and professional in one turn" writes_found "three in a row" 'professional {"mode":"professional"}'
+check "state.json changed many times in a row by hand: the last change is in use" writes_found "many changes in a row" "professional"
+check "state.json changed once more after them: it is followed" writes_found "one more change after them" "playful"
+check "the same setting again after overrides.json was deleted" writes_found "overrides.json" '{"leadSeconds":90}'
+check "overrides.json deleted once more: the default is in use" writes_found "overrides.json, deleted again" "60"
+check "the same theme again after themes.json was deleted" writes_found "themes.json" '{"playful":"boss"}'
+check "the same exclusion again after service.json was edited by hand" writes_found "service.json" "boss"
+check "save: the backup holds the file as it was, comment included" writes_found "backup" '// my comment\n{}'
+check "a second save: the backup holds the file the first one wrote" writes_found "second backup" "as the first save wrote it"
+check "save with an empty ominous.json: no backup named, an older one stays" writes_found "empty file" "saved false 85 // older"
+check "save with a backup that cannot be written: refused, nothing changed" \
+  writes_found "backup refused" 'not-written ominous.json.bak // kept\n{} {"leadSeconds":86}'
+check "save with ominous.json a link: its target is written" writes_found "linked file" "saved 87"
+check "save with ominous.json a link: still a link" writes_found "still a link" "true"
+check "save with ominous.json a link: the backup is beside the link" writes_found "linked file's backup" '// kept\n{}'
+check "eight themes saved by emptying the file and writing it: all in use" writes_found "themes emptied, then written" "8 of 8"
+check "no save is left pending" writes_found "pending" "0 0 0 0"
+writes_no_dropped() { grep -q 'case pending: ' "$WRITES_DIR/out" && ! grep 'dropped operation' "$WRITES_DIR/out" >&2; }
+check "no save started inside another's callback" writes_no_dropped
+
 # ---- saved mode
 block "mode"
 # Whether the service reports mode $1.
@@ -742,16 +802,21 @@ config_back() {
 }
 # Prints the md5 of a file, empty when it is missing.
 sum_of() { md5sum "$1" 2>/dev/null | cut -d' ' -f1; }
+# What the next check's save finds and leaves: the md5 of ominous.json before it, and of its backup after it.
+before_save=""; backup_sum=""
 save_moves_value() {
   local v r
+  before_save=$(sum_of "$CONFIG")
   v=$(jsonget "91 if d['config']['leadSeconds'] != 91 else 92")
   omarchy-shell ominous set "leadSeconds $v" >/dev/null || return 1
   [[ $(omarchy-shell ominous save) == "saved to ominous.json: leadSeconds"* ]] || { config_back; return 1; }
   r=0
   [[ $(jsonget "(d['config']['leadSeconds'], d['sources']['leadSeconds'])") == "($v, 'ominous.json')" ]] || r=1
   grep -q leadSeconds "$OVERRIDES" && r=1
+  backup_sum=$(sum_of "$CONFIG.bak")
   config_back; return $r
 }
+save_kept_backup() { [[ $backup_sum == "$before_save" ]] || { echo "the backup is ${backup_sum:-missing}, the file was $before_save" >&2; return 1; }; }
 save_refuses_range() {
   local before r
   rm -f "$CONFIG.bak"; echo '{"leadSeconds": 9999}' > "$CONFIG"; settle
@@ -788,6 +853,11 @@ reset_all() {
 help_answers() { [[ $(omarchy-shell ominous help) == *"save "* ]]; }
 if ((SAVE_CHECKS)); then
   check "save moves a set value into ominous.json; status then names ominous.json" save_moves_value
+  if [[ -s $CONFIG ]]; then
+    check "that save left ominous.json as it was in ominous.json.bak" save_kept_backup
+  elif want save; then
+    echo "SKIP the backup of that save: no ominous.json to keep"
+  fi
   check "save refuses a file with an out-of-range value: no file, no backup, the panel value stays" save_refuses_range
   check "save, then ominous.json edited by hand: the service follows it" save_then_hand_edit
 elif want save; then
@@ -1217,6 +1287,38 @@ if ((KEYS)) && want keys; then
       put_back "$STATE"; return $r
     }
     check "mode professional, then M on the card: status reports playful" m_after_mode_command
+    # Both writers of state.json in turn: the service saves again the text it wrote before the card's.
+    mode_after_m() {
+      local r=1
+      keep "$STATE"
+      if omarchy-shell ominous mode "professional" >/dev/null && wait_for 10 state_mode_is professional \
+        && omarchy-shell ominous preview "relaxed professional" >/dev/null && wait_for 15 overlay_open; then
+        sleep 1.4   # past the input guard
+        wtype m
+        # `mode` saves nothing while the service still has professional.
+        wait_for 10 mode_is playful && omarchy-shell ominous mode "professional" >/dev/null \
+          && settle && state_mode_is professional && mode_is professional && r=0
+      fi
+      hide; wait_for 15 overlay_closed
+      put_back "$STATE"; return $r
+    }
+    check "mode professional, M on the card, mode professional: state.json gives professional" mode_after_m
+    # The card read playful as it opened, and M writes playful: the file changed in between.
+    m_after_hand_edit() {
+      local r=1
+      keep "$STATE"
+      echo '{"mode":"playful"}' > "$STATE"
+      if wait_for 10 mode_is playful && omarchy-shell ominous preview "relaxed professional" >/dev/null && wait_for 15 overlay_open; then
+        echo '{"mode":"professional"}' > "$STATE"
+        wait_for 10 mode_is professional
+        sleep 1.4   # past the input guard
+        wtype m
+        wait_for 10 mode_is playful && state_mode_is playful && r=0
+      fi
+      hide; wait_for 15 overlay_closed
+      put_back "$STATE"; return $r
+    }
+    check "state.json changed while a card is open, then M: playful in the file and in status" m_after_hand_edit
     # Someone still typing when the card appears stays guarded: a space every 300 ms for two
     # seconds does nothing, and the first space after a one-second pause dismisses the card.
     typing_keeps_guard() {

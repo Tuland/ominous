@@ -26,12 +26,17 @@ Item {
   readonly property var theme: tf.current ? tf.readTheme : null
   readonly property string emoji: tf.current ? tf.readEmoji : ""
 
+  // Some editors empty the file, then write it: a read in between finds half a theme, and a change during a
+  // read starts no other one. So a change is read once the file has been still for a moment. The first read, and
+  // the one after a change of path, start at once from `path`.
+  Timer { id: settled; interval: 100; onTriggered: fileView.reload() }
+
   FileView {
     id: fileView
     path: tf.path
     watchChanges: true
     printErrors: false
-    onFileChanged: reload()
+    onFileChanged: settled.restart()
     // A destroyed instance (a plugin reload) can still get its callbacks: they do nothing then.
     onLoaded: {
       if (!tf) return

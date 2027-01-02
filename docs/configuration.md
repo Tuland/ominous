@@ -275,9 +275,11 @@ moves what you chose in the panel, the mode chosen on the card and the saved cha
 card stays the same. The character pool stays in `service.json`.
 
 - Before writing, the file as it was goes to `ominous.json.bak` beside it, comments included
-  (with no `ominous.json` yet, there is no backup). It is the only copy of your comments: the
-  saved file has only a first line saying it was saved by Ominous, and the next save replaces
-  the backup.
+  (with no `ominous.json` yet, or an empty one, there is nothing to keep: an older backup stays as it
+  is). It is the only copy of your comments: the saved file has only a first line saying it was saved
+  by Ominous, and the next save replaces the backup.
+- The backup is read back before `ominous.json` is touched. When it cannot be written, nothing is
+  saved, and the reply says so.
 - A file over 1 MiB, or one Ominous cannot read in full (broken JSON, a value it ignores), is
   not saved: the reply says what to fix.
 - Only real choices are written: a key whose value is what the file or the default already

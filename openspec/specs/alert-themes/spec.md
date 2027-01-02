@@ -36,6 +36,15 @@ start and SHALL watch it from then on, without a restart.
 - **THEN** the folder exists after start, no error is logged, and the playful mode with theme
   `marine` uses the colors and the art of the user's file without a restart
 
+### Requirement: A saved theme is in use
+After a theme file is changed, its last content SHALL be in use within two seconds of the last change, without a
+shell restart, however the file is written: also by a program that empties it first and writes it afterwards.
+While a file keeps changing, the theme read before MAY stay in use until the changes stop.
+
+#### Scenario: Saved by an editor that empties the file first
+- **WHEN** the theme in use is the user's file, and an editor saves it by emptying it and writing it again
+- **THEN** within two seconds the card and the panel use the theme as saved, and `status` reports no theme error
+
 ### Requirement: Broken themes never break the alert
 A theme that cannot be found, cannot be read or is not valid JSON SHALL be replaced by the
 built-in default for its mode: `classic` for professional, `marine` for playful, whatever the

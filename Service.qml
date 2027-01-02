@@ -77,7 +77,6 @@ Item {
   property var clearFailures: []
   property bool saveReadMissing: false
   property bool saveReadFailed: false
-  property bool saveWriteFailed: false
   property var config: Logic.normalizeConfig(null, 1)
   // What the last read of ominous.json found wrong: keys Ominous does not use, values it refused,
   // or why the file could not be read. Shown by `status` and in the log, never on the card.
@@ -227,7 +226,7 @@ Item {
     if (text === root.overridesText) return
     root.overridesText = text
     root.overridesPending = root.overridesPending.concat([text])
-    overridesWriter.setText(text)
+    overridesWriter.write(text)
   }
 
   /**
@@ -245,7 +244,7 @@ Item {
   function saveStateText(text: string): void {
     root.stateText = text
     root.statePending = root.statePending.concat([text])
-    stateWriter.setText(text)
+    stateWriter.write(text)
   }
 
   /**
@@ -256,7 +255,7 @@ Item {
   function saveThemesText(text: string): void {
     root.themesStateText = text
     root.themesPending = root.themesPending.concat([text])
-    themesWriter.setText(text)
+    themesWriter.write(text)
   }
 
   /**
@@ -293,19 +292,16 @@ Item {
   }
 
   /**
-   * Writes a file at once through the save's own FileView: with blockWrites, setText returns
-   * after the write and its failure (design decision 3, measured).
+   * Writes a file at once, and answers by reading it: a writer may miss its own failure.
    *
    * @param path The file; a link is followed.
-   * @param text The new text.
-   * @returns Whether it was written.
+   * @param text The new text, not empty.
+   * @returns Whether the file now holds it.
    */
   function writeNow(path: string, text: string): bool {
-    saveFile.path = path
-    root.saveWriteFailed = false
-    saveFile.setText(text)
-    saveFile.waitForJob()
-    return !root.saveWriteFailed
+    saveWriter.file = path
+    saveWriter.write(text)
+    return root.readNow(path).text === text
   }
 
   /**
@@ -313,7 +309,7 @@ Item {
    * that started before the write is read again (configGate).
    *
    * @param text The new text.
-   * @returns Whether it was written.
+   * @returns Whether the file now holds it.
    */
   function putConfig(text: string): bool {
     if (!root.writeNow(root.configPath, text)) return false
@@ -323,8 +319,8 @@ Item {
 
   /**
    * `save`: moves the panel's values, the saved mode and the saved themes into ominous.json,
-   * keeping the file as it was in ominous.json.bak, and clears them only once the file reads
-   * back with the same settings (design decision 3).
+   * keeping the file as it was in ominous.json.bak (an empty file has nothing to keep), and clears
+   * them only once the file reads back with the same settings.
    *
    * @returns The outcome (Logic.OUTCOMES): what was saved, or why nothing was.
    */
@@ -335,7 +331,7 @@ Item {
     if (plan.doc.changed.length === 0) return { kind: "nothing", failed: root.clearSaved() }
     const failure = root.saveWrite(plan.now, plan.doc) || root.saveReadBack(plan.now, plan.inUse)
     if (failure) return failure
-    return { kind: "saved", keys: plan.doc.changed, backup: plan.now.exists, failed: root.clearSaved() }
+    return { kind: "saved", keys: plan.doc.changed, backup: plan.now.text !== "", failed: root.clearSaved() }
   }
 
   /**
@@ -361,22 +357,23 @@ Item {
   }
 
   /**
-   * The second step of `save`: the old file to ominous.json.bak, then the new one in its place.
+   * The second step of `save`: the old text to ominous.json.bak, when there is one, then the new file
+   * in its place. A backup that does not hold the old text stops the save there.
    *
    * @param now The file as read by savePlan.
    * @param doc The document to write (Logic.saveDocument).
    * @returns The outcome when nothing was saved, or null.
    */
   function saveWrite(now: var, doc: var): var {
-    if (now.exists && !root.writeNow(root.configPath + ".bak", now.text)) return { kind: "not-written", file: "ominous.json.bak" }
-    // An atomic write that fails leaves the old file in place (task 1.1).
+    if (now.text !== "" && !root.writeNow(root.configPath + ".bak", now.text)) return { kind: "not-written", file: "ominous.json.bak" }
+    // An atomic write that fails leaves the old file in place.
     if (!root.putConfig(Logic.savedConfigText(doc.object))) return { kind: "not-written", file: "ominous.json" }
     return null
   }
 
   /**
    * The last step of `save`: the file read back must give the settings in use; otherwise the old
-   * file is put back.
+   * text is put back, or `{}` when there was none.
    *
    * @param now The file as read by savePlan.
    * @param inUse The settings in use (Logic.inUseConfig).
@@ -392,7 +389,7 @@ Item {
       root.loadConfig(back.text)
       return null
     }
-    const restored = root.putConfig(now.exists ? now.text : "{}\n")
+    const restored = root.putConfig(now.text !== "" ? now.text : "{}\n")
     return { kind: restored ? "restored" : "not-restored", keys: diff }
   }
 
@@ -406,8 +403,14 @@ Item {
     if (text === root.serviceText) return
     root.serviceText = text
     root.servicePending = root.servicePending.concat([text])
-    serviceWriter.setText(text)
+    serviceWriter.write(text)
   }
+
+  /**
+   * Makes the epoch known once serviceWriter's callback has ended: `ready` then saves service.json
+   * again, and FileView loses the signal of a save started inside its own callback.
+   */
+  function endEpochWait(): void { Qt.callLater(function() { if (root) root.epochKnown = true }) }
 
   /**
    * Applies service.json as read. A file without a valid epoch gets one now (Logic.initialEpoch):
@@ -647,9 +650,9 @@ Item {
    * One read of a watched file at a time: a change notice during a read marks it stale, and the
    * file is read again once it ends. Reads can finish out of order: a read that started before a
    * write never has the last word (the save, the overlay's mode, the theme choice).
-   * Its view only reads: a view that writes with its own setText gets a change notice whose
-   * reload never ends (measured), and the gate would stay `reading`. Writes go through a
-   * separate writer FileView.
+   * A FileView does not start a read inside its own callback: `reload` does nothing there, no signal
+   * follows, and the gate would stay `reading`, deaf to every later change. So a stale read starts
+   * again a turn later, and the view only reads: writes go through a separate FileWriter.
    *
    * In: `view`, the FileView it reads; it starts reading as its path is set.
    */
@@ -669,15 +672,15 @@ Item {
     }
 
     /**
-     * Ends a read: false when it was stale, and a new read has started instead.
+     * Ends a read, from the view's own callback: false when it was stale, and a new one starts a turn later.
      *
      * @returns Whether the result may be applied.
      */
     function done(): bool {
-      reading = false
+      reading = stale
       if (!stale) return true
       stale = false
-      read()
+      Qt.callLater(function() { if (root) view.reload() })
       return false
     }
   }
@@ -708,23 +711,18 @@ Item {
     }
   }
 
-  // The save's own reads and writes of ominous.json and its backup, all blocking (cmdSave).
+  // The save's own reads and writes of ominous.json and its backup, all blocking (readNow, writeNow).
   FileView {
     id: saveFile
     blockAllReads: true
-    blockWrites: true
-    atomicWrites: true
     printErrors: false
     onLoadFailed: function(error) {
       if (!root) return
       if (error === FileViewError.FileNotFound) root.saveReadMissing = true
       else root.saveReadFailed = true
     }
-    onSaveFailed: {
-      if (!root) return
-      root.saveWriteFailed = true
-    }
   }
+  FileWriter { id: saveWriter; blockWrites: true }
 
   // Before anything is created: did the state folder exist? Every version since 0.2.0 creates
   // it at start, so it tells an upgrade from a new install (Logic.initialEpoch). Then the mkdir.
@@ -768,8 +766,8 @@ Item {
     }
   }
 
-  // Each state file below: a watched view that only reads, through its gate, and a writer that
-  // only writes (ReadGate). A read is skipped only as a late echo of a save still on its way
+  // Each state file below: a watched view that only reads, through its gate, and a FileWriter
+  // (ReadGate). A read is skipped only as a late echo of a save still on its way
   // (Logic.isOwnEcho); a failed read meanwhile is the save's swap, not a deleted file.
 
   ReadGate { id: stateGate; view: stateFile }
@@ -799,12 +797,10 @@ Item {
     }
   }
 
-  FileView {
+  FileWriter {
     id: stateWriter
-    path: stateFile.path
-    atomicWrites: true
+    file: stateFile.path
     blockWrites: root.clearing
-    printErrors: false
     onSaved: {
       if (!root) return
       root.statePending = root.statePending.slice(1)
@@ -844,12 +840,10 @@ Item {
     }
   }
 
-  FileView {
+  FileWriter {
     id: overridesWriter
-    path: overridesFile.path
-    atomicWrites: true
+    file: overridesFile.path
     blockWrites: root.clearing
-    printErrors: false
     onSaved: {
       if (!root) return
       root.overridesPending = root.overridesPending.slice(1)
@@ -889,12 +883,10 @@ Item {
     }
   }
 
-  FileView {
+  FileWriter {
     id: themesWriter
-    path: themesFile.path
-    atomicWrites: true
+    file: themesFile.path
     blockWrites: root.clearing
-    printErrors: false
     onSaved: {
       if (!root) return
       root.themesPending = root.themesPending.slice(1)
@@ -933,15 +925,13 @@ Item {
   }
 
   // Not blocked while clearing: clearSaved never writes service.json.
-  FileView {
+  FileWriter {
     id: serviceWriter
-    path: serviceFile.path
-    atomicWrites: true
-    printErrors: false
+    file: serviceFile.path
     onSaved: {
       if (!root) return
       root.servicePending = root.servicePending.slice(1)
-      root.epochKnown = true
+      root.endEpochWait()
     }
     // A new install whose first save fails keeps the old defaults for this run (epoch 1).
     onSaveFailed: {
@@ -950,7 +940,7 @@ Item {
       root.event(Logic.saveFailedLine("service.json", root.stateDir))
       if (!root.epochKnown) {
         root.serviceText = ""
-        root.epochKnown = true
+        root.endEpochWait()
       }
     }
   }

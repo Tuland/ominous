@@ -10,8 +10,9 @@ omarchy-shell ominous theme mytheme
 omarchy-shell ominous preview "angry playful"
 ```
 
-Edits are picked up on save. If a theme is missing or is not valid JSON, the mode falls back to
-its default theme and `omarchy-shell ominous status` reports the error in `themeError`.
+Edits are picked up on save, once the file has been still for a tenth of a second. If a theme is
+missing or is not valid JSON, the mode falls back to its default theme and
+`omarchy-shell ominous status` reports the error in `themeError`.
 
 ## Format
 
