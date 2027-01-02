@@ -1042,6 +1042,15 @@ describe("the command line", () => {
     assert.match(run("measure", "it").lines.join("\n"), /^labels asked: \d+, with an answer: 1$/)
   })
 
+  test("a list longer than a pipe holds arrives whole", () => {
+    const { folder, run } = program()
+    change(folder, "card/reference.json", (r) => { r[KEY].note = "x".repeat(500_000) })
+    const { status, lines } = run("texts", "es")
+    assert.equal(status, 0)
+    // Not deepEqual: a failure would print the whole list.
+    assert.ok(lines.join("\n") === listToCheck("es", folder).join("\n"), lines.length + " lines arrived")
+  })
+
   test("refused: what is wrong, with status 1; wrong arguments, with 2; nothing is written", () => {
     const { folder, run } = program()
     const before = allFiles(folder)

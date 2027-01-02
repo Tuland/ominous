@@ -7,11 +7,11 @@
     "disambiguation": {
       "card": "the alert in the middle of the screen, not a playing card or a bank card",
       "character": "the figure drawn on the card, such as the marine, not a letter",
-      "config": "the file ominous.json, not the settings as a whole. If your language has one word for both (Portuguese 'configuração'), say 'file' when you mean the file",
+      "config": "the file ominous.json, not the settings as a whole. If your language has one word for both (Brazilian Portuguese 'configuração'), say 'file' when you mean the file",
       "here": "in this panel, not in the file the text has just named: 'set here', 'made here' and 'changed here' are one thing. Beside a file's name say 'here in the panel', well apart from 'in the file'",
       "host": "the address of a site, such as meet.google.com, not the person who runs the meeting",
       "pool": "the characters that can be picked, not a swimming pool",
-      "reset": "go back to the value of ominous.json, or to the default. Not restart, and not restore a copy saved earlier. If your language has a word for each (Portuguese 'redefinição' and 'restauração'), take the first, the same as on the button",
+      "reset": "go back to the value of ominous.json, or to the default. Not restart, and not restore a copy saved earlier. If your language has a word for each (Brazilian Portuguese 'redefinição' and 'restauração'), take the first, the same as on the button",
       "setting": "one value the user changes here (Italian 'impostazione'), not the whole configuration",
       "tense": "nervous, not the tense of a verb"
     }
@@ -172,7 +172,7 @@
   "ui.panel.row.calendars": {
     "en": "Calendars",
     "where": "Panel, name of a setting",
-    "note": "A dot and the choice follow it.",
+    "note": "The choice follows it.",
     "max": 20
   },
   "ui.panel.row.joinHosts": {
@@ -202,7 +202,7 @@
     "en": "Picked from",
     "where": "Panel, name of a setting",
     "when": "A strategy picks the character",
-    "note": "The characters that can be picked; a dot and '2 / 3' follow it. 'Available' is fine.",
+    "note": "The characters that can be picked; '2 / 3' follows it. 'Available' is fine.",
     "max": 30
   },
   "ui.panel.seconds": {
@@ -248,7 +248,7 @@
   "ui.panel.row.dim": {
     "en": "Veil",
     "where": "Panel, name of a setting",
-    "note": "How dark the screen around the card gets. A dot and a percentage may follow it.",
+    "note": "How dark the screen around the card gets. A percentage may follow it.",
     "max": 20
   },
   "ui.panel.row.returnWhenStarted": {
@@ -257,7 +257,7 @@
     "note": "A switch: the card, moved to another monitor, comes back when the meeting starts. The tooltip says when."
   },
   "ui.panel.value": {
-    "note": "What is chosen for a setting: after its name and a dot, or in the note under it.",
+    "note": "What is chosen for a setting: after its name, or in the note under it.",
     "group": {
       "max": 46,
       "lines": [
@@ -599,7 +599,7 @@
   "ui.panel.result": {
     "note": "One line after Save to config file or Reset settings. 'Saved', 'Not saved' and 'All' are about the settings: agree with your word for settings.",
     "disambiguation": {
-      "clear": "take out what the file holds; the file stays, empty. Not delete the file, and not tidy it up. Portuguese 'esvaziar', not 'limpar', which is for a cache or a history"
+      "clear": "take out what the file holds; the file stays, empty. Not delete the file, and not tidy it up. Brazilian Portuguese 'esvaziar', not 'limpar', which is for a cache or a history"
     }
   },
   "ui.panel.result.saved": {

@@ -74,7 +74,7 @@
   "ui.card.field.title": { "en": "title", "where": "Inside ui.card.notice.changed", "note": "The meeting's title.", "max": 10 },
   "ui.card.field.end": { "en": "end", "where": "Inside ui.card.notice.changed", "note": "The time the meeting ends.", "max": 10 },
   "ui.card.field.place": { "en": "place", "where": "Inside ui.card.notice.changed", "note": "Where the meeting is: a room or an address.", "max": 10 },
-  "ui.card.field.calendar": { "en": "calendar", "where": "Inside ui.card.notice.changed", "note": "The calendar that holds the meeting.", "max": 10 },
+  "ui.card.field.calendar": { "en": "calendar", "where": "Inside ui.card.notice.changed", "note": "The calendar that holds the meeting.", "max": 11 },
   "ui.card.field.link": { "en": "link", "where": "Inside ui.card.notice.changed", "note": "The link that opens the video call.", "max": 10 },
   "ui.card.notice.moved": {
     "en": "Moved to %1",

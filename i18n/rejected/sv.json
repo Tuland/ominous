@@ -1,0 +1,20 @@
+{
+  "ui.panel.host.add": {
+    "webbplats, som": {
+      "why": "after a noun alone it can read as 'add the site as'",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.row.fullTenseIntro": {
+    "Hela spända": {
+      "why": "the article is missing: wrong grammar, also in a label",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.tip.returnWhenStarted": {
+    "den första skärmen": {
+      "why": "reads as the main monitor, not as the one the alert was on",
+      "by": "checkers"
+    }
+  }
+}

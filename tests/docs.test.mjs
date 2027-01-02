@@ -26,8 +26,11 @@ describe("README", () => {
   // wrote it would be red: the release looks for it.
   test("lists the languages by code, and usage.md with their names: the ones ready to use, and the ones to unlock when there are any", () => {
     const names = new Intl.DisplayNames("en", { type: "language" })
-    // For this code it names a country; Omarchy names the script, which is what tells the two Chinese languages apart.
-    const nameOf = (code) => code === "zh-CN" ? "Chinese (Simplified)" : names.of(code)
+    // Where the name it gives is not ours. zh-CN: it names a country, and Omarchy the script, which tells the two Chinese languages
+    // apart. bn: the name Omarchy shows. pt: beside Brazilian Portuguese, "Portuguese" alone says too little.
+    /** @type {Object<string, string>} */
+    const ours = { "zh-CN": "Chinese (Simplified)", bn: "Bengali", pt: "European Portuguese" }
+    const nameOf = (code) => ours[code] ?? names.of(code)
     const usage = read("docs/usage.md")
     /** What the README lists after a heading in bold; undefined without the heading. */
     const inReadme = (heading) => readme.match(new RegExp("^\\*\\*" + heading + "\\b.*$", "m"))?.[0].match(/`(.*)`$/)?.[1].split(", ") ?? (readme.includes("**" + heading) ? [] : undefined)

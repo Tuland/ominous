@@ -487,8 +487,13 @@ LANGUAGE_MENU_EN='["11 selected","Search...","No options","None selected"]'
 check "Omarchy in English: a text of each area, a count and the weekdays" language_gives en "" '"Dismiss"' '"Tue"'
 check "Omarchy in Italian" language_gives it "" '"mar"'
 check "Omarchy in Brazilian Portuguese" language_gives pt-BR "" '"dom."'
-check "Omarchy in a language Ominous lacks (Finnish): all in English" language_gives "fi" "" '"Dismiss"' '"Tue"'
-check "its menus too: the count of the ticks and Omarchy's other words" language_menu "fi" "" "$LANGUAGE_MENU_EN"
+# A language Omarchy has, without its texts in this copy. With allowAiTranslations, or any language that
+# is not released would be in English too.
+want language && rm -f "$LANGUAGE_DIR"/i18n/{card,panel,themes}/fi.json
+language_lacking() { local ALLOW_AI=true; language_gives "fi" "" '"Dismiss"' '"Tue"'; }
+language_lacking_menu() { local ALLOW_AI=true; language_menu "fi" "" "$LANGUAGE_MENU_EN"; }
+check "Omarchy in a language Ominous lacks: all in English" language_lacking
+check "its menus too: the count of the ticks and Omarchy's other words" language_lacking_menu
 check "Omarchy in Italian: its menus in Italian" language_menu it "" '["11 selezionati",'
 check "Omarchy in Italian, English asked for: its menus in English" language_menu it en "$LANGUAGE_MENU_EN"
 # A made-up Danish, that nobody released: always written over the files of this copy, so the texts of

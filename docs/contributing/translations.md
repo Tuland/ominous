@@ -129,7 +129,9 @@ get wrong, and the next contributor corrects instead of starting.
    ([A new language](../../.claude/skills/ominous-i18n/SKILL.md#a-new-language)); the characters are step 4.
    Write also the labels that need a person: what nobody has read shows only to who asked for it. The
    turned-down words of the nearest language wait for the end of the draft: then ask of each one whether the problem
-   exists here too.
+   exists here too. A variant of a language Ominous has (`pt` beside `pt-BR`) is written from nothing too, by an agent
+   that has not seen the texts of the other one; compare the two when the draft is finished. A file with only the words
+   that differ starts from the other one.
 2. `tools/i18n.mjs measure <code>` asks a public server how other free projects write our short labels, in
    about two minutes; it sends those English labels and the code, nothing else. `status <code>` then says how
    many of the common ones are among the most used words. Two spellings of one word (Arabic, with or without the hamza)
@@ -167,7 +169,7 @@ it too: `tools/i18n.mjs fallback <code> <key>`, whatever its label.
 **A pull request with a language.** Ask who read what, and write it in the commit that records it: how
 many people and which texts, no names. Nothing else can prove it. Whoever wrote the lines of the characters, give
 them to two readers before you merge ([Character lines](../../.claude/skills/ominous-i18n/SKILL.md#character-lines), from step 5). List the language under "To unlock" in
-`README.md` and in `docs/usage.md`; with the first one, `docs/configuration.md` no longer says that none waits.
+`README.md` and in `docs/usage.md`.
 
 **Release a language.** It must not be `open`: `fallback` what nobody can read. Then, in one commit, add it to
 `RELEASED_LANGUAGES`, move it to "Ready to use" in both pages, and say so in `CHANGELOG.md`. Once in a published version it stays: to

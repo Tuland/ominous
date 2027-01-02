@@ -26,5 +26,6 @@ export function writeOrCheck(url, generated) {
       console.log("wrote " + path)
     }
   }
-  process.exit(stale ? 1 : 0)
+  // Not process.exit(): it would drop the lines that a full pipe has not taken yet.
+  process.exitCode = stale ? 1 : 0
 }

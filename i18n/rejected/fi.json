@@ -1,0 +1,20 @@
+{
+  "ui.panel.result.ignoredMore": {
+    "muuta": {
+      "why": "wrong when only one more is left",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.result.restored": {
+    "vanha ennallaan": {
+      "why": "does not say what is old: the noun is missing",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.tip": {
+    "Kalenteritiedostostasi, viety": {
+      "why": "the endings do not agree: reads as taken out of the file",
+      "by": "checkers"
+    }
+  }
+}

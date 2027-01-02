@@ -48,6 +48,7 @@ For both:
    - Same thing, two words: choose the one the labels use.
    - Two things, one word: check that each text still says which one it means.
    - The English wavers too: report it, and fix the English first.
+   - You changed the name of a setting: read again the texts that show it as a `%1`. Right alone, it can be wrong there.
 3. Ask a reader who does not know the case: "what does this text say is wrong?". A question back, or
    the wrong answer, means that the text is reworded, not explained. Then read the English in the
    same way: if it leaves the same doubt, fix it there first, or every language inherits it.
@@ -61,6 +62,9 @@ here speaks", in its order. As a Writer, write the common labels first (the ligh
 once the files hold `{}`), and look at no evidence before the end of the draft: `measure` asks for every short
 label at once, so halfway it shows the words of other projects for the labels still to write. Take a poor result to
 the maintainer, with the words that missed (`i18n/evidence/<code>.json` has what the others write), before the check.
+
+When another agent writes, let it search the web before it starts, or give it the results: one that waits for a
+permission stops, whatever its brief says.
 
 ## The check
 

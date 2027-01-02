@@ -1,0 +1,42 @@
+{
+  "ui": {
+    "সে.": {
+      "why": "a cut word, not the everyday short form of seconds",
+      "by": "checkers"
+    }
+  },
+  "ui.panel": {
+    "json-এর মানে": {
+      "why": "reads first as 'the meaning of'",
+      "by": "checkers"
+    },
+    "ডিফল্ট মানে": {
+      "why": "reads first as 'default, that is'",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.host.bad": {
+    "সাইটের ঠিকানা নয়": {
+      "why": "false for a whole link, which is an address too",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.row.fullTenseIntro": {
+    "পুরো অস্থির": {
+      "why": "what is whole is the animation: it reads as quite restless",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.seconds.appears": {
+    "রিমাইন্ডার": {
+      "why": "the name of the alert and of a section: does not say what happens",
+      "by": "checkers"
+    }
+  },
+  "ui.panel.tip.joinHosts": {
+    "রিমাইন্ডারে যোগ": {
+      "why": "reads as joining the alert; it is a button on it",
+      "by": "checkers"
+    }
+  }
+}

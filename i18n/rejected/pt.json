@@ -1,0 +1,48 @@
+{
+  "ui": {
+    "você": {
+      "why": "this language does not address the reader with a pronoun",
+      "by": "checkers"
+    },
+    "vocês": {
+      "why": "this language does not address the reader with a pronoun",
+      "by": "checkers"
+    },
+    "tu": {
+      "why": "the familiar form: the labels are formal",
+      "by": "checkers"
+    },
+    "te": {
+      "why": "the familiar form: the labels are formal",
+      "by": "checkers"
+    },
+    "ti": {
+      "why": "the familiar form: the labels are formal",
+      "by": "checkers"
+    },
+    "contigo": {
+      "why": "the familiar form: the labels are formal",
+      "by": "checkers"
+    },
+    "teu": {
+      "why": "the familiar form: the labels are formal",
+      "by": "checkers"
+    },
+    "teus": {
+      "why": "the familiar form: the labels are formal",
+      "by": "checkers"
+    },
+    "tua": {
+      "why": "the familiar form: the labels are formal",
+      "by": "checkers"
+    },
+    "tuas": {
+      "why": "the familiar form: the labels are formal",
+      "by": "checkers"
+    },
+    "tem certeza": {
+      "why": "this language says 'tem a certeza'",
+      "by": "checkers"
+    }
+  }
+}

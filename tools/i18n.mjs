@@ -966,11 +966,14 @@ async function main([command, ...args]) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  if (process.argv.length > 2 && process.argv[2] !== "--check") process.exit(await main(process.argv.slice(2)))
-  // Before the files below are written: the old ones say which texts are gone.
-  if (process.argv.length === 2) {
-    try { for (const line of followEnglish()) console.log(line) }
-    catch (e) { console.error(/** @type {Error} */ (e).message); process.exit(1) }
+  // Not process.exit(): it would drop the lines that a full pipe has not taken yet.
+  if (process.argv.length > 2 && process.argv[2] !== "--check") process.exitCode = await main(process.argv.slice(2))
+  else {
+    // Before the files below are written: the old ones say which texts are gone.
+    if (process.argv.length === 2) {
+      try { for (const line of followEnglish()) console.log(line) }
+      catch (e) { console.error(/** @type {Error} */ (e).message); process.exit(1) }
+    }
+    writeOrCheck(import.meta.url, generated)
   }
 }
-writeOrCheck(import.meta.url, generated)

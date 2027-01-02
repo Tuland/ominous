@@ -70,7 +70,7 @@ The card and the bar panel follow the language of Omarchy.
 
 **Ready to use:** `en, it, pt-BR`
 
-**To unlock** (not ready yet, such as those written by an AI that no person has checked): `ar, da, de, es, fr, hi, id, ja, ko, nl, pl, tr, uk, ur, zh-CN`
+**To unlock** (not ready yet, such as those written by an AI that no person has checked): `ar, bn, da, de, es, fi, fr, hi, id, ja, ko, nl, pl, pt, sv, tr, uk, ur, zh-CN`
 
 Names, and how to unlock one: [Languages](docs/usage.md#languages). A wrong word, a language you miss, or one you can check?
 [Open an issue](https://github.com/Tuland/ominous/issues). To write one:

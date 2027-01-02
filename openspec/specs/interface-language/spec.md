@@ -43,12 +43,12 @@ that one and may show it, else in English. A language Ominous does not have SHAL
 English. A missing or broken translation file SHALL NOT stop an alert.
 
 #### Scenario: A language Ominous does not have
-- **WHEN** Omarchy's language is Finnish and Ominous has no Finnish
+- **WHEN** Omarchy's language is one that Ominous has no texts for
 - **THEN** the card and the panel are in English
 
 #### Scenario: The count of a menu
 - **WHEN** in the same case a menu of the panel has eleven ticks
-- **THEN** it says "11 selected", though Omarchy's own menus say it in Finnish
+- **THEN** it says "11 selected", though Omarchy's own menus say it in that language
 
 #### Scenario: One text missing
 - **WHEN** Omarchy's language is Italian and one text has no Italian
@@ -720,3 +720,16 @@ text that it holds for. The unit tests SHALL fail otherwise, and name the file a
 #### Scenario: A rule for nothing
 - **WHEN** a `note` is under a key that is neither a text nor the start of one
 - **THEN** the unit tests fail and name the key
+
+### Requirement: What the tool prints arrives whole
+Every line that a command of `tools/i18n.mjs` prints SHALL reach who reads it before the command ends, however long the
+list and however slowly it is read. The exit status SHALL stay the one of the command.
+
+#### Scenario: A list longer than what the system holds
+- **WHEN** a contributor sends the list of a language to another program, and the list is longer than the system keeps
+  between the two
+- **THEN** the other program gets the whole list, and the command ends with status 0
+
+#### Scenario: A command refused
+- **WHEN** a command is refused
+- **THEN** it says why, and its status is not 0
